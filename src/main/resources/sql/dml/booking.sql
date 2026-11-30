@@ -152,7 +152,7 @@ ON CONFLICT(booking_id) DO UPDATE SET
     updatedAt = excluded.updatedAt;
 
 [SQL_INSERT_BOOKING_FEE]
-INSERT INTO bookingFee (booking_id, amount, currency, updatedAt)
+INSERT INTO bookingAdditionalFee (booking_id, amount, currency, updatedAt)
 VALUES (?, ?, ?, ?)
 ON CONFLICT(booking_id) DO UPDATE SET
     amount = excluded.amount,
@@ -178,7 +178,7 @@ DELETE FROM bookingAdditionalCreditcard WHERE booking_id = ?;
 DELETE FROM bookingAdditionalForeigncurrency WHERE booking_id = ?;
 
 [SQL_DELETE_BOOKING_FEE]
-DELETE FROM bookingFee WHERE booking_id = ?;
+DELETE FROM bookingAdditionalFee WHERE booking_id = ?;
 
 [SQL_DELETE_BOOKING]
 DELETE FROM booking WHERE id = ?;

@@ -406,7 +406,7 @@ INSERT INTO bookingAdditionalForeigncurrency (
     (915001, 910012, -410.00, 2, 0.9268292683, '2026-04-14 18:00:00.000');
 
 [SQL_DEMO_INSERT_BOOKING_FEE]
-INSERT INTO bookingFee (id, booking_id, amount, currency, updatedAt) VALUES
+INSERT INTO bookingAdditionalFee (id, booking_id, amount, currency, updatedAt) VALUES
     (916001, 910012, 5.00, 1, '2026-04-14 18:00:00.000');
 
 [SQL_DEMO_INSERT_MONEY_TRANSFER_HISTORY]

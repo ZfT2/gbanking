@@ -39,7 +39,7 @@ DROP TABLE IF EXISTS bookingAdditionalForeigncurrency;
 ;
 
 [SQL_SETUP_DROP_BOOKING_FEE]
-DROP TABLE IF EXISTS bookingFee;
+DROP TABLE IF EXISTS bookingAdditionalFee;
 
 ;
 
@@ -159,7 +159,7 @@ CREATE TABLE bookingAdditionalForeigncurrency (
 ;
 
 [SQL_SETUP_CREATE_BOOKING_FEE]
-CREATE TABLE bookingFee (
+CREATE TABLE bookingAdditionalFee (
    id INTEGER PRIMARY KEY,
    booking_id INTEGER NOT NULL UNIQUE,
    amount REAL NOT NULL,
@@ -224,7 +224,7 @@ LEFT JOIN bookingAdditionalSource bso ON bso.booking_id = b.id
 LEFT JOIN bookingAdditional bad ON bad.booking_id = b.id
 LEFT JOIN bookingAdditionalCreditcard bac ON bac.booking_id = b.id
 LEFT JOIN bookingAdditionalForeigncurrency baf ON baf.booking_id = b.id
-LEFT JOIN bookingFee bf ON bf.booking_id = b.id
+LEFT JOIN bookingAdditionalFee bf ON bf.booking_id = b.id
 LEFT JOIN categoryRule cgr ON cgr.id = b.categoryRule_id;
 
 ;

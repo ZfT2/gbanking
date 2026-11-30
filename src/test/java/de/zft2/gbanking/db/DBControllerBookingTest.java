@@ -178,7 +178,7 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 		assertFalse(tableHasColumn("bookingAdditionalCreditcard", "creditcard_currency_rate"));
 		assertTrue(tableHasColumn("bookingAdditionalCreditcard", "updatedAt"));
 		assertTrue(tableHasColumn("bookingAdditionalForeigncurrency", "exchangeRateToBaseCurrency"));
-		assertTrue(tableHasColumn("bookingFee", "currency"));
+		assertTrue(tableHasColumn("bookingAdditionalFee", "currency"));
 		assertBookingDetailsStoredInSubTables(booking.getId());
 		assertBookingFullUpdatedAtIsNewestDetailTimestamp(booking.getId());
 	}
@@ -891,7 +891,7 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 				JOIN bookingAdditional bad ON bad.booking_id = bse.booking_id
 				JOIN bookingAdditionalCreditcard bac ON bac.booking_id = bse.booking_id
 				JOIN bookingAdditionalForeigncurrency baf ON baf.booking_id = bse.booking_id
-				JOIN bookingFee bfe ON bfe.booking_id = bse.booking_id
+				JOIN bookingAdditionalFee bfe ON bfe.booking_id = bse.booking_id
 				JOIN bookingAdditionalNote bno ON bno.booking_id = bse.booking_id
 				WHERE bse.booking_id = ?
 				""";
@@ -935,7 +935,7 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 				LEFT JOIN bookingAdditional bad ON bad.booking_id = b.id
 				LEFT JOIN bookingAdditionalCreditcard bac ON bac.booking_id = b.id
 				LEFT JOIN bookingAdditionalForeigncurrency baf ON baf.booking_id = b.id
-				LEFT JOIN bookingFee bfe ON bfe.booking_id = b.id
+				LEFT JOIN bookingAdditionalFee bfe ON bfe.booking_id = b.id
 				LEFT JOIN bookingAdditionalNote bno ON bno.booking_id = b.id
 				JOIN bookingFull bf ON bf.id = b.id
 				WHERE b.id = ?
