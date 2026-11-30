@@ -26,6 +26,7 @@ import de.zft2.gbanking.db.repository.BankAccessRepository;
 import de.zft2.gbanking.db.repository.BankAccountRepository;
 import de.zft2.gbanking.db.repository.BookingRepository;
 import de.zft2.gbanking.db.repository.CategoryRuleRepository;
+import de.zft2.gbanking.db.repository.BookingRuleRepository;
 import de.zft2.gbanking.db.repository.JdbcDaoRepository;
 import de.zft2.gbanking.db.repository.MoneyTransferForeignRepository;
 import de.zft2.gbanking.db.repository.ReadOnlyDaoRepository;
@@ -43,6 +44,7 @@ final class DaoRepositoryCatalog {
 		register(new BankAccessRepository(session, bankAccountRepository));
 		register(bankAccountRepository);
 		register(new BookingRepository(session));
+		register(new BookingRuleRepository(session, bankAccountRepository));
 		register(new CategoryRuleRepository(session, bankAccountRepository));
 		registerSimple(BankAccountStatement.class);
 		registerSimple(BankMessage.class);

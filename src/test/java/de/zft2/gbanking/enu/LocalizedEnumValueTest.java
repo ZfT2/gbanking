@@ -9,7 +9,7 @@ import java.util.Locale;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import de.zft2.gbanking.db.dao.CategoryRule.JoinType;
+import de.zft2.gbanking.db.dao.BookingRule.JoinType;
 import de.zft2.gbanking.db.dao.enu.AccountState;
 import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.db.dao.enu.BookingType;

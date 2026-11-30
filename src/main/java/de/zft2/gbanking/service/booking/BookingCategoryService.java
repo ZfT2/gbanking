@@ -18,6 +18,7 @@ import org.apache.logging.log4j.Logger;
 
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.service.AbstractDbService;
@@ -257,12 +258,12 @@ public class BookingCategoryService extends AbstractDbService {
 		return booking.getCategoryId();
 	}
 
-	private Predicate<Booking> combineCategoryRuleFilters(CategoryRule.JoinType joinType, List<Predicate<Booking>> filters) {
+	private Predicate<Booking> combineCategoryRuleFilters(BookingRule.JoinType joinType, List<Predicate<Booking>> filters) {
 		if (filters.isEmpty()) {
 			return booking -> true;
 		}
 
-		if (joinType == CategoryRule.JoinType.AND) {
+		if (joinType == BookingRule.JoinType.AND) {
 			return booking -> filters.stream().allMatch(filter -> filter.test(booking));
 		}
 

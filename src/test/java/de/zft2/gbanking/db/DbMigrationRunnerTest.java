@@ -107,32 +107,32 @@ class DbMigrationRunnerTest {
 	}
 
 	@Test
-	void freshSchemaShouldCreateCategoryRuleBankAccountRelation() throws SQLException {
+	void freshSchemaShouldCreateBookingRuleBankAccountRelation() throws SQLException {
 		SQLiteConfig config = new SQLiteConfig();
 		config.enforceForeignKeys(true);
 		try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:", config.toProperties());
 				Statement statement = connection.createStatement()) {
-			createFreshCategoryRuleBankAccountSchema(statement);
+			createFreshBookingRuleBankAccountSchema(statement);
 
-			try (var rs = statement.executeQuery("PRAGMA table_info(categoryRule_bankAccount)")) {
+			try (var rs = statement.executeQuery("PRAGMA table_info(ruleBooking_bankAccount)")) {
 				List<String> columns = new ArrayList<>();
 				while (rs.next()) {
 					columns.add(rs.getString("name"));
 				}
-				assertTrue(columns.contains("categoryRule_id"));
+				assertTrue(columns.contains("ruleBooking_id"));
 				assertFalse(columns.contains("category_id"));
 			}
 			try (var rs = statement.executeQuery(
-					"SELECT COUNT(*) AS count FROM categoryRule_bankAccount WHERE categoryRule_id = 1 AND account_id = 1")) {
+					"SELECT COUNT(*) AS count FROM ruleBooking_bankAccount WHERE ruleBooking_id = 1 AND account_id = 1")) {
 				assertTrue(rs.next());
 				assertEquals(1, rs.getInt("count"));
 			}
 
 			statement.executeUpdate("INSERT INTO bankAccount (id) VALUES (2)");
 			statement.executeUpdate(
-					"INSERT INTO categoryRule_bankAccount (categoryRule_id, account_id, updatedAt) VALUES (1, 2, '01.01.26')");
+					"INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt) VALUES (1, 2, '01.01.26')");
 			assertThrows(SQLException.class, () -> statement.executeUpdate(
-					"INSERT INTO categoryRule_bankAccount (categoryRule_id, account_id, updatedAt) VALUES (99, 2, '01.01.26')"));
+					"INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt) VALUES (99, 2, '01.01.26')"));
 		}
 	}
 
@@ -241,18 +241,16 @@ class DbMigrationRunnerTest {
 				""");
 	}
 
-	private static void createFreshCategoryRuleBankAccountSchema(Statement statement) throws SQLException {
-		statement.executeUpdate("CREATE TABLE category (id INTEGER PRIMARY KEY)");
+	private static void createFreshBookingRuleBankAccountSchema(Statement statement) throws SQLException {
 		statement.executeUpdate("CREATE TABLE bankAccount (id INTEGER PRIMARY KEY)");
-		statement.executeUpdate(SqlTemplateRepository.getDdl("SQL_SETUP_CREATE_CATEGORYRULE"));
-		statement.executeUpdate(SqlTemplateRepository.getDdl("SQL_SETUP_CREATE_CATEGORYRULE_BANKACCOUNT"));
-		statement.executeUpdate("INSERT INTO category (id) VALUES (1)");
+		statement.executeUpdate(SqlTemplateRepository.getDdl("SQL_SETUP_CREATE_RULEBOOKING"));
+		statement.executeUpdate(SqlTemplateRepository.getDdl("SQL_SETUP_CREATE_RULEBOOKING_BANKACCOUNT"));
 		statement.executeUpdate("INSERT INTO bankAccount (id) VALUES (1)");
 		statement.executeUpdate("""
-				INSERT INTO categoryRule (id, name, category_id, filterRecipientIsRegex, filterPurposeIsRegex, joinType, updatedAt)
-				VALUES (1, 'Regel: Test', 1, 0, 0, 1, '01.01.26')
+				INSERT INTO ruleBooking (id, name, filterRecipientIsRegex, filterPurposeIsRegex, joinType, updatedAt)
+				VALUES (1, 'Regel: Test', 0, 0, 1, '01.01.26')
 				""");
-		statement.executeUpdate("INSERT INTO categoryRule_bankAccount (categoryRule_id, account_id, updatedAt) VALUES (1, 1, '01.01.26')");
+		statement.executeUpdate("INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt) VALUES (1, 1, '01.01.26')");
 	}
 
 }

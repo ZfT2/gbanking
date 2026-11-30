@@ -28,6 +28,7 @@ import org.kapott.hbci.structures.Value;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.db.dao.enu.AccountType;
@@ -285,7 +286,7 @@ class GBankingServiceTest {
 
 		CategoryRule categoryRule = new CategoryRule();
 		categoryRule.setCategory(category);
-		categoryRule.setJoinType(CategoryRule.JoinType.AND);
+		categoryRule.setJoinType(BookingRule.JoinType.AND);
 		categoryRule.setFilterPurposes(List.of("einkauf"));
 		categoryRule.setFilterRecipientName("supermarkt.*");
 		categoryRule.setFilterRecipientIban("001000");
@@ -312,7 +313,7 @@ class GBankingServiceTest {
 		CategoryRule categoryRule = new CategoryRule();
 		categoryRule.setCategory(dbController.insertOrUpdate(TestDataFactory.createSampleCategory("Bahn")));
 		categoryRule.setFilterPurposes(List.of("Ticket", "(Monatskarte"));
-		categoryRule.setJoinTypePurpose(CategoryRule.JoinType.AND);
+		categoryRule.setJoinTypePurpose(BookingRule.JoinType.AND);
 		categoryRule.setFilterPurposeIsRegex(true);
 
 		bookingCategoryService.applyCategoryRule(categoryRule);
@@ -331,7 +332,7 @@ class GBankingServiceTest {
 		CategoryRule categoryRule = new CategoryRule();
 		categoryRule.setCategory(category);
 		categoryRule.setFilterPurposes(List.of("stadtwerke\\s+münchen", "abschlag$"));
-		categoryRule.setJoinTypePurpose(CategoryRule.JoinType.AND);
+		categoryRule.setJoinTypePurpose(BookingRule.JoinType.AND);
 		categoryRule.setFilterPurposeIsRegex(true);
 
 		bookingCategoryService.applyCategoryRule(categoryRule);
@@ -341,7 +342,7 @@ class GBankingServiceTest {
 
 	@ParameterizedTest
 	@CsvSource({ "AND, AND, 1", "AND, OR, 2", "OR, AND, 2", "OR, OR, 3" })
-	void purposeConditionsShouldCombineAsOneRuleGroup(CategoryRule.JoinType ruleJoin, CategoryRule.JoinType purposeJoin, int expectedCount) {
+	void purposeConditionsShouldCombineAsOneRuleGroup(BookingRule.JoinType ruleJoin, BookingRule.JoinType purposeJoin, int expectedCount) {
 		BankAccount account = dbController.insertOrUpdate(TestDataFactory.createSampleAccount(null));
 		List<Booking> bookings = new ArrayList<>();
 		for (String purpose : Arrays.asList("Ticket München", "Ticket Berlin", "Kaffee München", null)) {
@@ -384,7 +385,7 @@ class GBankingServiceTest {
 
 		CategoryRule categoryRule = new CategoryRule();
 		categoryRule.setCategory(targetCategory);
-		categoryRule.setJoinType(CategoryRule.JoinType.AND);
+		categoryRule.setJoinType(BookingRule.JoinType.AND);
 		categoryRule.setFilterPurposes(List.of("ticket"));
 		categoryRule = dbController.insertOrUpdate(categoryRule);
 
@@ -540,7 +541,7 @@ class GBankingServiceTest {
 
 		CategoryRule categoryRule = new CategoryRule();
 		categoryRule.setCategory(category);
-		categoryRule.setJoinType(CategoryRule.JoinType.AND);
+		categoryRule.setJoinType(BookingRule.JoinType.AND);
 		categoryRule.setFilterPurposes(List.of("einkauf"));
 		categoryRule = dbController.insertOrUpdate(categoryRule);
 

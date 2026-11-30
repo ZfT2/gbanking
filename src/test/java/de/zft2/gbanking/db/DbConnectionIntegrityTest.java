@@ -75,8 +75,8 @@ class DbConnectionIntegrityTest {
 		try (var invalidConnection = DriverManager.getConnection("jdbc:sqlite:" + databaseFile);
 				Statement statement = invalidConnection.createStatement()) {
 			statement.executeUpdate("""
-					INSERT INTO categoryRule_bankAccount
-						(categoryRule_id, account_id, updatedAt)
+					INSERT INTO ruleBooking_bankAccount
+						(ruleBooking_id, account_id, updatedAt)
 					VALUES (2147483647, 2147483647, datetime())
 					""");
 		}
@@ -101,8 +101,8 @@ class DbConnectionIntegrityTest {
 				Statement statement = invalidConnection.createStatement()) {
 			statement.execute("PRAGMA journal_mode=WAL");
 			statement.executeUpdate("""
-					INSERT INTO categoryRule_bankAccount
-						(categoryRule_id, account_id, updatedAt)
+					INSERT INTO ruleBooking_bankAccount
+						(ruleBooking_id, account_id, updatedAt)
 					VALUES (2147483647, 2147483647, datetime())
 					""");
 
@@ -128,8 +128,8 @@ class DbConnectionIntegrityTest {
 		try (var invalidConnection = DriverManager.getConnection("jdbc:sqlite:" + databaseFile);
 				Statement statement = invalidConnection.createStatement()) {
 			statement.executeUpdate("""
-					INSERT INTO categoryRule_bankAccount
-						(categoryRule_id, account_id, updatedAt)
+					INSERT INTO ruleBooking_bankAccount
+						(ruleBooking_id, account_id, updatedAt)
 					VALUES (2147483647, 2147483647, datetime())
 					""");
 		}

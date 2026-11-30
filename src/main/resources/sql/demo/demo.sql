@@ -236,26 +236,31 @@ INSERT INTO category (id, name, parent_id, updatedAt) VALUES
     (920053, 'Bildung', NULL, '2026-01-01 09:00:00.000'),
     (920054, 'Spenden', NULL, '2026-01-01 09:00:00.000');
 
-[SQL_DEMO_INSERT_CATEGORY_RULES]
-INSERT INTO categoryRule (
-    id, name, category_id, filterDateFrom, filterDateTo, filterAmountFrom, filterAmountTo,
+[SQL_DEMO_INSERT_BOOKING_RULES]
+INSERT INTO ruleBooking (
+    id, name, filterDateFrom, filterDateTo, filterAmountFrom, filterAmountTo,
     filterRecipientName, filterRecipientIban, filterRecipientAccountNumber,
     filterRecipientIsRegex, filterPurposeIsRegex, joinType, updatedAt
 ) VALUES
-    (921001, 'Supermarkt automatisch', 920021, NULL, NULL, NULL, NULL,
+    (923001, 'Supermarkt automatisch', NULL, NULL, NULL, NULL,
      NULL, NULL, NULL, 0, 0, 1, '2026-01-01 09:00:00.000'),
-    (921002, 'Monatliche Miete', 920011, NULL, NULL, -1300.00, -1000.00,
+    (923002, 'Monatliche Miete', NULL, NULL, -1300.00, -1000.00,
      'Vermieter Muster GmbH', NULL, NULL, 0, 0, 1, '2026-01-01 09:00:00.000');
 
-[SQL_DEMO_INSERT_CATEGORY_RULE_PURPOSES]
-INSERT INTO categoryRuleAdditionalPurpose (categoryRule_id, filterPurpose, updatedAt) VALUES
-    (921001, 'Supermarkt', '2026-01-01 09:00:00.000');
+[SQL_DEMO_INSERT_CATEGORY_RULES]
+INSERT INTO ruleCategory (id, ruleBooking_id, category_id, updatedAt) VALUES
+    (921001, 923001, 920021, '2026-01-01 09:00:00.000'),
+    (921002, 923002, 920011, '2026-01-01 09:00:00.000');
 
-[SQL_DEMO_LINK_CATEGORY_RULES]
-INSERT INTO categoryRule_bankAccount (id, categoryRule_id, account_id, updatedAt) VALUES
-    (922001, 921001, 900001, '2026-01-01 09:00:00.000'),
-    (922002, 921001, 900003, '2026-01-01 09:00:00.000'),
-    (922003, 921002, 900001, '2026-01-01 09:00:00.000');
+[SQL_DEMO_INSERT_BOOKING_RULE_PURPOSES]
+INSERT INTO ruleBookingAdditionalPurpose (ruleBooking_id, filterPurpose, updatedAt) VALUES
+    (923001, 'Supermarkt', '2026-01-01 09:00:00.000');
+
+[SQL_DEMO_LINK_BOOKING_RULES]
+INSERT INTO ruleBooking_bankAccount (id, ruleBooking_id, account_id, updatedAt) VALUES
+    (922001, 923001, 900001, '2026-01-01 09:00:00.000'),
+    (922002, 923001, 900003, '2026-01-01 09:00:00.000'),
+    (922003, 923002, 900001, '2026-01-01 09:00:00.000');
 
 [SQL_DEMO_INSERT_BOOKINGS]
 INSERT INTO booking (

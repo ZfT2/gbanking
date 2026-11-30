@@ -18,6 +18,7 @@ import de.zft2.gbanking.db.dao.BankMessage;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.Bpd;
 import de.zft2.gbanking.db.dao.BusinessCase;
+import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.db.dao.Dao;
@@ -38,6 +39,7 @@ import de.zft2.gbanking.db.dao.stock.StockDaoTypes;
 import de.zft2.gbanking.db.repository.BankAccessRepository;
 import de.zft2.gbanking.db.repository.BankAccountRepository;
 import de.zft2.gbanking.db.repository.BookingRepository;
+import de.zft2.gbanking.db.repository.BookingRuleRepository;
 import de.zft2.gbanking.db.repository.CategoryRuleRepository;
 import de.zft2.gbanking.db.repository.MoneyTransferForeignRepository;
 import de.zft2.gbanking.db.repository.ReadOnlyDaoRepository;
@@ -71,6 +73,7 @@ class DaoRepositoryCatalogTest {
 			assertInstanceOf(BankAccessRepository.class, catalog.repository(BankAccess.class));
 			assertInstanceOf(BankAccountRepository.class, catalog.repository(BankAccount.class));
 			assertInstanceOf(BookingRepository.class, catalog.repository(Booking.class));
+			assertInstanceOf(BookingRuleRepository.class, catalog.repository(BookingRule.class));
 			assertInstanceOf(CategoryRuleRepository.class, catalog.repository(CategoryRule.class));
 			assertInstanceOf(MoneyTransferForeignRepository.class, catalog.repository(MoneyTransferForeign.class));
 			assertInstanceOf(ReadOnlyDaoRepository.class, catalog.repository(Bpd.class));
@@ -87,6 +90,7 @@ class DaoRepositoryCatalogTest {
 				BankAccountStatement.class,
 				BankMessage.class,
 				Booking.class,
+				BookingRule.class,
 				Bpd.class,
 				BusinessCase.class,
 				Category.class,

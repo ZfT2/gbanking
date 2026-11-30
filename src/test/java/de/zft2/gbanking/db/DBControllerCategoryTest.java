@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashSet;
@@ -20,8 +22,10 @@ import org.junit.jupiter.api.Test;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
+import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
 class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
@@ -66,6 +70,7 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 		CategoryRule categoryRule = new CategoryRule();
 		categoryRule.setCategory(category);
 		categoryRule.setFilterPurposes(List.of("Ticket"));
+		categoryRule.setBankAccountList(List.of(account));
 		db.insertOrUpdate(categoryRule);
 
 		assertTrue(db.delete(category, null));
@@ -74,6 +79,9 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 		assertNull(storedBooking.getCategory());
 		assertEquals(0, storedBooking.getCategoryId());
 		assertTrue(db.getAll(CategoryRule.class).isEmpty());
+		BookingRule retainedRule = db.getByIdFull(BookingRule.class, categoryRule.getBookingRule().getId());
+		assertEquals(List.of("Ticket"), retainedRule.getFilterPurposes());
+		assertEquals(account.getId(), retainedRule.getBankAccountList().get(0).getId());
 	}
 	
 	@Test
@@ -162,26 +170,29 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 		CategoryRule rule = new CategoryRule();
 		rule.setCategory(category);
 		rule.setFilterPurposes(java.util.Arrays.asList(" Ticket ", "", null, " München ", "Ticket"));
-		rule.setJoinTypePurpose(CategoryRule.JoinType.AND);
+		rule.setJoinTypePurpose(BookingRule.JoinType.AND);
 		db.insertOrUpdate(rule);
 		assertEquals(List.of("Ticket", "München", "Ticket"), db.getById(CategoryRule.class, rule.getId()).getFilterPurposes());
 		CategoryRule stored = findById(db.getAll(CategoryRule.class), rule.getId());
 		assertEquals(rule.getFilterPurposes(), stored.getFilterPurposes());
-		assertEquals(CategoryRule.JoinType.AND, stored.getJoinTypePurpose());
+		assertEquals(BookingRule.JoinType.AND, stored.getJoinTypePurpose());
 		rule.setFilterPurposes(List.of("Berlin"));
-		rule.setJoinTypePurpose(CategoryRule.JoinType.OR);
+		rule.setJoinTypePurpose(BookingRule.JoinType.OR);
 		db.insertOrUpdate(rule);
 		stored = db.getByIdFull(CategoryRule.class, rule.getId());
 		assertEquals(List.of("Berlin"), stored.getFilterPurposes());
-		assertEquals(CategoryRule.JoinType.OR, stored.getJoinTypePurpose());
+		assertEquals(BookingRule.JoinType.OR, stored.getJoinTypePurpose());
 		rule.setFilterPurposes(List.of(" "));
 		db.insertOrUpdate(rule);
 		assertTrue(db.getById(CategoryRule.class, rule.getId()).getFilterPurposes().isEmpty());
 		rule.setFilterPurposes(List.of("Fahrkarte"));
 		db.insertOrUpdate(rule);
 		assertTrue(db.delete(rule, null));
+		BookingRule retainedRule = db.getById(BookingRule.class, rule.getBookingRule().getId());
+		assertEquals(List.of("Fahrkarte"), retainedRule.getFilterPurposes());
+		assertTrue(db.delete(retainedRule, null));
 		try (var statement = DBController.getConnection().createStatement();
-				var rows = statement.executeQuery("SELECT COUNT(*) FROM categoryRuleAdditionalPurpose")) {
+				var rows = statement.executeQuery("SELECT COUNT(*) FROM ruleBookingAdditionalPurpose")) {
 			assertTrue(rows.next());
 			assertEquals(0, rows.getInt(1));
 		}
@@ -230,6 +241,7 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 		CategoryRule categoryRule = new CategoryRule();
 		categoryRule.setCategory(category);
 		categoryRule.setFilterPurposes(List.of("Ticket"));
+		categoryRule.setBankAccountList(List.of(account));
 		categoryRule = db.insertOrUpdate(categoryRule);
 
 		assertTrue(db.updateBookingsWithCategoryRule(categoryRule, Set.of(booking.getId())));
@@ -245,6 +257,76 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 		assertEquals(category.getId(), storedBooking.getCategory().getId());
 		assertNull(storedBooking.getCategoryRuleId());
 		assertNull(storedBooking.getCategoryRuleName());
+		BookingRule retainedRule = db.getByIdFull(BookingRule.class, categoryRule.getBookingRule().getId());
+		assertEquals(List.of("Ticket"), retainedRule.getFilterPurposes());
+		assertEquals(account.getId(), retainedRule.getBankAccountList().get(0).getId());
+	}
+
+	@Test
+	void bookingRuleShouldPersistIndependentlyAndCascadeOnlyTowardsCategoryAssignment() {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		BookingRule unrelated = db.insertOrUpdate(new BookingRule());
+		BookingRule search = new BookingRule();
+		search.setName("Ticket search");
+		search.setFilterPurposes(List.of("Ticket"));
+		search.setFilterDateFrom(LocalDate.of(2026, 1, 1));
+		search.setFilterDateTo(LocalDate.of(2026, 12, 31));
+		search.setFilterAmountFrom(new BigDecimal("-100"));
+		search.setFilterAmountTo(new BigDecimal("-1"));
+		search.setFilterRecipientName("Rail");
+		search.setFilterRecipientIban("DE123");
+		search.setFilterRecipientAccountNumber("123");
+		search.setFilterRecipientIsRegex(true);
+		search.setFilterPurposeIsRegex(true);
+		search.setJoinType(BookingRule.JoinType.AND);
+		search.setJoinTypePurpose(BookingRule.JoinType.AND);
+		search.setBankAccountList(List.of(account));
+		db.insertOrUpdate(search);
+		assertTrue(db.getAll(CategoryRule.class).isEmpty());
+
+		BookingRule stored = db.getByIdFull(BookingRule.class, search.getId());
+		assertEquals(search.getName(), stored.getName());
+		assertEquals(search.getFilterDateFrom(), stored.getFilterDateFrom());
+		assertEquals(search.getFilterDateTo(), stored.getFilterDateTo());
+		assertEquals(0, search.getFilterAmountFrom().compareTo(stored.getFilterAmountFrom()));
+		assertEquals(0, search.getFilterAmountTo().compareTo(stored.getFilterAmountTo()));
+		assertEquals("Rail", stored.getFilterRecipientName());
+		assertEquals("DE123", stored.getFilterRecipientIban());
+		assertEquals("123", stored.getFilterRecipientAccountNumber());
+		assertTrue(stored.isFilterRecipientIsRegex());
+		assertTrue(stored.isFilterPurposeIsRegex());
+		assertEquals(BookingRule.JoinType.AND, stored.getJoinType());
+		assertEquals(BookingRule.JoinType.AND, stored.getJoinTypePurpose());
+		assertEquals(List.of("Ticket"), stored.getFilterPurposes());
+		assertEquals(account.getId(), stored.getBankAccountList().get(0).getId());
+
+		Category category = db.insertOrUpdate(new Category("Rail"));
+		CategoryRule assignment = new CategoryRule();
+		assignment.setBookingRule(stored);
+		assignment.setCategory(category);
+		db.insertOrUpdate(assignment);
+		assertNotEquals(stored.getId(), assignment.getId());
+		CategoryRule storedAssignment = db.getByIdFull(CategoryRule.class, assignment.getId());
+		assertEquals(stored.getId(), storedAssignment.getBookingRule().getId());
+		assertEquals(stored.getFilterPurposes(), storedAssignment.getFilterPurposes());
+		assertEquals(account.getId(), storedAssignment.getBankAccountList().get(0).getId());
+		Booking booking = db.insertOrUpdate(TestDataFactory.createSampleBooking(account.getId()));
+		assertTrue(db.updateBookingsWithCategoryRule(assignment, Set.of(booking.getId())));
+		assertEquals(stored.getName(), db.getByIdFull(Booking.class, booking.getId()).getCategoryRuleName());
+		CategoryRule duplicate = new CategoryRule();
+		duplicate.setBookingRule(stored);
+		duplicate.setCategory(category);
+		assertThrows(GBankingException.class, () -> db.insertOrUpdate(duplicate));
+		assertEquals(0, duplicate.getId());
+		assertEquals(1, db.getAll(CategoryRule.class).size());
+
+		assertTrue(db.delete(stored, null));
+		assertNull(db.getById(BookingRule.class, stored.getId()));
+		assertNotNull(db.getById(BookingRule.class, unrelated.getId()));
+		assertTrue(db.getAll(CategoryRule.class).isEmpty());
+		Booking storedBooking = db.getByIdFull(Booking.class, booking.getId());
+		assertNull(storedBooking.getCategoryRuleId());
+		assertEquals(category.getId(), storedBooking.getCategoryId());
 	}
 
 	@Test

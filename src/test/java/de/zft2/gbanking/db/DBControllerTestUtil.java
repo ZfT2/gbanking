@@ -57,6 +57,8 @@ public class DBControllerTestUtil {
 			restorePatternSettings(stmt);
 			restoreIntegrityTriggers(stmt);
 			restoreStockIntegrityTriggers(stmt);
+			// Clearing test data must not make the current schema look unmigrated.
+			DbMigrationRunner.markFreshSchemaAsApplied(connection);
 			// Re-enable foreign key check
 			stmt.execute("PRAGMA foreign_keys = ON");
 

@@ -5,6 +5,7 @@ import static de.zft2.gbanking.db.DaoSqlStatements.BANK_ACCOUNT_SQL;
 import static de.zft2.gbanking.db.DaoSqlStatements.BANK_ACCOUNT_STATEMENT_SQL;
 import static de.zft2.gbanking.db.DaoSqlStatements.BANK_MESSAGE_SQL;
 import static de.zft2.gbanking.db.DaoSqlStatements.BOOKING_SQL;
+import static de.zft2.gbanking.db.DaoSqlStatements.BOOKING_RULE_SQL;
 import static de.zft2.gbanking.db.DaoSqlStatements.BPD_SQL;
 import static de.zft2.gbanking.db.DaoSqlStatements.BUSINESS_CASE_SQL;
 import static de.zft2.gbanking.db.DaoSqlStatements.CATEGORY_RULE_SQL;
@@ -35,6 +36,7 @@ import de.zft2.gbanking.db.dao.BankMessage;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.Bpd;
 import de.zft2.gbanking.db.dao.BusinessCase;
+import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.db.dao.Dao;
@@ -55,6 +57,7 @@ import de.zft2.gbanking.db.dao.logic.StatementsLogic;
 import de.zft2.gbanking.db.dao.logic.StatementsLogicBankAccess;
 import de.zft2.gbanking.db.dao.logic.StatementsLogicBankAccount;
 import de.zft2.gbanking.db.dao.logic.StatementsLogicBooking;
+import de.zft2.gbanking.db.dao.logic.StatementsLogicBookingRule;
 import de.zft2.gbanking.db.dao.logic.StatementsLogicCategory;
 import de.zft2.gbanking.db.dao.logic.StatementsLogicCategoryRule;
 import de.zft2.gbanking.db.dao.logic.StatementsLogicDefault;
@@ -70,6 +73,7 @@ import de.zft2.gbanking.db.dao.mapper.BankAccountMapper;
 import de.zft2.gbanking.db.dao.mapper.BankAccountStatementMapper;
 import de.zft2.gbanking.db.dao.mapper.BankMessageMapper;
 import de.zft2.gbanking.db.dao.mapper.BookingMapper;
+import de.zft2.gbanking.db.dao.mapper.BookingRuleMapper;
 import de.zft2.gbanking.db.dao.mapper.BpdMapper;
 import de.zft2.gbanking.db.dao.mapper.BusinessCaseMapper;
 import de.zft2.gbanking.db.dao.mapper.CategoryMapper;
@@ -224,8 +228,14 @@ public final class StatementsConfig {
             Map.entry(CategoryRule.class, new DaoMetadata<>(
                     new CategoryRuleMapper(),
                     new StatementsLogicCategoryRule(),
-                    null,
+                    "ruleCategory",
 					CATEGORY_RULE_SQL)),
+
+			Map.entry(BookingRule.class, new DaoMetadata<>(
+					new BookingRuleMapper(),
+					new StatementsLogicBookingRule(),
+					"ruleBooking",
+					BOOKING_RULE_SQL)),
 
             Map.entry(MoneyTransfer.class, new DaoMetadata<>(
                     new MoneytransferMapper(),

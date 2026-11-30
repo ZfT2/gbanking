@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import de.zft2.gbanking.concurrent.CancellationSupport;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.exception.GBankingException;
@@ -94,12 +95,33 @@ class DbTransactionManagerTest extends DBControllerIntegrationBaseTest {
 		assertThrows(GBankingException.class, () -> db.insertOrUpdate(categoryRule));
 
 		assertEquals(0, categoryRule.getId());
+		assertEquals(0, categoryRule.getBookingRule().getId());
 		assertTrue(db.getAll(CategoryRule.class).isEmpty());
+		assertTrue(db.getAll(BookingRule.class).isEmpty());
 		try (var statement = DBController.getConnection().createStatement();
-				var rows = statement.executeQuery("SELECT COUNT(*) FROM categoryRuleAdditionalPurpose")) {
+				var rows = statement.executeQuery("SELECT COUNT(*) FROM ruleBookingAdditionalPurpose")) {
 			assertTrue(rows.next());
 			assertEquals(0, rows.getInt(1));
 		}
+	}
+
+	@Test
+	void assignmentFailureShouldRollBackSearchRuleAndItsDetails() {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		Category missingCategory = new Category("Missing");
+		missingCategory.setId(Integer.MAX_VALUE);
+		CategoryRule assignment = new CategoryRule();
+		assignment.setName("Rollback");
+		assignment.setFilterPurposes(List.of("Ticket"));
+		assignment.setBankAccountList(List.of(account));
+		assignment.setCategory(missingCategory);
+
+		assertThrows(GBankingException.class, () -> db.insertOrUpdate(assignment));
+
+		assertEquals(0, assignment.getId());
+		assertEquals(0, assignment.getBookingRule().getId());
+		assertTrue(db.getAll(BookingRule.class).isEmpty());
+		assertTrue(db.getAll(CategoryRule.class).isEmpty());
 	}
 
 	@Test

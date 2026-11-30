@@ -69,10 +69,10 @@ WITH RECURSIVE sequence(n) AS (
     UNION ALL
     SELECT n + 1 FROM sequence WHERE n < 2000
 )
-INSERT INTO categoryRule (
-    id, name, category_id, filterRecipientIsRegex, filterPurposeIsRegex, joinType, updatedAt
+INSERT INTO ruleBooking (
+    id, name, filterRecipientIsRegex, filterPurposeIsRegex, joinType, updatedAt
 )
-SELECT 400000 + n, 'Benchmark Rule ' || n, 920021, 0, 0, 1,
+SELECT 400000 + n, 'Benchmark Rule ' || n, 0, 0, 1,
        '2026-01-01 00:00:00.000'
 FROM sequence;
 
@@ -146,7 +146,7 @@ WITH RECURSIVE accounts(n) AS (
     UNION ALL
     SELECT n + 1 FROM rules WHERE n < 2000
 )
-INSERT INTO categoryRule_bankAccount (categoryRule_id, account_id, updatedAt)
+INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt)
 SELECT 400000 + rules.n, 110000 + accounts.n, '2026-01-01 00:00:00.000'
 FROM accounts CROSS JOIN rules;
 
@@ -238,7 +238,7 @@ SELECT id FROM booking WHERE crossBooking_id = ?;
 SELECT id FROM booking WHERE account_id = ? AND parentBooking_id IS NOT NULL;
 
 [SQL_BENCHMARK_LOOKUP_CATEGORY_RULE_ACCOUNT]
-SELECT categoryRule_id FROM categoryRule_bankAccount WHERE account_id = ?;
+SELECT ruleBooking_id FROM ruleBooking_bankAccount WHERE account_id = ?;
 
 [SQL_BENCHMARK_LOOKUP_MONEY_TRANSFER_HISTORY]
 SELECT id FROM moneytransfer WHERE historyorder_id = ?;
@@ -268,8 +268,8 @@ DROP INDEX IF EXISTS idx_booking_recipient_usage;
 [SQL_BENCHMARK_DROP_BOOKING_CROSS]
 DROP INDEX IF EXISTS idx_booking_cross_booking;
 
-[SQL_BENCHMARK_DROP_CATEGORYRULE_BANKACCOUNT]
-DROP INDEX IF EXISTS idx_categoryrule_bankaccount_account;
+[SQL_BENCHMARK_DROP_RULEBOOKING_BANKACCOUNT]
+DROP INDEX IF EXISTS idx_rulebooking_bankaccount_account;
 
 [SQL_BENCHMARK_DROP_MONEYTRANSFER_ACCOUNT_STATUS]
 DROP INDEX IF EXISTS idx_moneytransfer_account_status;

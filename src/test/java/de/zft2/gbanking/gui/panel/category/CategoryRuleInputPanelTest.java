@@ -23,6 +23,7 @@ import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.DBControllerTestUtil;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.db.dao.Recipient;
@@ -139,19 +140,19 @@ class CategoryRuleInputPanelTest {
 			ComboBox<?> join = (ComboBox<?>) options.getChildren().get(0).lookup(".combo-box");
 			ComboBox<?> purposeJoin = (ComboBox<?>) options.getChildren().get(1).lookup(".combo-box");
 			assertTrue(overwrite.isSelected());
-			assertEquals(CategoryRule.JoinType.OR, join.getValue());
-			assertEquals(CategoryRule.JoinType.OR, purposeJoin.getValue());
+			assertEquals(BookingRule.JoinType.OR, join.getValue());
+			assertEquals(BookingRule.JoinType.OR, purposeJoin.getValue());
 			VBox rows = purposeRows(panel);
 			CategoryRule rule = new CategoryRule();
 			rule.setCategory(DBController.getInstance(directory.toString()).insertOrUpdate(new Category("Bahn")));
-			rule.setJoinType(CategoryRule.JoinType.AND);
-			rule.setJoinTypePurpose(CategoryRule.JoinType.AND);
+			rule.setJoinType(BookingRule.JoinType.AND);
+			rule.setJoinTypePurpose(BookingRule.JoinType.AND);
 			rule.setFilterPurposes(List.of("Ticket", "Berlin"));
 			rule.setOverwriteExistingCategories(false);
 			panel.updatePanelFieldValues(rule);
 			assertFalse(overwrite.isSelected());
-			assertEquals(CategoryRule.JoinType.AND, join.getValue());
-			assertEquals(CategoryRule.JoinType.AND, purposeJoin.getValue());
+			assertEquals(BookingRule.JoinType.AND, join.getValue());
+			assertEquals(BookingRule.JoinType.AND, purposeJoin.getValue());
 			assertEquals(List.of("Ticket", "Berlin"), rows.getChildren().stream()
 					.map(row -> ((TextField) ((HBox) row).getChildren().get(0)).getText()).toList());
 			((TextField) ((HBox) rows.getChildren().get(1)).getChildren().get(0)).setText(" München ");
@@ -160,12 +161,12 @@ class CategoryRuleInputPanelTest {
 					.findFirst().orElseThrow().fire();
 			CategoryRule savedRule = DBController.getInstance(directory.toString()).getAllFull(CategoryRule.class).get(0);
 			assertEquals(List.of("Ticket", "München"), savedRule.getFilterPurposes());
-			assertEquals(CategoryRule.JoinType.AND, savedRule.getJoinTypePurpose());
+			assertEquals(BookingRule.JoinType.AND, savedRule.getJoinTypePurpose());
 			assertFalse(savedRule.isOverwriteExistingCategories());
 			panel.prefillFromBooking(new BankAccount(), new Booking());
 			assertEquals(1, rows.getChildren().size());
 			assertEquals("", ((TextField) ((HBox) rows.getChildren().get(0)).getChildren().get(0)).getText());
-			assertEquals(CategoryRule.JoinType.OR, purposeJoin.getValue());
+			assertEquals(BookingRule.JoinType.OR, purposeJoin.getValue());
 			assertTrue(overwrite.isSelected());
 		});
 	}
@@ -223,7 +224,7 @@ class CategoryRuleInputPanelTest {
 
 		CategoryRule template = CategoryRuleInputPanel.createRuleTemplate(account, booking);
 
-		assertEquals(CategoryRule.JoinType.AND, template.getJoinType());
+		assertEquals(BookingRule.JoinType.AND, template.getJoinType());
 		assertEquals(List.of(account), template.getBankAccountList());
 		assertSame(category, template.getCategory());
 		assertEquals(booking.getDateBooking(), template.getFilterDateFrom());

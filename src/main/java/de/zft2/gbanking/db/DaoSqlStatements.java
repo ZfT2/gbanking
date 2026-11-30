@@ -9,6 +9,7 @@ import de.zft2.gbanking.db.dao.BankAccountStatement;
 import de.zft2.gbanking.db.dao.BankMessage;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BusinessCase;
+import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.db.dao.Dao;
@@ -66,11 +67,11 @@ public final class DaoSqlStatements {
 	public static final String SQL_INSERT_BOOKING_ADDITIONAL_SEPA = dml("SQL_INSERT_BOOKING_ADDITIONAL_SEPA");
     public static final String SQL_INSERT_BUSINESSCASE = dml("SQL_INSERT_BUSINESSCASE");
     static final String SQL_INSERT_CATEGORY = dml("SQL_INSERT_CATEGORY");
-    static final String SQL_INSERT_CATEGORYRULE = dml("SQL_INSERT_CATEGORYRULE");
-    public static final String SQL_INSERT_CATEGORYRULE_BANKACCOUNT = dml("SQL_INSERT_CATEGORYRULE_BANKACCOUNT");
-	public static final String SQL_INSERT_CATEGORYRULE_ADDITIONAL_PURPOSE = dml("SQL_INSERT_CATEGORYRULE_ADDITIONAL_PURPOSE");
-	public static final String SQL_DELETE_CATEGORYRULE_ADDITIONAL_PURPOSE = dml("SQL_DELETE_CATEGORYRULE_ADDITIONAL_PURPOSE");
-	public static final String SQL_SELECT_PURPOSES_BY_CATEGORYRULE_IDS = dml("SQL_SELECT_PURPOSES_BY_CATEGORYRULE_IDS");
+    static final String SQL_INSERT_RULECATEGORY = dml("SQL_INSERT_RULECATEGORY");
+    public static final String SQL_INSERT_RULEBOOKING_BANKACCOUNT = dml("SQL_INSERT_RULEBOOKING_BANKACCOUNT");
+	public static final String SQL_INSERT_RULEBOOKING_ADDITIONAL_PURPOSE = dml("SQL_INSERT_RULEBOOKING_ADDITIONAL_PURPOSE");
+	public static final String SQL_DELETE_RULEBOOKING_ADDITIONAL_PURPOSE = dml("SQL_DELETE_RULEBOOKING_ADDITIONAL_PURPOSE");
+	public static final String SQL_SELECT_PURPOSES_BY_RULEBOOKING_IDS = dml("SQL_SELECT_PURPOSES_BY_RULEBOOKING_IDS");
     static final String SQL_INSERT_IMPORT_HISTORY = dml("SQL_INSERT_IMPORT_HISTORY");
     static final String SQL_INSERT_INSTIUTE = dml("SQL_INSERT_INSTIUTE");
 	public static final String SQL_INSERT_INSTITUTE_BATCH = dml("SQL_INSERT_INSTITUTE_BATCH");
@@ -125,11 +126,10 @@ public final class DaoSqlStatements {
 	public static final String SQL_SELECT_ALL_BUSINESSCASES_WITH_BANKACCOUNT = dml("SQL_SELECT_ALL_BUSINESSCASES_WITH_BANKACCOUNT");
 	public static final String SQL_SELECT_BUSINESSCASES_BY_BANKACCOUNT_IDS = dml("SQL_SELECT_BUSINESSCASES_BY_BANKACCOUNT_IDS");
     static final String SQL_SELECT_ALL_CATEGORIES_FULL = dml("SQL_SELECT_ALL_CATEGORIES_FULL");
-    static final String SQL_SELECT_ALL_CATEGORYRULES_FULL = dml("SQL_SELECT_ALL_CATEGORYRULES_FULL");
-	public static final String SQL_SELECT_CATEGORYRULE_FULL_BY_ID = dml("SQL_SELECT_CATEGORYRULE_FULL_BY_ID");
-    public static final String SQL_SELECT_BANKACCOUNTS_BY_CATEGORYRULE = dml("SQL_SELECT_BANKACCOUNTS_BY_CATEGORYRULE");
-	public static final String SQL_SELECT_ALL_BANKACCOUNTS_WITH_CATEGORYRULE = dml("SQL_SELECT_ALL_BANKACCOUNTS_WITH_CATEGORYRULE");
-	public static final String SQL_SELECT_BANKACCOUNTS_BY_CATEGORYRULE_IDS = dml("SQL_SELECT_BANKACCOUNTS_BY_CATEGORYRULE_IDS");
+    static final String SQL_SELECT_ALL_RULECATEGORYS_FULL = dml("SQL_SELECT_ALL_RULECATEGORYS_FULL");
+	public static final String SQL_SELECT_RULECATEGORY_FULL_BY_ID = dml("SQL_SELECT_RULECATEGORY_FULL_BY_ID");
+	public static final String SQL_SELECT_ALL_BANKACCOUNTS_WITH_RULEBOOKING = dml("SQL_SELECT_ALL_BANKACCOUNTS_WITH_RULEBOOKING");
+	public static final String SQL_SELECT_BANKACCOUNTS_BY_RULEBOOKING_IDS = dml("SQL_SELECT_BANKACCOUNTS_BY_RULEBOOKING_IDS");
     static final String SQL_SELECT_ALL_IMPORT_HISTORY = dml("SQL_SELECT_ALL_IMPORT_HISTORY");
     static final String SQL_SELECT_ALL_INSTITUTES = dml("SQL_SELECT_ALL_INSTITUTES");
 	public static final String SQL_SELECT_MAX_INSTITUTE_ID = dml("SQL_SELECT_MAX_INSTITUTE_ID");
@@ -162,7 +162,7 @@ public final class DaoSqlStatements {
     static final String SQL_SELECT_ID_BANKACCOUNT_BY_IBAN_OR_NUMBER = dml("SQL_SELECT_ID_BANKACCOUNT_BY_IBAN_OR_NUMBER");
     static final String SQL_SELECT_ID_BANKACCOUNT_STATEMENT_BY_ID = dml("SQL_SELECT_ID_BANKACCOUNT_STATEMENT_BY_ID");
     static final String SQL_SELECT_ID_BANK_MESSAGE_BY_ID = dml("SQL_SELECT_ID_BANK_MESSAGE_BY_ID");
-    static final String SQL_SELECT_ID_CATEGORYRULE = dml("SQL_SELECT_ID_CATEGORYRULE");
+    static final String SQL_SELECT_ID_RULECATEGORY = dml("SQL_SELECT_ID_RULECATEGORY");
     static final String SQL_SELECT_ID_IMPORT_HISTORY_BY_ID = dml("SQL_SELECT_ID_IMPORT_HISTORY_BY_ID");
     static final String SQL_SELECT_ID_INSTIUTE_BY_ID = dml("SQL_SELECT_ID_INSTIUTE_BY_ID");
     static final String SQL_SELECT_ID_MONEYTRANSFER_BY_ID_AND_ACCOUNT_ID = dml("SQL_SELECT_ID_MONEYTRANSFER_BY_ID_AND_ACCOUNT_ID");
@@ -198,8 +198,8 @@ public final class DaoSqlStatements {
     public static final String SQL_CLEAR_BOOKING_CROSS_BOOKING_ID = dml("SQL_CLEAR_BOOKING_CROSS_BOOKING_ID");
     static final String SQL_UPDATE_BOOKINGS_SOURCE = dml("SQL_UPDATE_BOOKINGS_SOURCE");
     static final String SQL_UPDATE_CATEGORY = dml("SQL_UPDATE_CATEGORY");
-    public static final String SQL_DELETE_CATEGORYRULE_BANKACCOUNT = dml("SQL_DELETE_CATEGORYRULE_BANKACCOUNT");
-    static final String SQL_UPDATE_CATEGORYRULE = dml("SQL_UPDATE_CATEGORYRULE");
+    public static final String SQL_DELETE_RULEBOOKING_BANKACCOUNT = dml("SQL_DELETE_RULEBOOKING_BANKACCOUNT");
+    static final String SQL_UPDATE_RULECATEGORY = dml("SQL_UPDATE_RULECATEGORY");
     static final String SQL_UPDATE_IMPORT_HISTORY = dml("SQL_UPDATE_IMPORT_HISTORY");
     static final String SQL_UPDATE_INSTIUTE = dml("SQL_UPDATE_INSTIUTE");
 	public static final String SQL_UPDATE_INSTIUTE_DK = dml("SQL_UPDATE_INSTITUTE_DK");
@@ -226,7 +226,8 @@ public final class DaoSqlStatements {
 			Map.entry(BankMessage.class, dml("SQL_SELECT_BANK_MESSAGE_BY_PRIMARY_ID")),
 			Map.entry(Booking.class, dml("SQL_SELECT_BOOKING_BY_PRIMARY_ID")),
 			Map.entry(Category.class, dml("SQL_SELECT_CATEGORY_BY_PRIMARY_ID")),
-			Map.entry(CategoryRule.class, dml("SQL_SELECT_CATEGORYRULE_BY_PRIMARY_ID")),
+			Map.entry(CategoryRule.class, dml("SQL_SELECT_RULECATEGORY_BY_PRIMARY_ID")),
+			Map.entry(BookingRule.class, dml("SQL_SELECT_RULEBOOKING_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransfer.class, dml("SQL_SELECT_MONEYTRANSFER_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransferForeign.class, dml("SQL_SELECT_MONEYTRANSFER_FOREIGN_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransferStandingorder.class, dml("SQL_SELECT_MONEYTRANSFER_STANDINGORDER_BY_PRIMARY_ID")),
@@ -244,7 +245,8 @@ public final class DaoSqlStatements {
 			Map.entry(BankAccount.class, dml("SQL_DELETE_BANKACCOUNT_BY_PRIMARY_ID")),
 			Map.entry(BankAccountStatement.class, dml("SQL_DELETE_BANKACCOUNT_STATEMENT_BY_PRIMARY_ID")),
 			Map.entry(BankMessage.class, dml("SQL_DELETE_BANK_MESSAGE_BY_PRIMARY_ID")),
-			Map.entry(CategoryRule.class, dml("SQL_DELETE_CATEGORYRULE_BY_PRIMARY_ID")),
+			Map.entry(CategoryRule.class, dml("SQL_DELETE_RULECATEGORY_BY_PRIMARY_ID")),
+			Map.entry(BookingRule.class, dml("SQL_DELETE_RULEBOOKING_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransfer.class, dml("SQL_DELETE_MONEYTRANSFER_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransferStandingorder.class, dml("SQL_DELETE_MONEYTRANSFER_STANDINGORDER_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransferProtocol.class, dml("SQL_DELETE_MONEYTRANSFER_PROTOCOL_BY_PRIMARY_ID")),
@@ -323,11 +325,18 @@ public final class DaoSqlStatements {
             StatementType.DELETE, SQL_DELETE_CATEGORY);
 
     static final Map<StatementType, String> CATEGORY_RULE_SQL = Map.of(
-            StatementType.SELECT_ID, SQL_SELECT_ID_CATEGORYRULE,
-            StatementType.SELECT_ALL, SQL_SELECT_ALL_CATEGORYRULES_FULL,
-            StatementType.SELECT_FULL_DATA, SQL_SELECT_ALL_CATEGORYRULES_FULL,
-            StatementType.INSERT, SQL_INSERT_CATEGORYRULE,
-            StatementType.UPDATE, SQL_UPDATE_CATEGORYRULE);
+            StatementType.SELECT_ID, SQL_SELECT_ID_RULECATEGORY,
+            StatementType.SELECT_ALL, SQL_SELECT_ALL_RULECATEGORYS_FULL,
+            StatementType.SELECT_FULL_DATA, SQL_SELECT_ALL_RULECATEGORYS_FULL,
+            StatementType.INSERT, SQL_INSERT_RULECATEGORY,
+            StatementType.UPDATE, SQL_UPDATE_RULECATEGORY);
+
+	static final Map<StatementType, String> BOOKING_RULE_SQL = Map.of(
+			StatementType.SELECT_ID, dml("SQL_SELECT_ID_RULEBOOKING"),
+			StatementType.SELECT_ALL, dml("SQL_SELECT_ALL_RULEBOOKINGS"),
+			StatementType.SELECT_FULL_DATA, dml("SQL_SELECT_ALL_RULEBOOKINGS"),
+			StatementType.INSERT, dml("SQL_INSERT_RULEBOOKING"),
+			StatementType.UPDATE, dml("SQL_UPDATE_RULEBOOKING"));
 
     static final Map<StatementType, String> MONEY_TRANSFER_SQL = Map.of(
             StatementType.SELECT_ALL, SQL_SELECT_ALL_MONEYTRANSFERS_WITH_RECIPIENTS_BY_ACCOUNT,
@@ -402,5 +411,5 @@ public final class DaoSqlStatements {
             StatementType.INSERT, SQL_INSERT_BUSINESSCASE);
 
     static final Map<StatementType, String> MN_DAO_SQL = Map.of(
-            StatementType.INSERT, SQL_INSERT_CATEGORYRULE_BANKACCOUNT);
+            StatementType.INSERT, SQL_INSERT_RULEBOOKING_BANKACCOUNT);
 }

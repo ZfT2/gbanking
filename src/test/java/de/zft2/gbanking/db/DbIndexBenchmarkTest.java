@@ -300,7 +300,7 @@ class DbIndexBenchmarkTest {
 				benchmarkScenario("idx_booking_cross_booking", "SQL_BENCHMARK_DROP_BOOKING_CROSS",
 						"SQL_BENCHMARK_LOOKUP_BOOKING_CROSS", 100,
 						statement -> bind(statement, 1000001)),
-				benchmarkScenario("idx_categoryrule_bankaccount_account", "SQL_BENCHMARK_DROP_CATEGORYRULE_BANKACCOUNT",
+				benchmarkScenario("idx_rulebooking_bankaccount_account", "SQL_BENCHMARK_DROP_RULEBOOKING_BANKACCOUNT",
 						"SQL_BENCHMARK_LOOKUP_CATEGORY_RULE_ACCOUNT", 10,
 						statement -> bind(statement, 110075)),
 				dmlScenario("idx_moneytransfer_account_status", "SQL_BENCHMARK_DROP_MONEYTRANSFER_ACCOUNT_STATUS",

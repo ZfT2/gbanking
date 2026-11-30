@@ -14,7 +14,7 @@ import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
-import de.zft2.gbanking.db.dao.CategoryRule.JoinType;
+import de.zft2.gbanking.db.dao.BookingRule.JoinType;
 import de.zft2.gbanking.db.dao.Recipient;
 import de.zft2.gbanking.gui.KeyboardShortcutDispatcher;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;

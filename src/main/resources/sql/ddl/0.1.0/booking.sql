@@ -65,7 +65,7 @@ CREATE TABLE booking (
    FOREIGN KEY(crossAccount_id) REFERENCES bankAccount(id) ON DELETE SET NULL,
    FOREIGN KEY(recipient_id) REFERENCES recipient(id),
    FOREIGN KEY(category_id) REFERENCES category(id) ON DELETE SET NULL,
-   FOREIGN KEY(categoryRule_id) REFERENCES categoryRule(id) ON DELETE SET NULL,
+   FOREIGN KEY(categoryRule_id) REFERENCES ruleCategory(id) ON DELETE SET NULL,
    FOREIGN KEY(crossBooking_id) REFERENCES booking(id) ON DELETE SET NULL,
    CHECK (bookingType BETWEEN 1 AND 7),
    CHECK (bookingSource BETWEEN 1 AND 17),
@@ -214,7 +214,7 @@ SELECT b.id,
    b.recipient_id,
    b.category_id,
    b.categoryRule_id,
-   cgr.name AS categoryRuleName,
+   br.name AS categoryRuleName,
    b.crossBooking_id,
    MAX(b.updatedAt, COALESCE(bse.updatedAt, b.updatedAt), COALESCE(bno.updatedAt, b.updatedAt), COALESCE(bso.updatedAt, b.updatedAt), COALESCE(bad.updatedAt, b.updatedAt), COALESCE(bac.updatedAt, b.updatedAt), COALESCE(baf.updatedAt, b.updatedAt), COALESCE(bf.updatedAt, b.updatedAt)) AS updatedAt
 FROM booking b
@@ -225,7 +225,8 @@ LEFT JOIN bookingAdditional bad ON bad.booking_id = b.id
 LEFT JOIN bookingAdditionalCreditcard bac ON bac.booking_id = b.id
 LEFT JOIN bookingAdditionalForeigncurrency baf ON baf.booking_id = b.id
 LEFT JOIN bookingAdditionalFee bf ON bf.booking_id = b.id
-LEFT JOIN categoryRule cgr ON cgr.id = b.categoryRule_id;
+LEFT JOIN ruleCategory cgr ON cgr.id = b.categoryRule_id
+LEFT JOIN ruleBooking br ON br.id = cgr.ruleBooking_id;
 
 ;
 
