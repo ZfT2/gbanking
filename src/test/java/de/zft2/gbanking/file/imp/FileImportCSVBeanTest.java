@@ -30,6 +30,7 @@ import de.zft2.gbanking.cache.InstituteLookupCache;
 import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.AutoRebookingRule;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.ImportHistory;
 import de.zft2.gbanking.db.dao.Institute;
@@ -49,6 +50,31 @@ class FileImportCSVBeanTest {
 	static final TestDatabaseExtension database = new TestDatabaseExtension();
 
 	private final DBController dbController = database.controller();
+
+	@Test
+	void importsShouldApplyRulesAfterReferencesAndLeaveDuplicateCountsUnchanged() throws Exception {
+		BankAccount source = createAccount("Source", "DE11111111111111111111", "Source");
+		BankAccount target = createAccount("Target", "DE22222222222222222222", "Target");
+		target.setOfflineAccount(true);
+		dbController.insertOrUpdate(target);
+		AutoRebookingRule rule = new AutoRebookingRule();
+		rule.setTargetAccountId(target.getId());
+		rule.getBookingRule().setBankAccountList(List.of(source));
+		rule.getBookingRule().setFilterRecipientName("Sender");
+		dbController.insertOrUpdate(rule);
+		Path file = writeCsv("""
+				BUCHUNGSDATUM;BETRAG;VERWENDUNGSZWECK;EMPFAENGER_NAME
+				10.04.2026;-42.00;Savings;Sender
+				""");
+		FileImportCSVBean importer = new FileImportCSVBean(null, source);
+		importer.importFileToDatabase(file.toString());
+		assertEquals(1, importer.getAutoRebookingResult().created());
+		assertEquals(1, importer.getImportStatistics().get(0).getAddedBookings());
+		assertEquals(2, dbController.getAll(Booking.class).size());
+		importer.importFileToDatabase(file.toString());
+		assertEquals(0, importer.getAutoRebookingResult().created());
+		assertEquals(2, dbController.getAll(Booking.class).size());
+	}
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })

@@ -1,24 +1,18 @@
 package de.zft2.gbanking.service.booking;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
-import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.service.AbstractDbService;
@@ -136,13 +130,11 @@ public class BookingCategoryService extends AbstractDbService {
 			return Set.of();
 		}
 
-		List<Predicate<Booking>> filters = buildCategoryRuleFilters(categoryRule);
-		Predicate<Booking> matchesRule = combineCategoryRuleFilters(categoryRule.getJoinType(), filters);
+		Predicate<Booking> matchesRule = BookingRuleMatcher.matching(categoryRule.getBookingRule());
 
-		Set<Integer> allowedAccountIds = getAllowedAccountIds(categoryRule);
 		boolean overwriteCategories = overwriteExistingCategories && categoryRule.isOverwriteExistingCategories();
 		List<Booking> bookingListToCategorize = candidateBookings.stream().filter(Objects::nonNull)
-				.filter(booking -> allowedAccountIds.isEmpty() || allowedAccountIds.contains(booking.getAccountId())).filter(matchesRule)
+				.filter(matchesRule)
 				.filter(booking -> shouldApplyCategory(booking, categoryRule.getCategory(), overwriteCategories)).toList();
 
 		if (bookingListToCategorize.isEmpty()) {
@@ -163,73 +155,6 @@ public class BookingCategoryService extends AbstractDbService {
 		}
 		log.info("Applied category rule id {} to {} bookings.", categoryRule.getId(), bookingListToCategorize.size());
 		return bookingIdSet;
-	}
-
-	private List<Predicate<Booking>> buildCategoryRuleFilters(CategoryRule categoryRule) {
-		List<Predicate<Booking>> filters = new ArrayList<>();
-		addAmountFilters(categoryRule, filters);
-		addDateFilters(categoryRule, filters);
-		addTextFilters(categoryRule, filters);
-		return filters;
-	}
-
-	private void addAmountFilters(CategoryRule categoryRule, List<Predicate<Booking>> filters) {
-		if (categoryRule.getFilterAmountFrom() != null) {
-			filters.add(booking -> booking.getAmount() != null && booking.getAmount().compareTo(categoryRule.getFilterAmountFrom()) >= 0);
-		}
-		if (categoryRule.getFilterAmountTo() != null) {
-			filters.add(booking -> booking.getAmount() != null && booking.getAmount().compareTo(categoryRule.getFilterAmountTo()) <= 0);
-		}
-	}
-
-	private void addDateFilters(CategoryRule categoryRule, List<Predicate<Booking>> filters) {
-		if (categoryRule.getFilterDateFrom() != null) {
-			filters.add(booking -> booking.getDateBooking() != null && !booking.getDateBooking().isBefore(categoryRule.getFilterDateFrom()));
-		}
-		if (categoryRule.getFilterDateTo() != null) {
-			filters.add(booking -> booking.getDateBooking() != null && !booking.getDateBooking().isAfter(categoryRule.getFilterDateTo()));
-		}
-	}
-
-	private void addTextFilters(CategoryRule categoryRule, List<Predicate<Booking>> filters) {
-		List<Predicate<Booking>> purposeFilters = new ArrayList<>();
-		for (String purpose : categoryRule.getFilterPurposes()) {
-			addTextFilter(purposeFilters, purpose, categoryRule.isFilterPurposeIsRegex(), booking -> booking.getPurpose());
-		}
-		if (!purposeFilters.isEmpty()) {
-			filters.add(combineCategoryRuleFilters(categoryRule.getJoinTypePurpose(), purposeFilters));
-		}
-		addTextFilter(filters, categoryRule.getFilterRecipientName(), categoryRule.isFilterRecipientIsRegex(),
-				booking -> booking.getRecipient() != null ? booking.getRecipient().getName() : null);
-		addTextFilter(filters, categoryRule.getFilterRecipientIban(), false,
-				booking -> booking.getRecipient() != null ? booking.getRecipient().getIban() : null);
-		addTextFilter(filters, categoryRule.getFilterRecipientAccountNumber(), false,
-				booking -> booking.getRecipient() != null ? booking.getRecipient().getAccountNumber() : null);
-	}
-
-	private void addTextFilter(List<Predicate<Booking>> filters, String filter, boolean regex, Function<Booking, String> valueOfBooking) {
-		if (filter == null) {
-			return;
-		}
-		// The matcher is created once per rule, not once per evaluated booking.
-		Predicate<String> textMatcher = createTextMatcher(filter, regex);
-		filters.add(booking -> {
-			String value = valueOfBooking.apply(booking);
-			return value != null && textMatcher.test(value);
-		});
-	}
-
-	private Predicate<String> createTextMatcher(String filter, boolean regex) {
-		if (!regex) {
-			String lowerCaseFilter = filter.toLowerCase(Locale.ROOT);
-			return value -> value.toLowerCase(Locale.ROOT).contains(lowerCaseFilter);
-		}
-		try {
-			return Pattern.compile(filter, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).asPredicate();
-		} catch (PatternSyntaxException ex) {
-			log.warn("Invalid regex for category rule filter: {}", filter, ex);
-			return value -> false;
-		}
 	}
 
 	private boolean updateBookingsWithCategoryRule(CategoryRule categoryRule, Set<Integer> bookingIdSet) {
@@ -258,35 +183,10 @@ public class BookingCategoryService extends AbstractDbService {
 		return booking.getCategoryId();
 	}
 
-	private Predicate<Booking> combineCategoryRuleFilters(BookingRule.JoinType joinType, List<Predicate<Booking>> filters) {
-		if (filters.isEmpty()) {
-			return booking -> true;
-		}
-
-		if (joinType == BookingRule.JoinType.AND) {
-			return booking -> filters.stream().allMatch(filter -> filter.test(booking));
-		}
-
-		return booking -> filters.stream().anyMatch(filter -> filter.test(booking));
-	}
-
 	private boolean appliesToAnyCheckedAccount(CategoryRule categoryRule, Set<Integer> checkedAccountIds) {
-		Set<Integer> ruleAccountIds = getAllowedAccountIds(categoryRule);
+		Set<Integer> ruleAccountIds = BookingRuleMatcher.allowedAccountIds(categoryRule.getBookingRule());
 		return ruleAccountIds.isEmpty() || ruleAccountIds.stream().anyMatch(checkedAccountIds::contains);
 	}
 
-	private Set<Integer> getAllowedAccountIds(CategoryRule categoryRule) {
-		if (categoryRule.getBankAccountList() == null || categoryRule.getBankAccountList().isEmpty()) {
-			return Set.of();
-		}
-
-		Set<Integer> accountIds = new HashSet<>();
-		for (BankAccount account : categoryRule.getBankAccountList()) {
-			if (account != null && account.getId() > 0) {
-				accountIds.add(account.getId());
-			}
-		}
-		return accountIds;
-	}
 
 }

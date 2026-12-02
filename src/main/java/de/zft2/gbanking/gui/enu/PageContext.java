@@ -17,7 +17,8 @@ public enum PageContext implements LocalizedEnumValue {
 	BANKACCESS,
 	INSTITUTES,
 	RECIPIENTS,
-	CATEGORIES;
+	CATEGORIES,
+	AUTO_REBOOKINGS;
 
 	public static PageContext forString(String strValue) {
 		return LocalizedEnumValue.forString(PageContext.class, strValue);

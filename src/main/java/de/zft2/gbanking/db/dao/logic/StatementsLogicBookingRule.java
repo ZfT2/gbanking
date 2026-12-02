@@ -69,17 +69,15 @@ public class StatementsLogicBookingRule extends StatementsLogicDefault<BookingRu
 			return;
 		}
 
-		bookingRule.setName(createUniqueGeneratedName(bookingRule, additionalNamePart));
+		bookingRule.setName(createUniqueName(buildGeneratedName(bookingRule, additionalNamePart), getNamesOfOtherRules(bookingRule.getId())));
 	}
 
-	private String createUniqueGeneratedName(BookingRule bookingRule, String additionalNamePart) {
-		String generatedName = buildGeneratedName(bookingRule, additionalNamePart);
-		Set<String> namesOfOtherRules = getNamesOfOtherRules(bookingRule.getId());
-		String candidate = abbreviate(generatedName, MAX_NAME_LENGTH);
+	public static String createUniqueName(String name, Set<String> existingNames) {
+		String candidate = abbreviate(name, MAX_NAME_LENGTH);
 		int suffixCounter = 2;
-		while (namesOfOtherRules.contains(candidate)) {
+		while (existingNames.contains(candidate)) {
 			String suffix = " (" + suffixCounter + ")";
-			candidate = abbreviate(generatedName, MAX_NAME_LENGTH - suffix.length()) + suffix;
+			candidate = abbreviate(name, MAX_NAME_LENGTH - suffix.length()) + suffix;
 			suffixCounter++;
 		}
 		return candidate;
@@ -140,7 +138,7 @@ public class StatementsLogicBookingRule extends StatementsLogicDefault<BookingRu
 		return names;
 	}
 
-	private String abbreviate(String value, int maxLength) {
+	private static String abbreviate(String value, int maxLength) {
 		if (value == null || value.length() <= maxLength) {
 			return value;
 		}

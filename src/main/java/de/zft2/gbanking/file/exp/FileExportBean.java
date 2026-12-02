@@ -206,8 +206,8 @@ public abstract class FileExportBean implements BaseMessagesDb {
 		Path exportPath = prepareExportPath(fileName);
 		try (BufferedWriter writer = Files.newBufferedWriter(exportPath, StandardCharsets.UTF_8);
 				CSVPrinter printer = new CSVPrinter(writer, format)) {
-			for (Object[] record : records) {
-				printer.printRecord(record);
+			for (Object[] row : records) {
+				printer.printRecord(row);
 			}
 			printer.flush();
 		}

@@ -65,6 +65,10 @@ class GBankingMenuBarTest implements BaseMessages {
 					.filter(item -> getText("UI_MENU_EDIT_ACCOUNTS").equals(item.getText()))
 					.findFirst().orElseThrow();
 			assertTrue(accounts.getStyleClass().contains("gbanking-emphasized-menu-item"));
+			assertTrue(editMenu.getItems().stream().anyMatch(item -> getText("UI_AUTO_REBOOKINGS").equals(item.getText())));
+			Menu rulesMenu = findMenu(findMenu(menuBar.getMenus(), "UI_MENU_EXECUTE").getItems(), "UI_MENU_RULES");
+			assertEquals(List.of(getText("UI_MENU_APPLY_AUTO_REBOOKING_RULES")),
+					rulesMenu.getItems().stream().map(item -> item.getText()).toList());
 			Menu viewMenu = findMenu(menuBar.getMenus(), "UI_MENU_VIEW");
 			assertTrue(viewMenu.getItems().stream().anyMatch(item ->
 					getText("UI_MENU_VIEW_ONLY_SECURITIES_WITH_HOLDINGS").equals(item.getText())));

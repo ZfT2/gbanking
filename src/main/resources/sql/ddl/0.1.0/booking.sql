@@ -67,7 +67,7 @@ CREATE TABLE booking (
    FOREIGN KEY(category_id) REFERENCES category(id) ON DELETE SET NULL,
    FOREIGN KEY(categoryRule_id) REFERENCES ruleCategory(id) ON DELETE SET NULL,
    FOREIGN KEY(crossBooking_id) REFERENCES booking(id) ON DELETE SET NULL,
-   CHECK (bookingType BETWEEN 1 AND 7),
+   CHECK (bookingType BETWEEN 1 AND 9),
    CHECK (bookingSource BETWEEN 1 AND 17),
    CHECK (parentBooking_id IS NULL OR parentBooking_id <> id),
    CHECK (crossBooking_id IS NULL OR crossBooking_id <> id));

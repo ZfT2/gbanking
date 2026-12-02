@@ -11,6 +11,8 @@ import java.util.Objects;
 import de.zft2.gbanking.BaseMessagesDb;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.service.booking.AutoRebookingService;
+import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.db.dao.BookingFee;
 import de.zft2.gbanking.db.dao.BookingForeignCurrencyDetails;
 import de.zft2.gbanking.db.dao.BookingNoteDetails;
@@ -171,7 +173,7 @@ public class TransactionDetailPanel extends BorderPane implements BaseMessagesDb
 		scroll.setMinHeight(0);
 		// Invalidate the tab's preferred size before laying out changed form content.
 		form.needsLayoutProperty().addListener((observable, previous, current) -> {
-			if (current) {
+			if (Boolean.TRUE.equals(current)) {
 				tabPane.requestLayout();
 			}
 		});
@@ -558,14 +560,22 @@ public class TransactionDetailPanel extends BorderPane implements BaseMessagesDb
 	private void performSave() {
 		try {
 			updateBookingFromUI();
-			dbController.insertOrUpdate(displayedBooking);
+			boolean isNew = context == EditContext.NEW;
+			AutoRebookingService.Result rules = dbController.executeInTransaction(() -> {
+				dbController.insertOrUpdate(displayedBooking);
+				return isNew ? ServiceRegistry.getService(AutoRebookingService.class).applyToNewBookings(List.of(displayedBooking))
+						: AutoRebookingService.Result.empty();
+			});
 			displayedBooking = dbController.getByIdFull(Booking.class, displayedBooking.getId());
 			context = EditContext.READONLY;
 			refreshSourceChoices(false);
 			updatePanelFieldValues(displayedBooking);
 			reloadParentData();
+			if (rules.hasActivity()) {
+				DialogWindowSupport.showAlert(getOwnerWindow(), Alert.AlertType.INFORMATION, rules.summary());
+			}
 		} catch (Exception ex) {
-			DialogWindowSupport.showAlert(getOwnerWindow(), javafx.scene.control.Alert.AlertType.WARNING, ex.getMessage());
+			DialogWindowSupport.showAlert(getOwnerWindow(), Alert.AlertType.WARNING, ex.getMessage());
 		}
 	}
 
@@ -1028,11 +1038,13 @@ public class TransactionDetailPanel extends BorderPane implements BaseMessagesDb
 	}
 
 	private boolean isNegativeAmountType(BookingType bookingType) {
-		return bookingType == BookingType.REMOVAL || bookingType == BookingType.INTEREST_CHARGE || bookingType == BookingType.REBOOKING_OUT;
+		return bookingType == BookingType.REMOVAL || bookingType == BookingType.INTEREST_CHARGE
+				|| bookingType == BookingType.REBOOKING_OUT || bookingType == BookingType.AUTO_REBOOKING_OUT;
 	}
 
 	private boolean isPositiveAmountType(BookingType bookingType) {
-		return bookingType == BookingType.DEPOSIT || bookingType == BookingType.INTEREST || bookingType == BookingType.REBOOKING_IN;
+		return bookingType == BookingType.DEPOSIT || bookingType == BookingType.INTEREST
+				|| bookingType == BookingType.REBOOKING_IN || bookingType == BookingType.AUTO_REBOOKING_IN;
 	}
 
 	private BigDecimal parseAmount(String value) {

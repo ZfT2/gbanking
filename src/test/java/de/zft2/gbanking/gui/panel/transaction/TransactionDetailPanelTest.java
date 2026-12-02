@@ -22,7 +22,9 @@ import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.AutoRebookingRule;
 import de.zft2.gbanking.db.dao.BookingSepaDetails;
+import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.SepaType;
 import de.zft2.gbanking.db.dao.enu.Source;
@@ -44,6 +46,7 @@ import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
 import javafx.scene.layout.GridPane;
@@ -294,10 +297,76 @@ class TransactionDetailPanelTest {
 		return database.controller().insertOrUpdate(booking);
 	}
 
+	@Test
+	void manualCreationShouldApplyRulesOnlyOnceAndEditingShouldNotReapplyThem() {
+		JavaFxTestSupport.runFx(() -> {
+			try (var alerts = mockStatic(DialogWindowSupport.class)) {
+				Booking existing = createBooking();
+				BankAccount source = database.controller().getById(BankAccount.class, existing.getAccountId());
+				BankAccount target = TestDataFactory.createImportedAccount(null, "Target");
+				target.setOfflineAccount(true);
+				database.controller().insertOrUpdate(target);
+				AutoRebookingRule rule = new AutoRebookingRule();
+				rule.setTargetAccountId(target.getId());
+				rule.getBookingRule().setBankAccountList(List.of(source));
+				database.controller().insertOrUpdate(rule);
+				TransactionDetailPanel panel = createPanel(existing);
+				panel.startEditDisplayedBooking();
+				actionButton(panel, 0).fire();
+				assertEquals(1, database.controller().getAll(Booking.class).size());
+				panel.startNewManualBooking();
+				Label amountLabel = panel.lookupAll(".label").stream().map(node -> (Label) node)
+						.filter(label -> label.getParent() instanceof VBox
+								&& label.getText().equals(BaseMessages.getTextStatic("UI_LABEL_AMOUNT"))).findFirst().orElseThrow();
+				((TextField) ((VBox) amountLabel.getParent()).getChildren().get(1)).setText("-42");
+				VBox left = (VBox) detailColumns(panel).getChildren().get(0);
+				((TextArea) ((TitledPane) left.getChildren().get(1)).getContent()).setText("Manual savings");
+				ComboBox<?> type = panel.lookupAll(".combo-box").stream().map(node -> (ComboBox<?>) node)
+						.filter(combo -> combo.getItems().contains(BookingType.REMOVAL)).findFirst().orElseThrow();
+				type.getSelectionModel().select(type.getItems().indexOf(BookingType.REMOVAL));
+				actionButton(panel, 1).fire();
+				assertEquals(3, database.controller().getAll(Booking.class).size());
+				panel.startEditDisplayedBooking();
+				actionButton(panel, 0).fire();
+				assertEquals(3, database.controller().getAll(Booking.class).size());
+			}
+		});
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "AUTO_REBOOKING_OUT,-12.50", "AUTO_REBOOKING_IN,12.50" })
+	void automaticTransferTypesShouldRemainEditableWithMatchingAmountSigns(BookingType type, BigDecimal amount) {
+		JavaFxTestSupport.runFx(() -> {
+			Booking booking = createBooking();
+			BankAccount target = database.controller().insertOrUpdate(TestDataFactory.createImportedAccount(null, "Target"));
+			booking.setBookingType(type);
+			booking.setAmount(amount);
+			booking.setCrossAccountId(target.getId());
+			database.controller().insertOrUpdate(booking);
+			TransactionDetailPanel panel = createPanel(booking);
+			try (var alerts = mockStatic(DialogWindowSupport.class)) {
+				panel.startEditDisplayedBooking();
+				actionButton(panel, 0).fire();
+				alerts.verifyNoInteractions();
+				assertEquals(type, database.controller().getById(Booking.class, booking.getId()).getBookingType());
+				panel.startEditDisplayedBooking();
+				Label label = panel.lookupAll(".label").stream().map(node -> (Label) node)
+						.filter(item -> item.getParent() instanceof VBox
+								&& item.getText().equals(BaseMessages.getTextStatic("UI_LABEL_AMOUNT"))).findFirst().orElseThrow();
+				((TextField) ((VBox) label.getParent()).getChildren().get(1)).setText(amount.negate().toPlainString().replace('.', ','));
+				actionButton(panel, 0).fire();
+				alerts.verify(() -> DialogWindowSupport.showAlert(null, javafx.scene.control.Alert.AlertType.WARNING,
+						BaseMessages.getTextStatic("ALERT_BOOKING_TYPE_AMOUNT_MISMATCH")));
+				assertEquals(amount, database.controller().getById(Booking.class, booking.getId()).getAmount());
+			}
+		});
+	}
+
 	private TransactionDetailPanel createPanel(Booking booking) {
 		TransactionsOverviewBasePanel parent = mock(TransactionsOverviewBasePanel.class);
 		when(parent.getPageContext()).thenReturn(PageContext.ACCOUNTS_TRANSACTIONS);
-		when(parent.getTransactionListPanel()).thenReturn(mock(TransactionListPanel.class));
+		TransactionListPanel transactionListPanel = mock(TransactionListPanel.class);
+		when(parent.getTransactionListPanel()).thenReturn(transactionListPanel);
 		TransactionDetailPanel panel = new TransactionDetailPanel(parent);
 		panel.updatePanelFieldValues(booking);
 		for (String key : SECTION_KEYS) {

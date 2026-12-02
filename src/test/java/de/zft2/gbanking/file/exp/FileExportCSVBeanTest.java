@@ -15,6 +15,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.TestDatabaseExtension;
@@ -28,6 +30,7 @@ import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.file.BaseFileTest;
+import de.zft2.gbanking.file.imp.FileImportCSVBean;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -72,6 +75,24 @@ class FileExportCSVBeanTest extends BaseFileTest {
 		List<String> lines = Files.readAllLines(exportFile, StandardCharsets.UTF_8);
 		assertEquals(1, lines.size());
 		assertFalse(lines.get(0).isBlank());
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = BookingType.class, names = { "AUTO_REBOOKING_IN", "AUTO_REBOOKING_OUT" })
+	void csvRoundTripShouldPreserveAutomaticTransferTypes(BookingType type) throws Exception {
+		BankAccount account = createAccountWithBooking();
+		Booking booking = dbController.getAllByParent(Booking.class, account.getId()).get(0);
+		booking.setBookingType(type);
+		booking.setForeignCurrencyDetails(null);
+		booking.setFee(null);
+		booking.setAmount(type == BookingType.AUTO_REBOOKING_IN ? BigDecimal.TEN : BigDecimal.TEN.negate());
+		dbController.insertOrUpdate(booking);
+		Path export = tempDir.resolve("automatic-transfer.csv");
+		new FileExportCSVBean(null).exportFileFromDatatbase(List.of(account), export.toString());
+		assertTrue(Files.readString(export, StandardCharsets.UTF_8).contains(";" + type.name() + ";"));
+		dbController.delete(booking, null);
+		new FileImportCSVBean(null, account).importFileToDatabase(export.toString());
+		assertEquals(type, dbController.getAllByParent(Booking.class, account.getId()).get(0).getBookingType());
 	}
 
 	private BankAccount createAccountWithBooking() {

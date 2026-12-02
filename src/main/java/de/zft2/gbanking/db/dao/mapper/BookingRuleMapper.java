@@ -52,4 +52,12 @@ public class BookingRuleMapper extends AbstractDaoMapper<BookingRule, Void> {
 		bookingRule.setJoinType(JoinType.forInt(rs.getInt("joinType")));
 		bookingRule.setJoinTypePurpose(JoinType.forInt(rs.getInt("joinTypePurpose")));
 	}
+
+	public BookingRule mapJoined(ResultSet rows, ResultType resultType) throws SQLException {
+		BookingRule rule = new BookingRule();
+		rule.setId(rows.getInt("ruleBooking_id"));
+		rule.setUpdatedAt(TypeConverter.toLocalDateFromSqlDate(rows.getDate("ruleBookingUpdatedAt")));
+		mapDao(rule, resultType, rows);
+		return rule;
+	}
 }

@@ -17,6 +17,7 @@ import javafx.animation.PauseTransition;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
+import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -128,6 +129,18 @@ public abstract class AbstractFilterableTablePanel<T> extends BorderPane impleme
 
 	protected void configureTableLayout(String layoutKey) {
 		GuiLayoutState.configureTable(tableView, layoutKey);
+	}
+
+	protected final void configureRowPseudoClass(String name, Predicate<T> matches) {
+		PseudoClass state = PseudoClass.getPseudoClass(name);
+		tableView.setRowFactory(table -> {
+			TableRow<T> row = tableView.createDefaultRow();
+			Runnable update = () -> row.pseudoClassStateChanged(state,
+					!row.isEmpty() && row.getItem() != null && matches.test(row.getItem()));
+			row.itemProperty().addListener((observable, previous, item) -> update.run());
+			row.emptyProperty().addListener((observable, previous, empty) -> update.run());
+			return row;
+		});
 	}
 
 	protected void onSelection(Consumer<T> handler) {

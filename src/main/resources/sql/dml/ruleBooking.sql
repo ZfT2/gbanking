@@ -1,3 +1,9 @@
+[SQL_RULEBOOKING_FILTER_COLUMNS]
+br.name, br.filterDateFrom, br.filterDateTo, br.filterAmountFrom, br.filterAmountTo,
+br.filterRecipientName, br.filterRecipientIban, br.filterRecipientAccountNumber,
+br.filterRecipientIsRegex, br.filterPurposeIsRegex, br.joinType, br.joinTypePurpose,
+br.updatedAt AS ruleBookingUpdatedAt
+
 [SQL_SELECT_ALL_RULEBOOKINGS]
 SELECT * FROM ruleBooking;
 

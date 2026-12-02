@@ -28,6 +28,7 @@ import de.zft2.gbanking.mapper.ImportDaoMapper;
 import de.zft2.gbanking.rebooking.RebookingRules;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.account.BookingDuplicateReviewHandler;
+import de.zft2.gbanking.service.booking.AutoRebookingService;
 import de.zft2.gbanking.service.importproperties.ImportPropertiesSynchronizationService;
 import de.zft2.gbanking.util.AppPaths;
 
@@ -50,6 +51,7 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 	private final ImportedBankNameCorrectionHandler bankNameCorrectionHandler;
 	private final ImportedBookingReferenceWriter bookingReferenceWriter;
 	private final ImportStatisticsCollector importStatistics = new ImportStatisticsCollector();
+	private AutoRebookingService.Result autoRebookingResult = AutoRebookingService.Result.empty();
 	private final ImportedBookingPersistence bookingPersistence = new ImportedBookingPersistence();
 	private final Map<String, BankAccount> accountsByIban = new HashMap<>();
 	private final Map<String, BankAccount> accountsByNumber = new HashMap<>();
@@ -80,6 +82,7 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 
 	protected Path prepareImportFile(String importFile, String messageKey) {
 		clearImportStatistics();
+		autoRebookingResult = AutoRebookingService.Result.empty();
 		bookingPersistence.reset();
 		resetProgress();
 		updateWorkerState(1, messageKey, importFile);
@@ -231,6 +234,11 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 		bookingReferenceWriter.writeRecipients(importedBookings, bankNameCorrectionHandler);
 		updateWorkerState(PROGRESS_CATEGORIES_START, "UI_PROGRESS_IMPORT_CATEGORIES");
 		bookingReferenceWriter.writeCategories(importedBookings);
+		autoRebookingResult = ServiceRegistry.getService(AutoRebookingService.class).applyToNewBookings(importedBookings);
+	}
+
+	public AutoRebookingService.Result getAutoRebookingResult() {
+		return autoRebookingResult;
 	}
 
 	protected int progress(int current, int total) {

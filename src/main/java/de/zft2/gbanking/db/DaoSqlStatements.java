@@ -10,6 +10,7 @@ import de.zft2.gbanking.db.dao.BankMessage;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BusinessCase;
 import de.zft2.gbanking.db.dao.BookingRule;
+import de.zft2.gbanking.db.dao.AutoRebookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.db.dao.Dao;
@@ -228,6 +229,7 @@ public final class DaoSqlStatements {
 			Map.entry(Category.class, dml("SQL_SELECT_CATEGORY_BY_PRIMARY_ID")),
 			Map.entry(CategoryRule.class, dml("SQL_SELECT_RULECATEGORY_BY_PRIMARY_ID")),
 			Map.entry(BookingRule.class, dml("SQL_SELECT_RULEBOOKING_BY_PRIMARY_ID")),
+			Map.entry(AutoRebookingRule.class, dml("SQL_SELECT_RULEAUTOREBOOKING_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransfer.class, dml("SQL_SELECT_MONEYTRANSFER_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransferForeign.class, dml("SQL_SELECT_MONEYTRANSFER_FOREIGN_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransferStandingorder.class, dml("SQL_SELECT_MONEYTRANSFER_STANDINGORDER_BY_PRIMARY_ID")),
@@ -247,6 +249,7 @@ public final class DaoSqlStatements {
 			Map.entry(BankMessage.class, dml("SQL_DELETE_BANK_MESSAGE_BY_PRIMARY_ID")),
 			Map.entry(CategoryRule.class, dml("SQL_DELETE_RULECATEGORY_BY_PRIMARY_ID")),
 			Map.entry(BookingRule.class, dml("SQL_DELETE_RULEBOOKING_BY_PRIMARY_ID")),
+			Map.entry(AutoRebookingRule.class, dml("SQL_DELETE_RULEAUTOREBOOKING_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransfer.class, dml("SQL_DELETE_MONEYTRANSFER_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransferStandingorder.class, dml("SQL_DELETE_MONEYTRANSFER_STANDINGORDER_BY_PRIMARY_ID")),
 			Map.entry(MoneyTransferProtocol.class, dml("SQL_DELETE_MONEYTRANSFER_PROTOCOL_BY_PRIMARY_ID")),
@@ -337,6 +340,13 @@ public final class DaoSqlStatements {
 			StatementType.SELECT_FULL_DATA, dml("SQL_SELECT_ALL_RULEBOOKINGS"),
 			StatementType.INSERT, dml("SQL_INSERT_RULEBOOKING"),
 			StatementType.UPDATE, dml("SQL_UPDATE_RULEBOOKING"));
+
+	static final Map<StatementType, String> AUTO_REBOOKING_RULE_SQL = Map.of(
+			StatementType.SELECT_ID, dml("SQL_SELECT_ID_RULEAUTOREBOOKING"),
+			StatementType.SELECT_ALL, dml("SQL_SELECT_ALL_RULEAUTOREBOOKINGS"),
+			StatementType.SELECT_FULL_DATA, dml("SQL_SELECT_ALL_RULEAUTOREBOOKINGS"),
+			StatementType.INSERT, dml("SQL_INSERT_RULEAUTOREBOOKING"),
+			StatementType.UPDATE, dml("SQL_UPDATE_RULEAUTOREBOOKING"));
 
     static final Map<StatementType, String> MONEY_TRANSFER_SQL = Map.of(
             StatementType.SELECT_ALL, SQL_SELECT_ALL_MONEYTRANSFERS_WITH_RECIPIENTS_BY_ACCOUNT,

@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Month;
 import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
@@ -263,25 +264,9 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 	}
 
 	@Test
-	void bookingRuleShouldPersistIndependentlyAndCascadeOnlyTowardsCategoryAssignment() {
+	void bookingRuleShouldPersistConditionsWithoutCategoryAssignment() {
 		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
-		BookingRule unrelated = db.insertOrUpdate(new BookingRule());
-		BookingRule search = new BookingRule();
-		search.setName("Ticket search");
-		search.setFilterPurposes(List.of("Ticket"));
-		search.setFilterDateFrom(LocalDate.of(2026, 1, 1));
-		search.setFilterDateTo(LocalDate.of(2026, 12, 31));
-		search.setFilterAmountFrom(new BigDecimal("-100"));
-		search.setFilterAmountTo(new BigDecimal("-1"));
-		search.setFilterRecipientName("Rail");
-		search.setFilterRecipientIban("DE123");
-		search.setFilterRecipientAccountNumber("123");
-		search.setFilterRecipientIsRegex(true);
-		search.setFilterPurposeIsRegex(true);
-		search.setJoinType(BookingRule.JoinType.AND);
-		search.setJoinTypePurpose(BookingRule.JoinType.AND);
-		search.setBankAccountList(List.of(account));
-		db.insertOrUpdate(search);
+		BookingRule search = createBookingSearch(account);
 		assertTrue(db.getAll(CategoryRule.class).isEmpty());
 
 		BookingRule stored = db.getByIdFull(BookingRule.class, search.getId());
@@ -299,7 +284,13 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 		assertEquals(BookingRule.JoinType.AND, stored.getJoinTypePurpose());
 		assertEquals(List.of("Ticket"), stored.getFilterPurposes());
 		assertEquals(account.getId(), stored.getBankAccountList().get(0).getId());
+	}
 
+	@Test
+	void bookingRuleShouldCascadeOnlyTowardsCategoryAssignment() {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		BookingRule unrelated = db.insertOrUpdate(new BookingRule());
+		BookingRule stored = db.getByIdFull(BookingRule.class, createBookingSearch(account).getId());
 		Category category = db.insertOrUpdate(new Category("Rail"));
 		CategoryRule assignment = new CategoryRule();
 		assignment.setBookingRule(stored);
@@ -327,6 +318,25 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 		Booking storedBooking = db.getByIdFull(Booking.class, booking.getId());
 		assertNull(storedBooking.getCategoryRuleId());
 		assertEquals(category.getId(), storedBooking.getCategoryId());
+	}
+
+	private BookingRule createBookingSearch(BankAccount account) {
+		BookingRule search = new BookingRule();
+		search.setName("Ticket search");
+		search.setFilterPurposes(List.of("Ticket"));
+		search.setFilterDateFrom(LocalDate.of(2026, Month.JANUARY, 1));
+		search.setFilterDateTo(LocalDate.of(2026, Month.DECEMBER, 31));
+		search.setFilterAmountFrom(new BigDecimal("-100"));
+		search.setFilterAmountTo(new BigDecimal("-1"));
+		search.setFilterRecipientName("Rail");
+		search.setFilterRecipientIban("DE123");
+		search.setFilterRecipientAccountNumber("123");
+		search.setFilterRecipientIsRegex(true);
+		search.setFilterPurposeIsRegex(true);
+		search.setJoinType(BookingRule.JoinType.AND);
+		search.setJoinTypePurpose(BookingRule.JoinType.AND);
+		search.setBankAccountList(List.of(account));
+		return db.insertOrUpdate(search);
 	}
 
 	@Test

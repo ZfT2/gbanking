@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
@@ -50,6 +51,7 @@ import de.zft2.gbanking.gui.panel.about.AboutPanel;
 import de.zft2.gbanking.gui.panel.action.PinAskDialog;
 import de.zft2.gbanking.gui.panel.overview.AccountsTransactionsOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.AllTransactionsOverviewPanel;
+import de.zft2.gbanking.gui.panel.overview.AutoRebookingOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.CategoryOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.MoneyTransferOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.OpenActionsOverviewPanel;
@@ -83,6 +85,7 @@ import de.zft2.gbanking.util.AccountDisplay;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
+import javafx.concurrent.Worker.State;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -374,6 +377,13 @@ public class GBankingGui extends Application implements BaseGui {
 		return getSelectedTransactionAccounts();
 	}
 
+	List<BankAccount> getSelectedAccountsForAutoRebooking() {
+		if (getActiveOverview() instanceof AutoRebookingOverviewPanel panel) {
+			return panel.getAccountListPanel().getModelAccount().getCheckedAccounts();
+		}
+		return getSelectedTransactionAccounts();
+	}
+
 	private List<BankAccount> getSelectedTransactionAccounts() {
 		AccountsTransactionsOverviewPanel overviewPanel = (AccountsTransactionsOverviewPanel) OverviewPanelFactory
 				.retrievePanel(PageContext.ACCOUNTS_TRANSACTIONS.name());
@@ -413,7 +423,14 @@ public class GBankingGui extends Application implements BaseGui {
 			return;
 		}
 
-		Task<List<String>> updateTask = BackgroundActionCoordinator.newTask(() -> updateSelectedAccounts(checkedAccounts, pinMap));
+		List<String> ruleSummaries = new CopyOnWriteArrayList<>();
+		Task<List<String>> updateTask = BackgroundActionCoordinator.newTask(() -> updateSelectedAccounts(checkedAccounts, pinMap, ruleSummaries));
+		updateTask.stateProperty().addListener((observable, previous, state) -> {
+			if ((state == State.SUCCEEDED || state == State.FAILED || state == State.CANCELLED)
+					&& !lifecycleTransitionInProgress && !ruleSummaries.isEmpty()) {
+				showInfo(primaryStage, String.join("\n\n", ruleSummaries));
+			}
+		});
 		updateTask.setOnSucceeded(event -> handleAccountUpdateSuccess(updateTask, checkedAccounts, overviewPanel));
 		updateTask.setOnFailed(event -> log.error("Error updating accounts", updateTask.getException()));
 		updateTask.setOnCancelled(event -> clearPins(pinMap));
@@ -473,7 +490,7 @@ public class GBankingGui extends Application implements BaseGui {
 		return false;
 	}
 
-	private List<String> updateSelectedAccounts(List<BankAccount> checkedAccounts, Map<Integer, char[]> pinMap) {
+	private List<String> updateSelectedAccounts(List<BankAccount> checkedAccounts, Map<Integer, char[]> pinMap, List<String> ruleSummaries) {
 		List<String> skippedBanks = new ArrayList<>();
 		Set<Integer> blockedBankKeys = new HashSet<>();
 		try (var ignored = GBankingHBCICallback.openSecurityMechanismSelectionScope()) {
@@ -482,7 +499,7 @@ public class GBankingGui extends Application implements BaseGui {
 				if (bankAccount.getAccountType() == AccountType.DEPOT) {
 					updateSelectedPortfolio(bankAccount, pinMap, skippedBanks, blockedBankKeys);
 				} else {
-					updateSelectedAccount(bankAccount, pinMap, skippedBanks, blockedBankKeys);
+					updateSelectedAccount(bankAccount, pinMap, skippedBanks, blockedBankKeys, ruleSummaries);
 				}
 			}
 			CancellationSupport.throwIfCancellationRequested();
@@ -525,7 +542,8 @@ public class GBankingGui extends Application implements BaseGui {
 		}
 	}
 
-	private void updateSelectedAccount(BankAccount bankAccount, Map<Integer, char[]> pinMap, List<String> skippedBanks, Set<Integer> blockedBankKeys) {
+	private void updateSelectedAccount(BankAccount bankAccount, Map<Integer, char[]> pinMap, List<String> skippedBanks,
+			Set<Integer> blockedBankKeys, List<String> ruleSummaries) {
 		Integer bankKey = bankAccount.getBankAccessId();
 		if (blockedBankKeys.contains(bankKey)) {
 			log.info("Skipping account update for account id {} because a previous account of bank {} reported invalid PIN credentials.",
@@ -541,6 +559,9 @@ public class GBankingGui extends Application implements BaseGui {
 		}
 		if (result.successful()) {
 			bankAccount.setSessionRetrievalAt(LocalDateTime.now(ZoneId.systemDefault()));
+			if (result.autoRebookingResult().hasActivity()) {
+				ruleSummaries.add(formatAccountName(bankAccount) + "\n" + result.autoRebookingResult().summary());
+			}
 		}
 	}
 
@@ -783,6 +804,7 @@ public class GBankingGui extends Application implements BaseGui {
 					account != null ? formatAccountName(account) : String.valueOf(result.accountId()), openActionTypeText(result.actionType()),
 					openActionStatusText(result.status())));
 		}
+		rows.addAll(summary.autoRuleReports());
 		return String.join(System.lineSeparator(), rows);
 	}
 
@@ -844,6 +866,7 @@ public class GBankingGui extends Application implements BaseGui {
 		refreshExistingOverview(PageContext.ACCOUNTS_TRANSACTIONS);
 		refreshExistingOverview(PageContext.ACCOUNTS_MONEYTRANSFERS);
 		refreshExistingOverview(PageContext.CATEGORIES);
+		refreshExistingOverview(PageContext.AUTO_REBOOKINGS);
 		refreshExistingOverview(PageContext.STOCK_PORTFOLIOS);
 	}
 

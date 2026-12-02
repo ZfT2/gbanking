@@ -9,15 +9,31 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.zft2.core.util.CoreBookingUtil;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.exception.GBankingException;
 
 class ImportDaoMapperTest extends CoreBookingUtil {
+
+	@ParameterizedTest
+	@EnumSource(value = BookingType.class, names = { "AUTO_REBOOKING_IN", "AUTO_REBOOKING_OUT" })
+	void linkingImportedCounterpartShouldPreserveAutomaticType(BookingType type) {
+		Booking booking = new Booking();
+		booking.setAmount(type == BookingType.AUTO_REBOOKING_IN ? BigDecimal.TEN : BigDecimal.TEN.negate());
+		booking.setBookingType(type);
+		Booking mapped = ImportDaoMapper.maptoBookingDao(booking, 1, null, Source.IMPORT, Currency.EUR);
+		assertEquals(type, mapped.getBookingType());
+		ImportDaoMapper.setCrossBooking(mapped, 42);
+		assertEquals(42, mapped.getCrossBookingId());
+		assertEquals(type, mapped.getBookingType());
+	}
 
 	@Test
 	void maptoBankAccountDao_shouldUseFp3BaseCurrency() {

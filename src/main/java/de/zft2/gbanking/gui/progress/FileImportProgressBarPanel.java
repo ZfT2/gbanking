@@ -52,6 +52,11 @@ public class FileImportProgressBarPanel extends BaseFileProgressBarPanel {
 		}
 		if (task instanceof FileImportTask importTask) {
 			addImportSummaryTable(importTask.getImportStatistics());
+			if (importTask.getAutoRebookingResult().hasActivity()) {
+				Label ruleSummary = new Label(importTask.getAutoRebookingResult().summary());
+				ruleSummary.setWrapText(true);
+				contentBox.getChildren().add(ruleSummary);
+			}
 			showRejectedRows(importTask.getRejectedRows());
 		}
 	}

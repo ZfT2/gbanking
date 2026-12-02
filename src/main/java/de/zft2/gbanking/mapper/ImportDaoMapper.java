@@ -190,20 +190,22 @@ public class ImportDaoMapper {
 	}
 
 	private static BookingType getBookingType(de.zft2.core.dto.Booking importBooking) {
+		BookingType localType = null;
+		if (importBooking instanceof ImportBooking booking) {
+			localType = booking.getBookingType();
+		} else if (importBooking instanceof Booking booking) {
+			localType = booking.getBookingType();
+		}
 		Typ typ = importBooking.getTyp();
+		if ((localType == BookingType.AUTO_REBOOKING_IN || localType == BookingType.AUTO_REBOOKING_OUT)
+				&& typ == Booking.toCoreTyp(localType)) {
+			return localType;
+		}
 		if (typ != null) {
 			return Booking.toBookingType(typ);
 		}
-		if (importBooking instanceof ImportBooking booking) {
-			if (booking.getBookingType() != null) {
-				return booking.getBookingType();
-			}
-			return getBookingTypeByAmount(booking.getAmount(), true);
-		}
-		if (importBooking instanceof Booking booking && booking.getBookingType() != null) {
-			return booking.getBookingType();
-		}
-		return getBookingTypeByAmount(importBooking.getAmount(), false);
+		return localType != null ? localType
+				: getBookingTypeByAmount(importBooking.getAmount(), importBooking instanceof ImportBooking);
 	}
 
 	private static BookingType getBookingTypeByAmount(BigDecimal amount, boolean includeZeroAsDeposit) {
@@ -285,7 +287,9 @@ public class ImportDaoMapper {
 	public static void setCrossBooking(Booking bookingDao, Integer crossBookingId) {
 		if (crossBookingId != null) {
 			bookingDao.setCrossBookingId(crossBookingId);
-			if (bookingDao.getBookingType() != BookingType.CANCEL) {
+			if (bookingDao.getBookingType() != BookingType.CANCEL
+					&& bookingDao.getBookingType() != BookingType.AUTO_REBOOKING_IN
+					&& bookingDao.getBookingType() != BookingType.AUTO_REBOOKING_OUT) {
 				bookingDao.setBookingType(BookingType.rebookingFromAmount(bookingDao.getAmount()));
 			}
 		}

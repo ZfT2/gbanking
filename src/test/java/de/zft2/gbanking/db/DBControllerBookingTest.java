@@ -832,6 +832,11 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 		assertEquals(Source.ONLINE, rebookingToCheck.getSource());
 		assertEquals(TestDataFactory.SAMPLE_BOOKING_DATE, rebookingToCheck.getDateBooking());
 		assertEquals(TestDataFactory.SAMPLE_BOOKING_DATE, rebookingToCheck.getDateValue());
+		for (BookingType type : List.of(BookingType.AUTO_REBOOKING_IN, BookingType.AUTO_REBOOKING_OUT)) {
+			booking02.setBookingType(type);
+			db.insertOrUpdate(booking02);
+			assertNull(db.findCrossBooking(booking01));
+		}
 	}
 
 	@Test

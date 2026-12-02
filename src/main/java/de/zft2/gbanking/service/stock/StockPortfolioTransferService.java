@@ -282,7 +282,8 @@ public class StockPortfolioTransferService extends AbstractDbService {
 	private boolean settlementBalanceAlreadyTransferred(BankAccount source, BankAccount target) {
 		return source.getBalance() != null && source.getBalance().signum() == 0
 				&& dbController.getAllByParent(Booking.class, source.getId()).stream()
-						.anyMatch(booking -> booking.getBookingType() == BookingType.REBOOKING_OUT
+						.anyMatch(booking -> (booking.getBookingType() == BookingType.REBOOKING_OUT
+								|| booking.getBookingType() == BookingType.AUTO_REBOOKING_OUT)
 								&& Integer.valueOf(target.getId()).equals(booking.getCrossAccountId())
 								&& booking.getAmount() != null && booking.getAmount().signum() < 0
 								&& !booking.isPrenotification());

@@ -206,6 +206,7 @@
 				<section id="categories">
 					<h2>9. Categories and rules</h2>
 					<p>Categories can be hierarchical, for example <em>Household / Groceries</em>. The <strong>Category rules</strong> tab defines automatic assignments.</p>
+					<p><strong>Show all rules</strong>, beside the form buttons, lists every booking rule once, including rules without a category assignment. Rules used for transfers appear gray but remain selectable. Select a rule and category to reuse its conditions; existing category assignments are edited, not duplicated. When shared conditions change, you can update both uses, create an independent copy only here, or cancel. Deleting removes only an existing category assignment, never the transfer rule.</p>
 					<p>Each transaction has at most one current category; automatic assignments also record the applied rule. To allocate an amount across several categories, use split transactions with their own categories.</p>
 					<ul>
 						<li>Rules can apply to the current account, selected accounts or all accounts.</li>
@@ -249,6 +250,16 @@
 
 				<section id="rebookings">
 					<h2>12. Internal transfers</h2>
+					<h3>Automatic transfer rules</h3>
+					<p>Making a target account inactive, ignored or closed permanently disables its transfer rules. For online target accounts this also applies when their bank access is disabled. These accounts are unavailable as targets when creating or editing rules. Reactivating the account or bank access does not automatically reactivate the rules; enable them explicitly when needed.</p>
+					<p><strong>Edit &gt; Transfers between accounts</strong> shows the rule editor above the saved rules, without tabs. Filters work like category rules, with a target account instead of a category. New rules are active by default. Eligible targets are active offline accounts or active online accounts without transaction retrieval, excluding securities accounts and closed accounts. Merely disabling bank access does not make an online account an eligible target.</p>
+					<p><strong>Show all rules</strong>, beside the buttons, also shows booking rules without a transfer assignment. Rules used for categories appear gray but remain selectable. Select a rule and target account to reuse its conditions for transfers. An existing transfer assignment is edited, not duplicated; deleting it removes only that assignment.</p>
+					<p>When shared conditions, source accounts or the rule name change, both editors ask on saving: <strong>Change for both</strong> updates the shared rule, <strong>Change only here (copy)</strong> gives the current assignment its own independent rule, and <strong>Cancel</strong> keeps the input without saving. A duplicate copy name receives a numeric suffix. Changing only the category, target account, active state or overwrite option requires no confirmation. Existing bookings and transfers remain unchanged.</p>
+					<p>Active rules apply to newly received online transactions, file imports and manually created bookings. Exactly one matching rule creates an opposite-sign counterbooking on the target account and links both bookings. Source and target must differ and use the same account currency. Existing transfer assignments, pending transactions, cancellations, split bookings and their parent, system-generated bookings and bookings with foreign-currency details remain unchanged.</p>
+					<p>Only the rule-created counterpart receives the type <strong>Automatic transfer between accounts (incoming)</strong> or <strong>Automatic transfer between accounts (outgoing)</strong>. The original booking receives the ordinary transfer type. Both sides remain transfers in analysis and exports; CSV exports also preserve the exact type name. Existing booking types are not changed retroactively.</p>
+					<p>Multiple matching active rules leave a booking unchanged, even if they have the same target. Completion reports identify conflicting bookings and invalid rules by ID. Repeated retrieval or import does not create further counterparts for existing bookings. Disabling or deleting a rule does not alter existing transfers.</p>
+					<p><strong>Run &gt; Rules &gt; Apply automatic transfer rules</strong> applies active rules to existing bookings in the chosen accounts after confirmation. The inclusive date range uses the <strong>booking date</strong>, not the value date, and defaults to one month ago through today. Existing transfer tools remain available independently.</p>
+					<h3>Existing transfer tools</h3>
 					<p>An internal transfer is a movement between two of your own accounts. GBanking can link matching counter-transactions by amount, date and counter account. Linked transfers are neutral in analysis, so moving money internally does not appear as both income and expense.</p>
 					<ul>
 						<li><strong>Run &gt; Assign internal transfers:</strong> Finds and links existing counterparts.</li>

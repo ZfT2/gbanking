@@ -60,7 +60,7 @@ ${SQL_SELECT_ALL_BOOKINGS_FULL_BASE} WHERE (ba.iban = ? OR ba.number = ?)
 AND b.amount = ?
 AND b.dateBooking = ?
 AND b.parentBooking_id IS NULL
-AND b.bookingType NOT IN (?, ?)
+AND b.bookingType NOT IN (?, ?, ?, ?)
 ORDER BY b.id DESC
 LIMIT 1;
 

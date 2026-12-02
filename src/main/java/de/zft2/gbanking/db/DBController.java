@@ -1,6 +1,7 @@
 package de.zft2.gbanking.db;
 
 import java.nio.file.Path;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.LocalDate;
 import java.sql.SQLException;
@@ -475,6 +476,8 @@ public class DBController extends DbExecutor {
 							statement.setDate(4, java.sql.Date.valueOf(booking.getDateBooking()));
 							statement.setInt(5, BookingType.REBOOKING_OUT.getDbStateId());
 							statement.setInt(6, BookingType.REBOOKING_IN.getDbStateId());
+							statement.setInt(7, BookingType.AUTO_REBOOKING_OUT.getDbStateId());
+							statement.setInt(8, BookingType.AUTO_REBOOKING_IN.getDbStateId());
 						},
 						resultSet -> resultSet.next() ? mapper.map(resultSet, ResultType.FULL) : null);
 			} catch (SQLException | RuntimeException exception) {
@@ -500,6 +503,50 @@ public class DBController extends DbExecutor {
 				throw databaseReadFailure(getText(SqlErrors.ERROR_DB_SELECT), exception);
 			}
 		});
+	}
+
+	public List<Booking> getAutoRebookingCandidates(Collection<Integer> bookingIds) {
+		return readAutoRebookingCandidates("SQL_AUTO_REBOOKING_BY_IDS", bookingIds, List.of());
+	}
+
+	public List<Booking> getAutoRebookingCandidates(Collection<Integer> accountIds, LocalDate from, LocalDate to) {
+		return readAutoRebookingCandidates("SQL_AUTO_REBOOKING_BY_ACCOUNTS_AND_DATES", accountIds,
+				List.of(from, to));
+	}
+
+	private List<Booking> readAutoRebookingCandidates(String sqlKey, Collection<Integer> ids, List<LocalDate> dates) {
+		return withDbAccess(() -> {
+			List<Integer> validIds = new ArrayList<>(positiveIds(ids));
+			List<Booking> bookings = new ArrayList<>();
+			AbstractDaoMapper<Booking, ?> mapper = StatementsConfig.getMapperForDaoType(Booking.class);
+			try {
+				for (int start = 0; start < validIds.size(); start += 500) {
+					List<Integer> chunk = validIds.subList(start, Math.min(start + 500, validIds.size()));
+					String sql = String.format(DaoSqlStatements.dml(sqlKey),
+							String.join(", ", Collections.nCopies(chunk.size(), "?")));
+					bookings.addAll(jdbc().query(sql, statement -> bindAutoRebookingParameters(statement, chunk, dates), rows -> {
+						List<Booking> result = new ArrayList<>();
+						while (rows.next()) {
+							result.add(mapper.map(rows, ResultType.FULL));
+						}
+						return result;
+					}));
+				}
+				return bookings;
+			} catch (SQLException exception) {
+				throw databaseReadFailure(getText(SqlErrors.ERROR_DB_SELECT), exception);
+			}
+		});
+	}
+
+	private void bindAutoRebookingParameters(PreparedStatement statement, List<Integer> ids, List<LocalDate> dates) throws SQLException {
+		int parameter = 1;
+		for (int id : ids) {
+			statement.setInt(parameter++, id);
+		}
+		for (LocalDate date : dates) {
+			statement.setDate(parameter++, java.sql.Date.valueOf(date));
+		}
 	}
 
 	public List<StockTransactionCashLeg> getStockCashLegsByAccountAndDateRange(int accountId, LocalDate from, LocalDate to) {

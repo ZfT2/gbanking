@@ -5,7 +5,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 import de.zft2.gbanking.db.StatementsConfig.ResultType;
-import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.util.TypeConverter;
@@ -31,11 +30,7 @@ public class CategoryRuleMapper extends AbstractDaoMapper<CategoryRule, Void> {
 
 	@Override
 	public void mapDao(CategoryRule rule, ResultType resultType, ResultSet rs) throws SQLException {
-		BookingRule bookingRule = new BookingRule();
-		bookingRule.setId(rs.getInt("ruleBooking_id"));
-		bookingRule.setUpdatedAt(TypeConverter.toLocalDateFromSqlDate(rs.getDate("ruleBookingUpdatedAt")));
-		bookingRuleMapper.mapDao(bookingRule, resultType, rs);
-		rule.setBookingRule(bookingRule);
+		rule.setBookingRule(bookingRuleMapper.mapJoined(rs, resultType));
 		Category category = new Category(rs.getInt("category_id"), rs.getString("fullName"));
 		category.setName(rs.getString("categoryName"));
 		rule.setCategory(category);

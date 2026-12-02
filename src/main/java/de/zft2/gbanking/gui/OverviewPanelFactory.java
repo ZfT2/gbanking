@@ -13,6 +13,7 @@ import de.zft2.gbanking.gui.panel.overview.AllStockPortfoliosOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.AllSecuritiesOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.AllTransactionsOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.AnalysisOverviewPanel;
+import de.zft2.gbanking.gui.panel.overview.AutoRebookingOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.BankAccessOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.CategoryAnalysisOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.InstituteOverviewPanel;
@@ -54,6 +55,7 @@ final class OverviewPanelFactory {
 		case BANKACCESS -> new BankAccessOverviewPanel();
 		case INSTITUTES -> new InstituteOverviewPanel();
 		case CATEGORIES -> new CategoryOverviewPanel();
+		case AUTO_REBOOKINGS -> new AutoRebookingOverviewPanel();
 		case RECIPIENTS -> new RecipientOverviewPanel();
 		case ALL_ACCOUNTS -> new AllAccountsOverviewPanel();
 		case ALL_TRANSACTIONS -> new AllTransactionsOverviewPanel();

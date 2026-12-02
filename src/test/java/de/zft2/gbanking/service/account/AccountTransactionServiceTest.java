@@ -36,6 +36,7 @@ import org.kapott.hbci.structures.Value;
 
 import de.zft2.gbanking.cache.InstituteLookupCache;
 import de.zft2.gbanking.db.dao.BankAccess;
+import de.zft2.gbanking.db.dao.AutoRebookingRule;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.BankAccountIdentifier;
 import de.zft2.gbanking.db.dao.Booking;
@@ -646,6 +647,30 @@ class AccountTransactionServiceTest {
 	private BankAccount createAccount(String iban, String number) {
 		BankAccount account = TestDataFactory.createImportedAccount(iban, number);
 		return dbController.insertOrUpdate(account);
+	}
+
+	@Test
+	void newlyRetrievedBookingsShouldApplyRulesWithoutCountingCounterpartsOrReapplyingDuplicates() {
+		BankAccount source = createAccount("DE12345678901234567890", "Source");
+		BankAccount target = createAccount("DE22222222222222222222", "Target");
+		target.setOfflineAccount(true);
+		dbController.insertOrUpdate(target);
+		AutoRebookingRule rule = new AutoRebookingRule();
+		rule.setTargetAccountId(target.getId());
+		rule.getBookingRule().setBankAccountList(List.of(source));
+		rule.getBookingRule().setFilterPurposes(List.of("Savings"));
+		dbController.insertOrUpdate(rule);
+		AccountTransactionService service = new AccountTransactionService();
+		Booking incoming = createBooking(source, "Savings", new BigDecimal("-42"), Source.ONLINE);
+		AccountTransactionRetrievalResult result = service.persistExternalAccountData(source, null, List.of(incoming));
+		assertEquals(1, result.newBookingCount());
+		assertEquals(1, result.autoRebookingResult().created());
+		assertEquals(2, dbController.getAll(Booking.class).size());
+		Booking duplicate = createBooking(source, "Savings", new BigDecimal("-42"), Source.ONLINE);
+		result = service.persistExternalAccountData(source, null, List.of(duplicate));
+		assertEquals(0, result.newBookingCount());
+		assertEquals(0, result.autoRebookingResult().created());
+		assertEquals(2, dbController.getAll(Booking.class).size());
 	}
 
 	private static Booking createBooking(BankAccount account, String purpose, BigDecimal amount, Source source) {

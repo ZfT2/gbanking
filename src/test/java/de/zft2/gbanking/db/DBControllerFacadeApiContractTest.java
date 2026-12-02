@@ -64,6 +64,8 @@ class DBControllerFacadeApiContractTest {
 			"java.util.List getAllFull(java.lang.Class)",
 			"java.util.List getAllSpecific(java.lang.Class,de.zft2.gbanking.db.StatementsConfig.StatementType)",
 			"java.util.List getAllWithFilter(java.lang.Class,de.zft2.gbanking.db.enu.StateType)",
+			"java.util.List getAutoRebookingCandidates(java.util.Collection)",
+			"java.util.List getAutoRebookingCandidates(java.util.Collection,java.time.LocalDate,java.time.LocalDate)",
 			"java.util.List getBankAccountIdentifiers(int)",
 			"java.util.List getInstituteBankLookup()",
 			"java.util.List getSplitBookings(int)",

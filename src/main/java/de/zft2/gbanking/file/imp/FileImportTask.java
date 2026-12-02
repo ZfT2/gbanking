@@ -16,6 +16,7 @@ import de.zft2.gbanking.file.BaseFileTask;
 import de.zft2.gbanking.file.imp.FileImportCSVBean.RejectedRow;
 import de.zft2.gbanking.gui.enu.ExportType;
 import de.zft2.gbanking.gui.dialog.BookingDuplicateReviewDialog;
+import de.zft2.gbanking.service.booking.AutoRebookingService;
 
 public class FileImportTask extends BaseFileTask {
 
@@ -23,6 +24,7 @@ public class FileImportTask extends BaseFileTask {
 	private String importSummaryText;
 	private List<FileImportBean.ImportAccountStatistics> importStatistics;
 	private List<RejectedRow> rejectedRows = List.of();
+	private AutoRebookingService.Result autoRebookingResult = AutoRebookingService.Result.empty();
 	private final BankAccount contextAccount;
 	private final String csvDefinitionName;
 	private final ImportedBankNameCorrectionHandler bankNameCorrectionHandler;
@@ -72,6 +74,7 @@ public class FileImportTask extends BaseFileTask {
 		fileImportBean.setDuplicateReviewHandler(new BookingDuplicateReviewDialog(null));
 		fileImportBean.importFileToDatatbase(fileName);
 		importSummaryText = fileImportBean.getImportSummaryText();
+		autoRebookingResult = fileImportBean.getAutoRebookingResult();
 		importStatistics = fileImportBean.getImportStatistics();
 	}
 
@@ -81,6 +84,7 @@ public class FileImportTask extends BaseFileTask {
 		fileImportBean.importFileToDatabase(fileName);
 		importStatistics = fileImportBean.getImportStatistics();
 		rejectedRows = fileImportBean.getRejectedRows();
+		autoRebookingResult = fileImportBean.getAutoRebookingResult();
 	}
 
 	private void importBookingsMt940() throws IOException {
@@ -88,6 +92,7 @@ public class FileImportTask extends BaseFileTask {
 		fileImportBean.setDuplicateReviewHandler(new BookingDuplicateReviewDialog(null));
 		fileImportBean.importFileToDatabase(fileName);
 		importStatistics = fileImportBean.getImportStatistics();
+		autoRebookingResult = fileImportBean.getAutoRebookingResult();
 	}
 
 	public String getImportSummaryText() {
@@ -100,6 +105,10 @@ public class FileImportTask extends BaseFileTask {
 
 	public List<RejectedRow> getRejectedRows() {
 		return List.copyOf(rejectedRows);
+	}
+
+	public AutoRebookingService.Result getAutoRebookingResult() {
+		return autoRebookingResult;
 	}
 
 }

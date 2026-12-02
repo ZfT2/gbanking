@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -403,9 +404,9 @@ class FileImportBeanTest extends CoreBookingUtil {
 
 		List<Booking> bookings = dbController.getAll(Booking.class);
 		assertEquals(1, bookings.size());
-		assertEquals(LocalDate.of(1999, 5, 20), bookings.get(0).getDateBooking());
-		assertEquals(LocalDate.of(1999, 5, 19), bookings.get(0).getDateValue());
-		assertEquals(LocalDate.of(1999, 5, 19), bookings.get(0).getDate());
+		assertEquals(LocalDate.of(1999, Month.MAY, 20), bookings.get(0).getDateBooking());
+		assertEquals(LocalDate.of(1999, Month.MAY, 19), bookings.get(0).getDateValue());
+		assertEquals(LocalDate.of(1999, Month.MAY, 19), bookings.get(0).getDate());
 	}
 
 	@Test

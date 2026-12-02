@@ -66,12 +66,16 @@ import de.zft2.gbanking.service.AbstractDbService;
 import de.zft2.gbanking.service.HbciSessionRunner;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.account.BookingDuplicateChecker.Candidates;
+import de.zft2.gbanking.service.booking.AutoRebookingService;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
 import de.zft2.gbanking.service.stock.StockSettlementLinkService;
 
 public class AccountTransactionService extends AbstractDbService {
 
 	private static final Logger log = LogManager.getLogger(AccountTransactionService.class);
+
+	private record SavedBookings(int count, AutoRebookingService.Result rules) {
+	}
 
 	private static final String UMS_JOB_CAMT = "KUmsAllCamt";
 	private static final String VORMERKPOSTEN_JOB = "Vormerkposten";
@@ -231,11 +235,13 @@ public class AccountTransactionService extends AbstractDbService {
 			refreshBankAccount(bankAccount);
 			updatePreviousNewBookings(bankAccount);
 			accountBalance.ifPresent(balance -> updateAccountBalance(bankAccount, balance));
-			int newBookingCount = saveOnlineBookingsForAccount(bankAccount, bookings.get(), Source.ONLINE_NEW, providerName);
+			SavedBookings saved = saveOnlineBookingsForAccount(bankAccount, bookings.get(), Source.ONLINE_NEW, providerName);
+			int newBookingCount = saved.count();
 			int pendingBookingCount = updatePendingBookings(bankAccount, pendingBookings.get(), providerName);
 			accountBalance.ifPresent(balance -> reconcileAccountBalance(bankAccount, balance));
 
-			AccountTransactionRetrievalResult result = AccountTransactionRetrievalResult.success(newBookingCount, pendingBookingCount);
+			AccountTransactionRetrievalResult result = AccountTransactionRetrievalResult.success(newBookingCount, pendingBookingCount)
+					.withAutoRebookingResult(saved.rules());
 			persistRetrievalStatus(bankAccount, result);
 			log.info("Processed {} account transaction result for account id {}, new={}, prenotified={}, success=true", providerName,
 					bankAccount.getId(), newBookingCount, pendingBookingCount);
@@ -273,7 +279,7 @@ public class AccountTransactionService extends AbstractDbService {
 	}
 
 	int saveHbciBookingsForAccount(BankAccount bankAccount, List<UmsLine> buchungen, Source source) {
-		return saveOnlineBookingsForAccount(bankAccount, mapHbciBookings(bankAccount, buchungen, source), source, "HBCI");
+		return saveOnlineBookingsForAccount(bankAccount, mapHbciBookings(bankAccount, buchungen, source), source, "HBCI").count();
 	}
 
 	private List<Booking> mapHbciBookings(BankAccount bankAccount, List<UmsLine> buchungen, Source source) {
@@ -291,9 +297,9 @@ public class AccountTransactionService extends AbstractDbService {
 		return mappedBookings;
 	}
 
-	private int saveOnlineBookingsForAccount(BankAccount bankAccount, List<Booking> bookings, Source source, String providerName) {
+	private SavedBookings saveOnlineBookingsForAccount(BankAccount bankAccount, List<Booking> bookings, Source source, String providerName) {
 		if (bookings == null || bookings.isEmpty()) {
-			return 0;
+			return new SavedBookings(0, AutoRebookingService.Result.empty());
 		}
 
 		Candidates duplicateCheckBookings = getAccountBookingsForDuplicateCheck(bankAccount.getId());
@@ -327,7 +333,7 @@ public class AccountTransactionService extends AbstractDbService {
 			log.info("Skipped {} duplicate {} bookings for account id {}", skippedDuplicates, providerName, bankAccount.getId());
 		}
 		if (newBookingsList.isEmpty()) {
-			return 0;
+			return new SavedBookings(0, AutoRebookingService.Result.empty());
 		}
 
 		if (!dbController.insertAccountBookings(newBookingsList)) {
@@ -346,7 +352,9 @@ public class AccountTransactionService extends AbstractDbService {
 
 		dbController.updateBookingsWithRecipients(recipientBookingMap);
 		linkNewOnlineCounterBookings(newBookingsList, source);
-		return newBookingsList.size();
+		AutoRebookingService.Result rules = source.isPrenotification() ? AutoRebookingService.Result.empty()
+				: ServiceRegistry.getService(AutoRebookingService.class).applyToNewBookings(newBookingsList);
+		return new SavedBookings(newBookingsList.size(), rules);
 	}
 
 	private void resolveBookingRecipient(Booking booking, Map<List<Object>, Recipient> resolvedRecipients) {

@@ -460,8 +460,8 @@ public class Booking extends Dao implements Serializable, BookingDetails {
 			return null;
 		}
 		return switch (bookingType) {
-		case REBOOKING_IN -> Typ.REBOOKING_IN;
-		case REBOOKING_OUT -> Typ.REBOOKING_OUT;
+		case REBOOKING_IN, AUTO_REBOOKING_IN -> Typ.REBOOKING_IN;
+		case REBOOKING_OUT, AUTO_REBOOKING_OUT -> Typ.REBOOKING_OUT;
 		case INTEREST -> Typ.INTEREST;
 		case INTEREST_CHARGE -> Typ.INTEREST_CHARGE;
 		case CANCEL -> Typ.CANCEL;

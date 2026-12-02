@@ -13,7 +13,9 @@ public enum BookingType implements IdType, LocalizedEnumValue {
 	INTEREST_CHARGE(4),
 	REBOOKING_OUT(5),
 	REBOOKING_IN(6),
-	CANCEL(7);
+	CANCEL(7),
+	AUTO_REBOOKING_OUT(8),
+	AUTO_REBOOKING_IN(9);
 
 	private final int dbStateId;
 
@@ -41,7 +43,8 @@ public enum BookingType implements IdType, LocalizedEnumValue {
 	}
 
 	public static boolean isRebooking(BookingType bookingType) {
-		return bookingType == REBOOKING_IN || bookingType == REBOOKING_OUT;
+		return bookingType == REBOOKING_IN || bookingType == REBOOKING_OUT
+				|| bookingType == AUTO_REBOOKING_IN || bookingType == AUTO_REBOOKING_OUT;
 	}
 
 	@Override

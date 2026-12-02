@@ -9,6 +9,8 @@ import java.time.Month;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.zft2.gbanking.analysis.TurnoverAnalyzer.AccountSelectionMode;
 import de.zft2.gbanking.analysis.TurnoverAnalyzer.AnalysisConfiguration;
@@ -42,8 +44,9 @@ class TurnoverAnalyzerTest {
 		assertIterableEquals(List.of(active, inactive), result);
 	}
 
-	@Test
-	void linkedRebookingsAreNeutralForExternalFlowsAndCategories() {
+	@ParameterizedTest
+	@EnumSource(value = BookingType.class, names = { "REBOOKING_IN", "AUTO_REBOOKING_IN", "AUTO_REBOOKING_OUT" })
+	void linkedRebookingsAreNeutralForExternalFlowsAndCategories(BookingType counterpartType) {
 		BankAccount giro = account(1, "Giro", AccountState.ACTIVE, true);
 		BankAccount savings = account(2, "Tagesgeld", AccountState.ACTIVE, true);
 		Category salary = new Category(1, "Einnahmen/Gehalt");
@@ -55,6 +58,11 @@ class TurnoverAnalyzerTest {
 		Booking transferOut = booking(13, giro, "-300.00", LocalDate.of(2026, Month.JANUARY, 7), transfer);
 		Booking transferIn = booking(14, savings, "300.00", LocalDate.of(2026, Month.JANUARY, 7), transfer);
 		linkRebooking(transferOut, transferIn);
+		if (counterpartType == BookingType.AUTO_REBOOKING_OUT) {
+			transferOut.setBookingType(counterpartType);
+		} else {
+			transferIn.setBookingType(counterpartType);
+		}
 
 		AnalysisConfiguration config = new AnalysisConfiguration(AccountSelectionMode.ALL, List.of(), PeriodType.ALL_TIME, null, null);
 

@@ -5,6 +5,7 @@ import java.util.List;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.enu.OrderType;
 import de.zft2.gbanking.gui.dialog.rebooking.RebookingToolDialog;
+import de.zft2.gbanking.gui.dialog.rebooking.AutoRebookingRuleDialog;
 import de.zft2.gbanking.gui.enu.AccountGrouping;
 import de.zft2.gbanking.gui.enu.ExportType;
 import de.zft2.gbanking.gui.enu.PageContext;
@@ -112,6 +113,7 @@ final class GBankingMenuBar extends MenuBar implements BaseGui {
 		MenuItem editOrdersMenuItem = createMenuItem("UI_MENU_EDIT_ORDERS", () -> gui.activateOverview(PageContext.ACCOUNTS_MONEYTRANSFERS));
 
 		MenuItem editCategoriesMenuItem = createMenuItem("UI_MENU_EDIT_CATEGORIES", () -> gui.activateOverview(PageContext.CATEGORIES));
+		MenuItem editRebookingsMenuItem = createMenuItem("UI_AUTO_REBOOKINGS", () -> gui.activateOverview(PageContext.AUTO_REBOOKINGS));
 
 		MenuItem editRecipientsMenuItem = createMenuItem("UI_MENU_EDIT_RECIPIENTS", () -> gui.activateOverview(PageContext.RECIPIENTS));
 
@@ -129,7 +131,7 @@ final class GBankingMenuBar extends MenuBar implements BaseGui {
 		MenuItem instituteDirectoryMenuItem = createMenuItem("UI_MENU_EDIT_INSTITUTES", () -> gui.activateOverview(PageContext.INSTITUTES));
 
 		editMenu.getItems().addAll(editOpenActionsMenuItem, editBankAccessMenuItem, editAccountsMenuItem, editStockPortfoliosMenuItem,
-				editOrdersMenuItem, editCategoriesMenuItem,
+				editOrdersMenuItem, editCategoriesMenuItem, editRebookingsMenuItem,
 				editRecipientsMenuItem, administrationMenu, instituteDirectoryMenuItem);
 
 		MenuItem refreshMenuItem = createMenuItem("UI_MENU_VIEW_REFRESH", () -> gui.handleShortcut(Action.REFRESH));
@@ -167,8 +169,11 @@ final class GBankingMenuBar extends MenuBar implements BaseGui {
 			gui.refreshTransactionOverviews();
 		});
 		SeparatorMenuItem rebookingSeparator = new SeparatorMenuItem();
+		Menu rulesMenu = new Menu(getText("UI_MENU_RULES"));
+		rulesMenu.getItems().add(createMenuItem("UI_MENU_APPLY_AUTO_REBOOKING_RULES",
+				() -> new AutoRebookingRuleDialog(stage, gui.getSelectedAccountsForAutoRebooking()).show(() -> gui.refreshTransactionOverviews())));
 		List<MenuItem> standardExecuteItems = List.of(updateAccountsMenuItem, executeTransfersMenuItem, orderInventoryMenu,
-				rebookingSeparator, assignRebookingsMenuItem, createRebookingsMenuItem);
+				rebookingSeparator, assignRebookingsMenuItem, createRebookingsMenuItem, rulesMenu);
 		executeMenu.setOnShowing(event -> {
 			boolean openActionsActive = gui.isOpenActionsOverviewActive();
 			standardExecuteItems.forEach(item -> item.setVisible(!openActionsActive));

@@ -51,7 +51,6 @@ import de.zft2.gbanking.util.TextValues;
 public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMessages {
 
 	private static final Logger log = LogManager.getLogger(GBankingHBCICallback.class);
-	private static final Logger hbci4javaLog = LogManager.getLogger(LoggingSettings.HBCI4JAVA_LOGGER_NAME);
 
 	private static final String UI_BUTTON_OK = "UI_BUTTON_OK";
 	private static final String UI_BUTTON_CANCEL = "UI_BUTTON_CANCEL";
@@ -85,10 +84,8 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 
 	@Override
 	public void log(String msg, int level, java.util.Date date, StackTraceElement trace) {
-		Level logLevel = toLog4jLevel(level);
-		if (hbci4javaLog.isEnabled(logLevel)) {
-			hbci4javaLog.log(logLevel, "[hbci4java] {}", HbciLogMessageSanitizer.sanitize(msg));
-		}
+		LogManager.getLogger(LoggingSettings.HBCI4JAVA_LOGGER_NAME).log(toLog4jLevel(level),
+				"[hbci4java] {}", () -> HbciLogMessageSanitizer.sanitize(msg));
 	}
 
 	@Override

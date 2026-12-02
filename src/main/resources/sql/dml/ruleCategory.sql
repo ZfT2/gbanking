@@ -1,9 +1,6 @@
 [SQL_RULECATEGORY_COLUMNS]
 cgr.id, cgr.ruleBooking_id, cgr.category_id, cgr.overwriteExistingCategories, cgr.updatedAt,
-br.name, br.filterDateFrom, br.filterDateTo, br.filterAmountFrom, br.filterAmountTo,
-br.filterRecipientName, br.filterRecipientIban, br.filterRecipientAccountNumber,
-br.filterRecipientIsRegex, br.filterPurposeIsRegex, br.joinType, br.joinTypePurpose,
-br.updatedAt AS ruleBookingUpdatedAt, cg.name AS categoryName, cg.fullName
+${SQL_RULEBOOKING_FILTER_COLUMNS}, cg.name AS categoryName, cg.fullName
 
 [SQL_RULECATEGORY_FROM]
 FROM ruleCategory cgr

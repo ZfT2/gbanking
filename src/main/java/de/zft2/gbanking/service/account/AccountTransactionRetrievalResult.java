@@ -1,8 +1,18 @@
 package de.zft2.gbanking.service.account;
 
 import de.zft2.gbanking.db.dao.enu.AccountRetrievalStatus;
+import de.zft2.gbanking.service.booking.AutoRebookingService;
 
-public record AccountTransactionRetrievalResult(AccountRetrievalStatus status, int newBookingCount, int pendingBookingCount, String errorMessage) {
+public record AccountTransactionRetrievalResult(AccountRetrievalStatus status, int newBookingCount, int pendingBookingCount,
+		String errorMessage, AutoRebookingService.Result autoRebookingResult) {
+
+	public AccountTransactionRetrievalResult(AccountRetrievalStatus status, int newBookingCount, int pendingBookingCount, String errorMessage) {
+		this(status, newBookingCount, pendingBookingCount, errorMessage, AutoRebookingService.Result.empty());
+	}
+
+	public AccountTransactionRetrievalResult withAutoRebookingResult(AutoRebookingService.Result result) {
+		return new AccountTransactionRetrievalResult(status, newBookingCount, pendingBookingCount, errorMessage, result);
+	}
 
 	public boolean successful() {
 		return status == AccountRetrievalStatus.SUCCESS;

@@ -60,7 +60,13 @@ public final class OpenActionsExecutionUtil {
 		GBankingService gBankingService = ServiceRegistry.getService(GBankingService.class);
 		AccountTransactionService accountTransactionService = ServiceRegistry.getService(AccountTransactionService.class);
 		for (BankAccount account : accounts) {
-			tracker.execute(() -> result(accountTransactionService.retrieveAccountTransactionsWithResult(account, copyPin(account, pinProvider))));
+			tracker.execute(() -> {
+				AccountTransactionRetrievalResult retrieval = accountTransactionService.retrieveAccountTransactionsWithResult(account, copyPin(account, pinProvider));
+				if (retrieval != null && retrieval.autoRebookingResult().hasActivity()) {
+					tracker.autoRuleReports.add(account.getAccountName() + "\n" + retrieval.autoRebookingResult().summary());
+				}
+				return result(retrieval);
+			});
 		}
 		if (!accounts.isEmpty()) {
 			checkCancellation();
@@ -156,11 +162,16 @@ public final class OpenActionsExecutionUtil {
 	public record ActionExecution(Integer accountId, Integer bankAccessId, ActionType actionType, ActionStatus status) {
 	}
 
-	public record ExecutionSummary(List<ActionExecution> actionResults, Set<Integer> blockedBankAccessIds) {
+	public record ExecutionSummary(List<ActionExecution> actionResults, Set<Integer> blockedBankAccessIds, List<String> autoRuleReports) {
+
+		public ExecutionSummary(List<ActionExecution> actionResults, Set<Integer> blockedBankAccessIds) {
+			this(actionResults, blockedBankAccessIds, List.of());
+		}
 
 		public ExecutionSummary {
 			actionResults = actionResults != null ? List.copyOf(actionResults) : List.of();
 			blockedBankAccessIds = blockedBankAccessIds != null ? Set.copyOf(blockedBankAccessIds) : Set.of();
+			autoRuleReports = List.copyOf(autoRuleReports);
 		}
 
 		public int successfulActions() {
@@ -196,6 +207,7 @@ public final class OpenActionsExecutionUtil {
 
 		private final Set<Integer> blockedBankAccessIds = new LinkedHashSet<>();
 		private final List<ActionExecution> actionResults = new ArrayList<>();
+		private final List<String> autoRuleReports = new ArrayList<>();
 		private final Consumer<ExecutionSummary> summaryConsumer;
 		private int nextActionIndex;
 
@@ -275,7 +287,7 @@ public final class OpenActionsExecutionUtil {
 		}
 
 		private ExecutionSummary summary() {
-			return new ExecutionSummary(actionResults, blockedBankAccessIds);
+			return new ExecutionSummary(actionResults, blockedBankAccessIds, autoRuleReports);
 		}
 	}
 }
