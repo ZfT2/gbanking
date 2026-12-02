@@ -112,8 +112,12 @@ final class GBankingMenuBar extends MenuBar implements BaseGui {
 
 		MenuItem editOrdersMenuItem = createMenuItem("UI_MENU_EDIT_ORDERS", () -> gui.activateOverview(PageContext.ACCOUNTS_MONEYTRANSFERS));
 
-		MenuItem editCategoriesMenuItem = createMenuItem("UI_MENU_EDIT_CATEGORIES", () -> gui.activateOverview(PageContext.CATEGORIES));
+		MenuItem editCategoriesMenuItem = createMenuItem("UI_MENU_EDIT_CATEGORIES", () -> gui.activateCategories(false));
+		Menu editRulesMenu = new Menu(getText("UI_MENU_RULES"));
+		MenuItem editCategoryRulesMenuItem = createMenuItem("UI_MENU_EDIT_CATEGORIES", () -> gui.activateCategories(true));
 		MenuItem editRebookingsMenuItem = createMenuItem("UI_AUTO_REBOOKINGS", () -> gui.activateOverview(PageContext.AUTO_REBOOKINGS));
+		MenuItem editSplitsMenuItem = createMenuItem("UI_AUTO_SPLITS", () -> gui.activateOverview(PageContext.AUTO_SPLITS));
+		editRulesMenu.getItems().addAll(editCategoryRulesMenuItem, editRebookingsMenuItem, editSplitsMenuItem);
 
 		MenuItem editRecipientsMenuItem = createMenuItem("UI_MENU_EDIT_RECIPIENTS", () -> gui.activateOverview(PageContext.RECIPIENTS));
 
@@ -131,7 +135,7 @@ final class GBankingMenuBar extends MenuBar implements BaseGui {
 		MenuItem instituteDirectoryMenuItem = createMenuItem("UI_MENU_EDIT_INSTITUTES", () -> gui.activateOverview(PageContext.INSTITUTES));
 
 		editMenu.getItems().addAll(editOpenActionsMenuItem, editBankAccessMenuItem, editAccountsMenuItem, editStockPortfoliosMenuItem,
-				editOrdersMenuItem, editCategoriesMenuItem, editRebookingsMenuItem,
+				editOrdersMenuItem, editCategoriesMenuItem, editRulesMenu,
 				editRecipientsMenuItem, administrationMenu, instituteDirectoryMenuItem);
 
 		MenuItem refreshMenuItem = createMenuItem("UI_MENU_VIEW_REFRESH", () -> gui.handleShortcut(Action.REFRESH));
@@ -172,6 +176,8 @@ final class GBankingMenuBar extends MenuBar implements BaseGui {
 		Menu rulesMenu = new Menu(getText("UI_MENU_RULES"));
 		rulesMenu.getItems().add(createMenuItem("UI_MENU_APPLY_AUTO_REBOOKING_RULES",
 				() -> new AutoRebookingRuleDialog(stage, gui.getSelectedAccountsForAutoRebooking()).show(() -> gui.refreshTransactionOverviews())));
+		rulesMenu.getItems().add(createMenuItem("UI_MENU_APPLY_AUTO_SPLIT_RULES",
+				() -> new AutoRebookingRuleDialog(stage, gui.getSelectedAccountsForAutoRebooking(), true).show(() -> gui.refreshTransactionOverviews())));
 		List<MenuItem> standardExecuteItems = List.of(updateAccountsMenuItem, executeTransfersMenuItem, orderInventoryMenu,
 				rebookingSeparator, assignRebookingsMenuItem, createRebookingsMenuItem, rulesMenu);
 		executeMenu.setOnShowing(event -> {

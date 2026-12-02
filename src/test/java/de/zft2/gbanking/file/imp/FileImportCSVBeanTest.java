@@ -31,6 +31,9 @@ import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.AutoRebookingRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule.AmountType;
+import de.zft2.gbanking.db.dao.AutoSplitRule.Item;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.ImportHistory;
 import de.zft2.gbanking.db.dao.Institute;
@@ -51,8 +54,9 @@ class FileImportCSVBeanTest {
 
 	private final DBController dbController = database.controller();
 
-	@Test
-	void importsShouldApplyRulesAfterReferencesAndLeaveDuplicateCountsUnchanged() throws Exception {
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void importsShouldApplyRulesAfterReferencesAndLeaveDuplicateCountsUnchanged(boolean split) throws Exception {
 		BankAccount source = createAccount("Source", "DE11111111111111111111", "Source");
 		BankAccount target = createAccount("Target", "DE22222222222222222222", "Target");
 		target.setOfflineAccount(true);
@@ -61,19 +65,31 @@ class FileImportCSVBeanTest {
 		rule.setTargetAccountId(target.getId());
 		rule.getBookingRule().setBankAccountList(List.of(source));
 		rule.getBookingRule().setFilterRecipientName("Sender");
-		dbController.insertOrUpdate(rule);
+		if (split) {
+			AutoSplitRule splitRule = new AutoSplitRule();
+			splitRule.setBookingRule(rule.getBookingRule());
+			splitRule.setItems(List.of(new Item(AmountType.FIXED, new BigDecimal("10"), null, null, null),
+					new Item(AmountType.REMAINDER, null, null, null, null)));
+			dbController.insertOrUpdate(splitRule);
+		} else {
+			dbController.insertOrUpdate(rule);
+		}
 		Path file = writeCsv("""
 				BUCHUNGSDATUM;BETRAG;VERWENDUNGSZWECK;EMPFAENGER_NAME
 				10.04.2026;-42.00;Savings;Sender
 				""");
 		FileImportCSVBean importer = new FileImportCSVBean(null, source);
 		importer.importFileToDatabase(file.toString());
-		assertEquals(1, importer.getAutoRebookingResult().created());
+		assertEquals(1, split ? importer.getAutoRebookingResult().splitBookings() : importer.getAutoRebookingResult().created());
 		assertEquals(1, importer.getImportStatistics().get(0).getAddedBookings());
-		assertEquals(2, dbController.getAll(Booking.class).size());
+		assertEquals(split ? 1 : 2, dbController.getAll(Booking.class).size());
+		if (split) {
+			assertEquals(2, dbController.getSplitBookings(dbController.getAll(Booking.class).get(0).getId()).size());
+		}
 		importer.importFileToDatabase(file.toString());
 		assertEquals(0, importer.getAutoRebookingResult().created());
-		assertEquals(2, dbController.getAll(Booking.class).size());
+		assertEquals(0, importer.getAutoRebookingResult().splitBookings());
+		assertEquals(split ? 1 : 2, dbController.getAll(Booking.class).size());
 	}
 
 	@ParameterizedTest

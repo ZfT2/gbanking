@@ -52,6 +52,7 @@ import de.zft2.gbanking.gui.panel.action.PinAskDialog;
 import de.zft2.gbanking.gui.panel.overview.AccountsTransactionsOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.AllTransactionsOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.AutoRebookingOverviewPanel;
+import de.zft2.gbanking.gui.panel.overview.AutoSplitOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.CategoryOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.MoneyTransferOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.OpenActionsOverviewPanel;
@@ -262,6 +263,11 @@ public class GBankingGui extends Application implements BaseGui {
 		return panelToActivate;
 	}
 
+	void activateCategories(boolean showRules) {
+		CategoryOverviewPanel panel = (CategoryOverviewPanel) activateOverview(PageContext.CATEGORIES);
+		panel.selectCategoryTab(showRules);
+	}
+
 	boolean handleShortcut(KeyboardShortcutDispatcher.Action action) {
 		OverviewBasePanel panel = getActiveOverview();
 		boolean handled = panel != null && KeyboardShortcutDispatcher.dispatch(panel, action);
@@ -378,6 +384,9 @@ public class GBankingGui extends Application implements BaseGui {
 	}
 
 	List<BankAccount> getSelectedAccountsForAutoRebooking() {
+		if (getActiveOverview() instanceof AutoSplitOverviewPanel panel) {
+			return panel.getAccountListPanel().getModelAccount().getCheckedAccounts();
+		}
 		if (getActiveOverview() instanceof AutoRebookingOverviewPanel panel) {
 			return panel.getAccountListPanel().getModelAccount().getCheckedAccounts();
 		}
@@ -867,6 +876,7 @@ public class GBankingGui extends Application implements BaseGui {
 		refreshExistingOverview(PageContext.ACCOUNTS_MONEYTRANSFERS);
 		refreshExistingOverview(PageContext.CATEGORIES);
 		refreshExistingOverview(PageContext.AUTO_REBOOKINGS);
+		refreshExistingOverview(PageContext.AUTO_SPLITS);
 		refreshExistingOverview(PageContext.STOCK_PORTFOLIOS);
 	}
 

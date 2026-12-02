@@ -1,5 +1,5 @@
 [SQL_SELECT_BOOKING_COLUMNS]
-b.id, b.account_id, b.parentBooking_id, b.bookingType, b.bookingSource, b.dateBooking, b.dateValue, b.purpose, b.amount, b.sepaCustomerRef, b.sepaCreditorId, b.sepaEndToEnd, b.sepaMandate, b.sepaPersonId, b.sepaPurpose, b.sepaTyp, b.bookingNote, b.bookingReviewRequired, b.additionalSource, b.addInstref, b.addGvcode, b.addText, b.addPrimanota, b.addKey, b.addIsStorno, b.addRawData, b.addIsSepa, b.addIsCamt, b.addBankSaldo, b.creditcardTransactionDate, b.creditcardType, b.creditcardMerchantArea, b.creditcardMerchantCategory, b.foreignAmount, b.foreignCurrency, b.exchangeRateToBaseCurrency, b.feeAmount, b.feeCurrency, b.crossAccount_id, b.recipient_id, b.category_id, b.categoryRule_id, b.crossBooking_id, b.updatedAt
+b.id, b.account_id, b.parentBooking_id, b.bookingType, b.bookingSource, b.dateBooking, b.dateValue, b.purpose, b.amount, b.sepaCustomerRef, b.sepaCreditorId, b.sepaEndToEnd, b.sepaMandate, b.sepaPersonId, b.sepaPurpose, b.sepaTyp, b.bookingNote, b.bookingReviewRequired, b.additionalSource, b.addInstref, b.addGvcode, b.addText, b.addPrimanota, b.addKey, b.addIsStorno, b.addRawData, b.addIsSepa, b.addIsCamt, b.addBankSaldo, b.creditcardTransactionDate, b.creditcardType, b.creditcardMerchantArea, b.creditcardMerchantCategory, b.foreignAmount, b.foreignCurrency, b.exchangeRateToBaseCurrency, b.feeAmount, b.feeCurrency, b.crossAccount_id, b.recipient_id, b.crossBooking_id, b.category_id, b.categoryRule_id, b.autoRebookingRule_id, b.splitRule_id, b.updatedAt
 ;
 
 [SQL_SELECT_ALL_BOOKINGS_FULL_BASE]
@@ -73,19 +73,19 @@ FROM bookingFull b
 WHERE b.parentBooking_id IS NULL;
 
 [SQL_INSERT_BOOKING]
-INSERT INTO booking (account_id, parentBooking_id, dateBooking, dateValue, purpose, amount, bookingType, bookingSource, crossAccount_id, recipient_id, category_id, categoryRule_id, crossBooking_id, updatedAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO booking (account_id, parentBooking_id, dateBooking, dateValue, purpose, amount, bookingType, bookingSource, crossAccount_id, recipient_id, crossBooking_id, category_id, categoryRule_id, autoRebookingRule_id, splitRule_id, updatedAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 [SQL_INSERT_BOOKING_BATCH]
-INSERT INTO booking (id, account_id, parentBooking_id, dateBooking, dateValue, purpose, amount, bookingType, bookingSource, crossAccount_id, recipient_id, category_id, categoryRule_id, crossBooking_id, updatedAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO booking (id, account_id, parentBooking_id, dateBooking, dateValue, purpose, amount, bookingType, bookingSource, crossAccount_id, recipient_id, crossBooking_id, category_id, categoryRule_id, autoRebookingRule_id, splitRule_id, updatedAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 [SQL_SELECT_MAX_BOOKING_ID]
 SELECT COALESCE(MAX(id), 0) FROM booking;
 
 [SQL_UPDATE_BOOKING]
 UPDATE booking
-SET account_id = ?, parentBooking_id = ?, dateBooking = ?, dateValue = ?, purpose = ?, amount = ?, bookingType = ?, bookingSource = ?, crossAccount_id = ?, recipient_id = ?, category_id = ?, categoryRule_id = ?, crossBooking_id = ?, updatedAt = ?
+SET account_id = ?, parentBooking_id = ?, dateBooking = ?, dateValue = ?, purpose = ?, amount = ?, bookingType = ?, bookingSource = ?, crossAccount_id = ?, recipient_id = ?, crossBooking_id = ?, category_id = ?, categoryRule_id = ?, autoRebookingRule_id = ?, splitRule_id = ?, updatedAt = ?
 WHERE id = ?;
 
 [SQL_INSERT_BOOKING_ADDITIONAL_SEPA]

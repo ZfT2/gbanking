@@ -128,6 +128,10 @@ public abstract class BookingRuleInputPanel extends AbstractTitledFormPanel {
 		return showAllRules.isSelected();
 	}
 
+	protected Node assignmentDetails() {
+		return null;
+	}
+
 	protected final void initializeRuleForm(Control assignmentCombo, CheckBox ruleOption, String assignmentLabel, Runnable reloadRules) {
 		this.assignmentCombo = assignmentCombo;
 		this.ruleOption = ruleOption;
@@ -169,6 +173,10 @@ public abstract class BookingRuleInputPanel extends AbstractTitledFormPanel {
 		addFieldAbove(assignmentLabel, assignmentCombo, 1, 1, 2);
 		addFullWidthRow(createFilterGroupsPane(), 4, 1);
 		addFullWidthRow(createPurposeFilterPane(), 6, 1);
+		Node details = assignmentDetails();
+		if (details != null) {
+			addContentNode(details);
+		}
 
 		HBox buttonBar = FormStyleUtils.createButtonBar(buttonNew, buttonSubmit, buttonDelete, buttonCancel);
 		buttonBar.getChildren().add(showAllRules);

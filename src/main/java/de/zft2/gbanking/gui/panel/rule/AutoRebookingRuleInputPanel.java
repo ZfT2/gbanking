@@ -1,6 +1,7 @@
 package de.zft2.gbanking.gui.panel.rule;
 
 import de.zft2.gbanking.db.dao.AutoRebookingRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.CategoryRule;
@@ -76,7 +77,8 @@ public class AutoRebookingRuleInputPanel extends BookingRuleInputPanel {
 	@Override
 	protected boolean isUsedByOtherRule(int bookingRuleId) {
 		return dbController.getAll(CategoryRule.class).stream()
-				.anyMatch(rule -> rule.getBookingRule().getId() == bookingRuleId);
+				.anyMatch(rule -> rule.getBookingRule().getId() == bookingRuleId)
+				|| dbController.getAll(AutoSplitRule.class).stream().anyMatch(rule -> rule.getBookingRule().getId() == bookingRuleId);
 	}
 
 	@Override

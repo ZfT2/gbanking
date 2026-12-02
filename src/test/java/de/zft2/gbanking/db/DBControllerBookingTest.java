@@ -26,9 +26,12 @@ import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.concurrent.CancellationSupport;
+import de.zft2.gbanking.db.dao.AutoRebookingRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
@@ -52,6 +55,47 @@ import de.zft2.gbanking.testdata.TestDataFactory;
 class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 
 	private static final String ADDITIONAL_SOURCE_TABLE = "bookingAdditionalSource";
+
+	@ParameterizedTest
+	@CsvSource({"false,false", "false,true", "true,false", "true,true"})
+	void automaticRuleReferencesShouldSupportSingleAndBatchPersistenceAndEditing(boolean batch, boolean split) {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		Booking parent = db.insertOrUpdate(TestDataFactory.createSampleBooking(account.getId()));
+		Booking booking = TestDataFactory.createSampleBooking(account.getId());
+		booking.setSource(Source.MANUELL);
+		if (split) {
+			booking.setParentBookingId(parent.getId());
+			booking.setSplitRuleId(db.insertOrUpdate(new AutoSplitRule()).getId());
+		} else {
+			AutoRebookingRule rule = new AutoRebookingRule();
+			rule.setTargetAccountId(account.getId());
+			db.insertOrUpdate(rule);
+			booking.setAutoRebookingRuleId(rule.getId());
+		}
+		Consumer<Booking> save = batch ? item -> db.insertAll(Set.of(item)) : item -> db.insertOrUpdate(item);
+		save.accept(booking);
+		Booking edited = new Booking(db.getByIdFull(Booking.class, booking.getId()));
+		edited.setId(booking.getId());
+		edited.setSource(booking.getSource());
+		edited.setPurpose("Edited");
+		save.accept(edited);
+		Booking reloaded = db.getById(Booking.class, booking.getId());
+		assertEquals(booking.getSplitRuleId(), reloaded.getSplitRuleId());
+		assertEquals(booking.getAutoRebookingRuleId(), reloaded.getAutoRebookingRuleId());
+		assertEquals("Edited", reloaded.getPurpose());
+		edited.setSplitRuleId(null);
+		edited.setAutoRebookingRuleId(null);
+		save.accept(edited);
+		reloaded = db.getByIdFull(Booking.class, booking.getId());
+		assertNull(reloaded.getSplitRuleId());
+		assertNull(reloaded.getAutoRebookingRuleId());
+		if (split) {
+			edited.setSplitRuleId(Integer.MAX_VALUE);
+		} else {
+			edited.setAutoRebookingRuleId(Integer.MAX_VALUE);
+		}
+		assertThrows(GBankingException.class, () -> save.accept(edited));
+	}
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })

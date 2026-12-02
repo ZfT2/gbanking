@@ -18,7 +18,8 @@ public enum PageContext implements LocalizedEnumValue {
 	INSTITUTES,
 	RECIPIENTS,
 	CATEGORIES,
-	AUTO_REBOOKINGS;
+	AUTO_REBOOKINGS,
+	AUTO_SPLITS;
 
 	public static PageContext forString(String strValue) {
 		return LocalizedEnumValue.forString(PageContext.class, strValue);

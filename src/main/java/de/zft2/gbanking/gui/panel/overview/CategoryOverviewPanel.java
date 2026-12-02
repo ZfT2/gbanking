@@ -107,8 +107,12 @@ public class CategoryOverviewPanel extends OverviewBasePanel implements AccountS
 		return accountListPanel;
 	}
 
+	public void selectCategoryTab(boolean showRules) {
+		tabPane.getSelectionModel().select(showRules ? 0 : 1);
+	}
+
 	public void useBookingAsRuleTemplate(BankAccount account, Booking booking) {
-		tabPane.getSelectionModel().selectFirst();
+		selectCategoryTab(true);
 		selectedAccount = account;
 		accountListPanel.selectAccount(account);
 		categoryRuleInputPanel.prefillFromBooking(account, booking);

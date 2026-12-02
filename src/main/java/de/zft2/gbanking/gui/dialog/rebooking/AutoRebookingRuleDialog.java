@@ -14,6 +14,7 @@ import de.zft2.gbanking.gui.util.FormControlUtils;
 import de.zft2.gbanking.service.GBankingService;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.booking.AutoRebookingService;
+import de.zft2.gbanking.service.booking.AutoSplitService;
 import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
@@ -33,20 +34,26 @@ public class AutoRebookingRuleDialog implements BaseGui {
 	private static final Logger log = LogManager.getLogger(AutoRebookingRuleDialog.class);
 	private final Stage owner;
 	private final List<BankAccount> selectedAccounts;
+	private final boolean splits;
 
 	private record Request(LocalDate from, LocalDate to, List<BankAccount> accounts) {
 	}
 
 	public AutoRebookingRuleDialog(Stage owner, List<BankAccount> selectedAccounts) {
+		this(owner, selectedAccounts, false);
+	}
+
+	public AutoRebookingRuleDialog(Stage owner, List<BankAccount> selectedAccounts, boolean splits) {
 		this.owner = owner;
 		this.selectedAccounts = List.copyOf(selectedAccounts);
+		this.splits = splits;
 	}
 
 	public void show(Runnable refresh) {
 		Dialog<Request> dialog = new Dialog<>();
 		dialog.initOwner(owner);
-		dialog.setTitle(getText("UI_MENU_APPLY_AUTO_REBOOKING_RULES"));
-		dialog.setHeaderText(getText("UI_AUTO_REBOOKING_APPLY_EXPLANATION"));
+		dialog.setTitle(getText(splits ? "UI_MENU_APPLY_AUTO_SPLIT_RULES" : "UI_MENU_APPLY_AUTO_REBOOKING_RULES"));
+		dialog.setHeaderText(getText(splits ? "UI_AUTO_SPLIT_APPLY_EXPLANATION" : "UI_AUTO_REBOOKING_APPLY_EXPLANATION"));
 		dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
 		DatePicker from = new DatePicker(LocalDate.now(ZoneId.systemDefault()).minusMonths(1));
 		DatePicker to = new DatePicker(LocalDate.now(ZoneId.systemDefault()));
@@ -85,14 +92,16 @@ public class AutoRebookingRuleDialog implements BaseGui {
 
 	private void run(Request request, Runnable refresh) {
 		Task<AutoRebookingService.Result> task = BackgroundActionCoordinator.newTask(
-				() -> ServiceRegistry.getService(AutoRebookingService.class).apply(request.from(), request.to(), request.accounts()));
+				() -> splits
+						? ServiceRegistry.getService(AutoSplitService.class).apply(request.from(), request.to(), request.accounts())
+						: ServiceRegistry.getService(AutoRebookingService.class).apply(request.from(), request.to(), request.accounts()));
 		task.setOnSucceeded(event -> {
 			refresh.run();
 			showInfo(owner, task.getValue().summary());
 		});
 		task.setOnFailed(event -> {
-			log.error("Applying automatic rebooking rules failed", task.getException());
-			showWarning(owner, getText("ALERT_AUTO_REBOOKING_FAILED"));
+			log.error("Applying automatic booking rules failed", task.getException());
+			showWarning(owner, getText(splits ? "ALERT_AUTO_SPLIT_FAILED" : "ALERT_AUTO_REBOOKING_FAILED"));
 		});
 		startBackgroundTask(task, "gbanking-apply-auto-rebooking-rules");
 	}

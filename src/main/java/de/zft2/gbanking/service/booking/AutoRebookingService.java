@@ -31,10 +31,17 @@ import de.zft2.gbanking.util.Ranges;
 
 public class AutoRebookingService extends AbstractDbService {
 
-	public record Result(int created, List<Integer> conflicts, List<Integer> invalidRules) implements BaseMessages {
+	public record Result(int created, List<Integer> conflicts, List<Integer> invalidRules,
+			int splitBookings, List<Integer> invalidSplitRules, List<Integer> failedSplits) implements BaseMessages {
+		public Result(int created, List<Integer> conflicts, List<Integer> invalidRules) {
+			this(created, conflicts, invalidRules, 0, List.of(), List.of());
+		}
+
 		public Result {
 			conflicts = List.copyOf(conflicts);
 			invalidRules = List.copyOf(invalidRules);
+			invalidSplitRules = List.copyOf(invalidSplitRules);
+			failedSplits = List.copyOf(failedSplits);
 		}
 
 		public static Result empty() {
@@ -42,17 +49,23 @@ public class AutoRebookingService extends AbstractDbService {
 		}
 
 		public boolean hasActivity() {
-			return created > 0 || !conflicts.isEmpty() || !invalidRules.isEmpty();
+			return created > 0 || !conflicts.isEmpty() || !invalidRules.isEmpty()
+					|| splitBookings > 0 || !invalidSplitRules.isEmpty() || !failedSplits.isEmpty();
 		}
 
 		public String summary() {
 			return getText("UI_AUTO_REBOOKING_RESULT", created, conflicts.size(), invalidRules.size())
 					+ (conflicts.isEmpty() ? "" : "\n" + getText("UI_AUTO_REBOOKING_CONFLICT_IDS", conflicts))
-					+ (invalidRules.isEmpty() ? "" : "\n" + getText("UI_AUTO_REBOOKING_INVALID_IDS", invalidRules));
+					+ (invalidRules.isEmpty() ? "" : "\n" + getText("UI_AUTO_REBOOKING_INVALID_IDS", invalidRules))
+					+ "\n" + getText("UI_AUTO_SPLIT_RESULT", splitBookings, invalidSplitRules, failedSplits);
 		}
 	}
 
 	private record CompiledRule(AutoRebookingRule assignment, Predicate<Booking> matches) {
+	}
+
+	private enum Mode {
+		NEW_BOOKINGS, TRANSFERS, SPLITS
 	}
 
 	public List<BankAccount> eligibleTargets() {
@@ -101,39 +114,55 @@ public class AutoRebookingService extends AbstractDbService {
 			return Result.empty();
 		}
 		return dbController.executeInTransaction(() -> applyRules(
-				() -> dbController.getAutoRebookingCandidates(bookings.stream().map(booking -> booking.getId()).toList())));
+				() -> dbController.getAutoRebookingCandidates(bookings.stream().map(booking -> booking.getId()).toList()), Mode.NEW_BOOKINGS));
 	}
 
 	public Result apply(LocalDate from, LocalDate to, Collection<BankAccount> accounts) {
+		return applyScope(from, to, accounts, false);
+	}
+
+	Result applySplits(LocalDate from, LocalDate to, Collection<BankAccount> accounts) {
+		return applyScope(from, to, accounts, true);
+	}
+
+	private Result applyScope(LocalDate from, LocalDate to, Collection<BankAccount> accounts, boolean splitsOnly) {
 		if (from == null || to == null || Ranges.isReversed(from, to) || accounts == null || accounts.isEmpty()) {
 			throw new GBankingException(getText("ALERT_AUTO_REBOOKING_INVALID_SCOPE"));
 		}
 		return dbController.executeInTransaction(() -> applyRules(
-				() -> dbController.getAutoRebookingCandidates(accounts.stream().map(account -> account.getId()).toList(), from, to)));
+				() -> dbController.getAutoRebookingCandidates(accounts.stream().map(account -> account.getId()).toList(), from, to),
+				splitsOnly ? Mode.SPLITS : Mode.TRANSFERS));
 	}
 
-	private Result applyRules(Supplier<List<Booking>> candidates) {
+	private Result applyRules(Supplier<List<Booking>> candidates, Mode mode) {
 		Set<Integer> invalidRules = new LinkedHashSet<>();
 		List<CompiledRule> rules = compileRules(invalidRules);
+		Set<Integer> invalidSplits = new LinkedHashSet<>();
+		List<AutoSplitService.CompiledRule> splits = ServiceRegistry.getService(AutoSplitService.class).compileRules(invalidSplits);
+		List<Integer> failedSplits = new ArrayList<>();
 		Map<Integer, BankAccount> accounts = new HashMap<>();
 		Map<Integer, Boolean> eligibleTargets = new HashMap<>();
 		List<Integer> conflicts = new ArrayList<>();
 		int created = 0;
-		if (!rules.isEmpty()) {
-			dbController.getAll(BankAccount.class).forEach(account -> accounts.put(account.getId(), account));
-			for (CompiledRule rule : rules) {
-				int id = rule.assignment().getTargetAccountId();
-				eligibleTargets.computeIfAbsent(id, ignored -> isEligibleTarget(accounts.get(id)));
-			}
-			for (Booking booking : candidates.get()) {
-				CancellationSupport.throwIfCancellationRequested();
-				Result result = applyCandidate(booking, rules, accounts, eligibleTargets);
-				created += result.created();
-				conflicts.addAll(result.conflicts());
-				invalidRules.addAll(result.invalidRules());
-			}
+		int splitBookings = 0;
+		if (rules.isEmpty() && splits.isEmpty()) {
+			return new Result(0, List.of(), new ArrayList<>(invalidRules), 0, new ArrayList<>(invalidSplits), List.of());
 		}
-		return new Result(created, conflicts, new ArrayList<>(invalidRules));
+		dbController.getAll(BankAccount.class).forEach(account -> accounts.put(account.getId(), account));
+		for (CompiledRule rule : rules) {
+			int id = rule.assignment().getTargetAccountId();
+			eligibleTargets.computeIfAbsent(id, ignored -> isEligibleTarget(accounts.get(id)));
+		}
+		for (Booking booking : candidates.get()) {
+			CancellationSupport.throwIfCancellationRequested();
+			Result result = applyCandidate(booking, rules, splits, accounts, eligibleTargets, mode);
+			created += result.created();
+			splitBookings += result.splitBookings();
+			conflicts.addAll(result.conflicts());
+			invalidRules.addAll(result.invalidRules());
+			failedSplits.addAll(result.failedSplits());
+		}
+		return new Result(created, conflicts, new ArrayList<>(invalidRules), splitBookings, new ArrayList<>(invalidSplits), failedSplits);
 	}
 
 	private List<CompiledRule> compileRules(Set<Integer> invalidRules) {
@@ -150,16 +179,30 @@ public class AutoRebookingService extends AbstractDbService {
 		return rules;
 	}
 
-	private Result applyCandidate(Booking booking, List<CompiledRule> rules, Map<Integer, BankAccount> accounts,
-			Map<Integer, Boolean> eligibleTargets) {
+	private Result applyCandidate(Booking booking, List<CompiledRule> rules, List<AutoSplitService.CompiledRule> splits,
+			Map<Integer, BankAccount> accounts, Map<Integer, Boolean> eligibleTargets, Mode mode) {
 		if (RebookingRules.hasCancellationSignal(booking) || booking.getForeignCurrencyDetails() != null) {
 			return Result.empty();
 		}
 		List<CompiledRule> matches = rules.stream().filter(rule -> rule.matches().test(booking)).toList();
-		if (matches.size() > 1) {
+		List<AutoSplitService.CompiledRule> splitMatches = splits.stream().filter(rule -> rule.matches().test(booking)).toList();
+		if (matches.size() > 1 || splitMatches.size() > 1 || !matches.isEmpty() && !splitMatches.isEmpty()) {
 			return new Result(0, List.of(booking.getId()), List.of());
 		}
-		return matches.isEmpty() ? Result.empty() : applySingleMatch(booking, matches.get(0).assignment(), accounts, eligibleTargets);
+		if (mode != Mode.TRANSFERS && !splitMatches.isEmpty()) {
+			return applySplit(booking, splitMatches.get(0));
+		}
+		return mode == Mode.SPLITS || matches.isEmpty() ? Result.empty()
+				: applySingleMatch(booking, matches.get(0).assignment(), accounts, eligibleTargets);
+	}
+
+	private Result applySplit(Booking booking, AutoSplitService.CompiledRule rule) {
+		try {
+			ServiceRegistry.getService(AutoSplitService.class).apply(booking, rule);
+			return new Result(0, List.of(), List.of(), 1, List.of(), List.of());
+		} catch (AutoSplitService.InvalidSplitException exception) {
+			return new Result(0, List.of(), List.of(), 0, List.of(), List.of(booking.getId()));
+		}
 	}
 
 	private Result applySingleMatch(Booking booking, AutoRebookingRule rule, Map<Integer, BankAccount> accounts,
@@ -174,6 +217,7 @@ public class AutoRebookingService extends AbstractDbService {
 			throw new GBankingException(getText("ALERT_AUTO_REBOOKING_SAVE_FAILED", booking.getId()));
 		}
 		counterpart.setBookingType(counterpart.getAmount().signum() < 0 ? BookingType.AUTO_REBOOKING_OUT : BookingType.AUTO_REBOOKING_IN);
+		counterpart.setAutoRebookingRuleId(rule.getId());
 		dbController.insertOrUpdate(counterpart);
 		return new Result(1, List.of(), List.of());
 	}

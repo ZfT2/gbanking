@@ -77,13 +77,18 @@ class AutoRebookingServiceTest {
 	@ParameterizedTest
 	@CsvSource({"-42.50,REBOOKING_OUT,AUTO_REBOOKING_IN", "42.50,REBOOKING_IN,AUTO_REBOOKING_OUT"})
 	void createsReciprocalPairsOnce(String amount, BookingType sourceType, BookingType targetType) {
+		db.insertOrUpdate(new BookingRule());
 		BankAccount source = account("Source");
 		BankAccount target = account("Target");
 		AutoRebookingRule rule = rule(source, target);
+		assertNotEquals(rule.getId(), rule.getBookingRule().getId());
 		Booking original = booking(source, amount);
 		assertEquals(1, service.applyToNewBookings(List.of(original)).created());
 		Booking linked = db.getByIdFull(Booking.class, original.getId());
 		Booking counter = db.getByIdFull(Booking.class, linked.getCrossBookingId());
+		assertNull(linked.getAutoRebookingRuleId());
+		assertEquals(rule.getId(), counter.getAutoRebookingRuleId());
+		assertNull(counter.getSplitRuleId());
 		assertEquals(sourceType, linked.getBookingType());
 		assertEquals(targetType, counter.getBookingType());
 		assertTrue(BookingType.isRebooking(counter.getBookingType()));
@@ -96,6 +101,7 @@ class AutoRebookingServiceTest {
 		assertEquals(original.getPurpose(), counter.getPurpose());
 		assertEquals(0, service.applyToNewBookings(List.of(original, counter)).created());
 		db.delete(rule, null);
+		assertNull(db.getById(Booking.class, counter.getId()).getAutoRebookingRuleId());
 		assertEquals(2, db.getAll(Booking.class).size());
 	}
 

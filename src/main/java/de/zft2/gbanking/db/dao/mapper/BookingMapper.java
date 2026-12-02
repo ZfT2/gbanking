@@ -58,10 +58,12 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 
 		index = setIntegerNullable(index, booking.getCrossAccountId(), ps);
 		index = setIntegerNullable(index, booking.getRecipientId(), ps);
+		index = setIntegerNullable(index, booking.getCrossBookingId(), ps);
 		Integer categoryId = resolveCategoryId(booking);
 		index = setIntegerNullable(index, categoryId, ps);
 		index = setIntegerNullable(index, booking.getCategoryRuleId(), ps);
-		index = setIntegerNullable(index, booking.getCrossBookingId(), ps);
+		index = setIntegerNullable(index, booking.getAutoRebookingRuleId(), ps);
+		index = setIntegerNullable(index, booking.getSplitRuleId(), ps);
 
 		ps.setTimestamp(index++, TypeConverter.toSqlTimestampNow());
 		return index;
@@ -225,10 +227,12 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 		booking.setCrossAccountId(getIntegerNullable("crossAccount_id", rs));
 
 		booking.setRecipientId(rs.getInt("recipient_id"));
+		booking.setCrossBookingId(getIntegerNullable("crossBooking_id", rs));
 		booking.setCategoryId(rs.getInt("category_id"));
 		booking.setCategoryRuleId(getIntegerNullable("categoryRule_id", rs));
 		booking.setCategoryRuleName(rs.getString("categoryRuleName"));
-		booking.setCrossBookingId(getIntegerNullable("crossBooking_id", rs));
+		booking.setAutoRebookingRuleId(getIntegerNullable("autoRebookingRule_id", rs));
+		booking.setSplitRuleId(getIntegerNullable("splitRule_id", rs));
 
 		if (resultType.isWithAllColumns() && resultType.isWithRelations()) {
 			if (booking.getRecipientId() > 0) {

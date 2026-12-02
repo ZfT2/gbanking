@@ -23,6 +23,9 @@ import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.AutoRebookingRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule.AmountType;
+import de.zft2.gbanking.db.dao.AutoSplitRule.Item;
 import de.zft2.gbanking.db.dao.BookingSepaDetails;
 import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Currency;
@@ -297,8 +300,9 @@ class TransactionDetailPanelTest {
 		return database.controller().insertOrUpdate(booking);
 	}
 
-	@Test
-	void manualCreationShouldApplyRulesOnlyOnceAndEditingShouldNotReapplyThem() {
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void manualCreationShouldApplyRulesOnlyOnceAndEditingShouldNotReapplyThem(boolean split) {
 		JavaFxTestSupport.runFx(() -> {
 			try (var alerts = mockStatic(DialogWindowSupport.class)) {
 				Booking existing = createBooking();
@@ -309,11 +313,20 @@ class TransactionDetailPanelTest {
 				AutoRebookingRule rule = new AutoRebookingRule();
 				rule.setTargetAccountId(target.getId());
 				rule.getBookingRule().setBankAccountList(List.of(source));
-				database.controller().insertOrUpdate(rule);
+				if (split) {
+					AutoSplitRule splitRule = new AutoSplitRule();
+					splitRule.setBookingRule(rule.getBookingRule());
+					splitRule.setItems(List.of(new Item(AmountType.FIXED, new BigDecimal("10"), null, null, null),
+							new Item(AmountType.REMAINDER, null, null, null, null)));
+					database.controller().insertOrUpdate(splitRule);
+				} else {
+					database.controller().insertOrUpdate(rule);
+				}
 				TransactionDetailPanel panel = createPanel(existing);
 				panel.startEditDisplayedBooking();
 				actionButton(panel, 0).fire();
 				assertEquals(1, database.controller().getAll(Booking.class).size());
+				assertTrue(database.controller().getSplitBookings(existing.getId()).isEmpty());
 				panel.startNewManualBooking();
 				Label amountLabel = panel.lookupAll(".label").stream().map(node -> (Label) node)
 						.filter(label -> label.getParent() instanceof VBox
@@ -325,10 +338,16 @@ class TransactionDetailPanelTest {
 						.filter(combo -> combo.getItems().contains(BookingType.REMOVAL)).findFirst().orElseThrow();
 				type.getSelectionModel().select(type.getItems().indexOf(BookingType.REMOVAL));
 				actionButton(panel, 1).fire();
-				assertEquals(3, database.controller().getAll(Booking.class).size());
+				assertEquals(split ? 2 : 3, database.controller().getAll(Booking.class).size());
+				if (split) {
+					Booking created = database.controller().getAll(Booking.class).stream()
+							.filter(booking -> booking.getId() != existing.getId()).findFirst().orElseThrow();
+					assertTrue(database.controller().getSplitBookings(created.getId()).stream().allMatch(booking -> booking.getSplitRuleId() != null));
+					assertEquals(2, database.controller().getSplitBookings(created.getId()).size());
+				}
 				panel.startEditDisplayedBooking();
 				actionButton(panel, 0).fire();
-				assertEquals(3, database.controller().getAll(Booking.class).size());
+				assertEquals(split ? 2 : 3, database.controller().getAll(Booking.class).size());
 			}
 		});
 	}

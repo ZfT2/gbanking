@@ -56,9 +56,11 @@ CREATE TABLE booking (
    bookingSource INTEGER,
    crossAccount_id INTEGER,
    recipient_id INTEGER,
+   crossBooking_id INTEGER,
    category_id INTEGER,
    categoryRule_id INTEGER,
-   crossBooking_id INTEGER,
+   autoRebookingRule_id INTEGER,
+   splitRule_id INTEGER,
    updatedAt TEXT NOT NULL,
    FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE,
    FOREIGN KEY(parentBooking_id) REFERENCES booking(id) ON DELETE CASCADE,
@@ -67,9 +69,12 @@ CREATE TABLE booking (
    FOREIGN KEY(category_id) REFERENCES category(id) ON DELETE SET NULL,
    FOREIGN KEY(categoryRule_id) REFERENCES ruleCategory(id) ON DELETE SET NULL,
    FOREIGN KEY(crossBooking_id) REFERENCES booking(id) ON DELETE SET NULL,
+   FOREIGN KEY(splitRule_id) REFERENCES ruleAutoSplit(id) ON DELETE SET NULL,
+   FOREIGN KEY(autoRebookingRule_id) REFERENCES ruleAutoRebooking(id) ON DELETE SET NULL,
    CHECK (bookingType BETWEEN 1 AND 9),
    CHECK (bookingSource BETWEEN 1 AND 17),
    CHECK (parentBooking_id IS NULL OR parentBooking_id <> id),
+   CHECK (splitRule_id IS NULL OR parentBooking_id IS NOT NULL),
    CHECK (crossBooking_id IS NULL OR crossBooking_id <> id));
 
 ;
@@ -212,10 +217,12 @@ SELECT b.id,
    b.bookingSource,
    b.crossAccount_id,
    b.recipient_id,
+   b.crossBooking_id,
    b.category_id,
    b.categoryRule_id,
    br.name AS categoryRuleName,
-   b.crossBooking_id,
+   b.autoRebookingRule_id,
+   b.splitRule_id,
    MAX(b.updatedAt, COALESCE(bse.updatedAt, b.updatedAt), COALESCE(bno.updatedAt, b.updatedAt), COALESCE(bso.updatedAt, b.updatedAt), COALESCE(bad.updatedAt, b.updatedAt), COALESCE(bac.updatedAt, b.updatedAt), COALESCE(baf.updatedAt, b.updatedAt), COALESCE(bf.updatedAt, b.updatedAt)) AS updatedAt
 FROM booking b
 LEFT JOIN bookingAdditionalSepa bse ON bse.booking_id = b.id

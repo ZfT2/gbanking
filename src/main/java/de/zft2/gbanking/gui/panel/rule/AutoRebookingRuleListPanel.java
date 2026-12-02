@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import de.zft2.gbanking.db.dao.AutoRebookingRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.CategoryRule;
@@ -77,6 +78,7 @@ public class AutoRebookingRuleListPanel extends AbstractFilterableTablePanel<Aut
 		dbController.getAllFull(AutoRebookingRule.class).forEach(rule -> assignments.put(rule.getBookingRule().getId(), rule));
 		Set<Integer> categoryRules = dbController.getAll(CategoryRule.class).stream()
 				.map(rule -> rule.getBookingRule().getId()).collect(Collectors.toSet());
+		dbController.getAll(AutoSplitRule.class).forEach(rule -> categoryRules.add(rule.getBookingRule().getId()));
 		List<BookingRule> rules = parentPanel.getRuleInputPanel().isShowingAllRules()
 				? dbController.getAllFull(BookingRule.class)
 				: assignments.values().stream().map(rule -> rule.getBookingRule()).toList();

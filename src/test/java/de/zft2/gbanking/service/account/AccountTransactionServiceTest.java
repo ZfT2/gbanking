@@ -24,6 +24,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.kapott.hbci.GV.HBCIJob;
@@ -37,6 +39,9 @@ import org.kapott.hbci.structures.Value;
 import de.zft2.gbanking.cache.InstituteLookupCache;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.AutoRebookingRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule.AmountType;
+import de.zft2.gbanking.db.dao.AutoSplitRule.Item;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.BankAccountIdentifier;
 import de.zft2.gbanking.db.dao.Booking;
@@ -649,8 +654,9 @@ class AccountTransactionServiceTest {
 		return dbController.insertOrUpdate(account);
 	}
 
-	@Test
-	void newlyRetrievedBookingsShouldApplyRulesWithoutCountingCounterpartsOrReapplyingDuplicates() {
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void newlyRetrievedBookingsShouldApplyRulesWithoutCountingCounterpartsOrReapplyingDuplicates(boolean split) {
 		BankAccount source = createAccount("DE12345678901234567890", "Source");
 		BankAccount target = createAccount("DE22222222222222222222", "Target");
 		target.setOfflineAccount(true);
@@ -659,18 +665,30 @@ class AccountTransactionServiceTest {
 		rule.setTargetAccountId(target.getId());
 		rule.getBookingRule().setBankAccountList(List.of(source));
 		rule.getBookingRule().setFilterPurposes(List.of("Savings"));
-		dbController.insertOrUpdate(rule);
+		if (split) {
+			AutoSplitRule splitRule = new AutoSplitRule();
+			splitRule.setBookingRule(rule.getBookingRule());
+			splitRule.setItems(List.of(new Item(AmountType.FIXED, new BigDecimal("10"), null, null, null),
+					new Item(AmountType.REMAINDER, null, null, null, null)));
+			dbController.insertOrUpdate(splitRule);
+		} else {
+			dbController.insertOrUpdate(rule);
+		}
 		AccountTransactionService service = new AccountTransactionService();
 		Booking incoming = createBooking(source, "Savings", new BigDecimal("-42"), Source.ONLINE);
 		AccountTransactionRetrievalResult result = service.persistExternalAccountData(source, null, List.of(incoming));
 		assertEquals(1, result.newBookingCount());
-		assertEquals(1, result.autoRebookingResult().created());
-		assertEquals(2, dbController.getAll(Booking.class).size());
+		assertEquals(1, split ? result.autoRebookingResult().splitBookings() : result.autoRebookingResult().created());
+		assertEquals(split ? 1 : 2, dbController.getAll(Booking.class).size());
+		if (split) {
+			assertEquals(2, dbController.getSplitBookings(incoming.getId()).size());
+		}
 		Booking duplicate = createBooking(source, "Savings", new BigDecimal("-42"), Source.ONLINE);
 		result = service.persistExternalAccountData(source, null, List.of(duplicate));
 		assertEquals(0, result.newBookingCount());
 		assertEquals(0, result.autoRebookingResult().created());
-		assertEquals(2, dbController.getAll(Booking.class).size());
+		assertEquals(0, result.autoRebookingResult().splitBookings());
+		assertEquals(split ? 1 : 2, dbController.getAll(Booking.class).size());
 	}
 
 	private static Booking createBooking(BankAccount account, String purpose, BigDecimal amount, Source source) {

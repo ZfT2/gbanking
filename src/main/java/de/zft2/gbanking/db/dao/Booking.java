@@ -45,6 +45,8 @@ public class Booking extends Dao implements Serializable, BookingDetails {
 	private transient de.zft2.core.dto.Booking crossBooking;
 
 	private Integer crossBookingId;
+	private Integer splitRuleId;
+	private Integer autoRebookingRuleId;
 
 	// lazy-loading
 	private int recipientId;
@@ -88,6 +90,8 @@ public class Booking extends Dao implements Serializable, BookingDetails {
 		this.accountName = bookingToCopy.accountName;
 		this.crossAccountName = bookingToCopy.crossAccountName;
 		this.crossBookingId = bookingToCopy.crossBookingId;
+		this.splitRuleId = bookingToCopy.splitRuleId;
+		this.autoRebookingRuleId = bookingToCopy.autoRebookingRuleId;
 		this.recipientId = bookingToCopy.recipientId;
 		this.categoryId = bookingToCopy.categoryId;
 	}
@@ -435,6 +439,22 @@ public class Booking extends Dao implements Serializable, BookingDetails {
 
 	public void setCrossBookingId(Integer crossBookingId) {
 		this.crossBookingId = crossBookingId;
+	}
+
+	public Integer getSplitRuleId() {
+		return splitRuleId;
+	}
+
+	public void setSplitRuleId(Integer splitRuleId) {
+		this.splitRuleId = splitRuleId;
+	}
+
+	public Integer getAutoRebookingRuleId() {
+		return autoRebookingRuleId;
+	}
+
+	public void setAutoRebookingRuleId(Integer autoRebookingRuleId) {
+		this.autoRebookingRuleId = autoRebookingRuleId;
 	}
 
 	public boolean isPrenotification() {

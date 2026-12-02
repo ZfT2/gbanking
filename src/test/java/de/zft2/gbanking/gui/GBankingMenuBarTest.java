@@ -2,25 +2,44 @@ package de.zft2.gbanking.gui;
 
 import static de.zft2.gbanking.service.ServiceStubbingUtil.createWithServices;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.BaseMessages;
+import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.gui.enu.AccountGrouping;
+import de.zft2.gbanking.gui.enu.PageContext;
+import de.zft2.gbanking.gui.panel.overview.CategoryOverviewPanel;
 import de.zft2.gbanking.service.BankingCapabilityService;
 import de.zft2.gbanking.service.GBankingService;
 import de.zft2.gbanking.service.ServiceRegistry;
 import javafx.event.Event;
+import javafx.scene.Scene;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.TabPane;
 
 class GBankingMenuBarTest implements BaseMessages {
+
+	@RegisterExtension
+	static final TestDatabaseExtension database = new TestDatabaseExtension();
 
 	private final GBankingGui gui = mock(GBankingGui.class);
 	private final GBankingService bankingService = mock(GBankingService.class);
@@ -29,6 +48,7 @@ class GBankingMenuBarTest implements BaseMessages {
 	@AfterEach
 	void clearDependencyServices() {
 		ServiceRegistry.resetServices();
+		JavaFxTestSupport.runFx(() -> GuiLayoutState.initialize(new HashMap<>()));
 	}
 
 	@Test
@@ -65,13 +85,45 @@ class GBankingMenuBarTest implements BaseMessages {
 					.filter(item -> getText("UI_MENU_EDIT_ACCOUNTS").equals(item.getText()))
 					.findFirst().orElseThrow();
 			assertTrue(accounts.getStyleClass().contains("gbanking-emphasized-menu-item"));
-			assertTrue(editMenu.getItems().stream().anyMatch(item -> getText("UI_AUTO_REBOOKINGS").equals(item.getText())));
+			Menu editRules = findMenu(editMenu.getItems(), "UI_MENU_RULES");
+			assertEquals(List.of(getText("UI_MENU_EDIT_CATEGORIES"), getText("UI_AUTO_REBOOKINGS"), getText("UI_AUTO_SPLITS")),
+					editRules.getItems().stream().map(item -> item.getText()).toList());
+			assertFalse(editMenu.getItems().stream().anyMatch(item -> getText("UI_AUTO_REBOOKINGS").equals(item.getText())));
+			assertFalse(editMenu.getItems().stream().anyMatch(item -> getText("UI_AUTO_SPLITS").equals(item.getText())));
 			Menu rulesMenu = findMenu(findMenu(menuBar.getMenus(), "UI_MENU_EXECUTE").getItems(), "UI_MENU_RULES");
-			assertEquals(List.of(getText("UI_MENU_APPLY_AUTO_REBOOKING_RULES")),
+			assertEquals(List.of(getText("UI_MENU_APPLY_AUTO_REBOOKING_RULES"), getText("UI_MENU_APPLY_AUTO_SPLIT_RULES")),
 					rulesMenu.getItems().stream().map(item -> item.getText()).toList());
 			Menu viewMenu = findMenu(menuBar.getMenus(), "UI_MENU_VIEW");
 			assertTrue(viewMenu.getItems().stream().anyMatch(item ->
 					getText("UI_MENU_VIEW_ONLY_SECURITIES_WITH_HOLDINGS").equals(item.getText())));
+		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {0, 1})
+	void categoryEntriesShouldActivateTheRequestedTabRegardlessOfSavedSelection(int savedTab) {
+		JavaFxTestSupport.runFx(() -> {
+			GuiLayoutState.initialize(new HashMap<>(Map.of("layout.tab.categories.main", Integer.toString(savedTab))));
+			CategoryOverviewPanel panel = new CategoryOverviewPanel();
+			new Scene(panel, 1500, 1000);
+			panel.applyCss();
+			panel.layout();
+			TabPane tabs = (TabPane) panel.lookup(".tab-pane");
+			assertEquals(savedTab, tabs.getSelectionModel().getSelectedIndex());
+			when(gui.activateOverview(PageContext.CATEGORIES)).thenReturn(panel);
+			doCallRealMethod().when(gui).activateCategories(anyBoolean());
+			GBankingMenuBar bar = createWithServices(() -> new GBankingMenuBar(gui), bankingService, capabilities);
+			Menu edit = findMenu(bar.getMenus(), "UI_MENU_EDIT");
+			Menu rules = findMenu(edit.getItems(), "UI_MENU_RULES");
+			MenuItem categories = edit.getItems().stream()
+					.filter(item -> getText("UI_MENU_EDIT_CATEGORIES").equals(item.getText())).findFirst().orElseThrow();
+			rules.getItems().get(0).fire();
+			assertEquals(getText("UI_TAB_CATEGORY_RULES"), tabs.getSelectionModel().getSelectedItem().getText());
+			categories.fire();
+			assertEquals(getText("UI_TAB_CATEGORIES"), tabs.getSelectionModel().getSelectedItem().getText());
+			rules.getItems().get(0).fire();
+			assertEquals(getText("UI_TAB_CATEGORY_RULES"), tabs.getSelectionModel().getSelectedItem().getText());
+			verify(gui, times(3)).activateOverview(PageContext.CATEGORIES);
 		});
 	}
 

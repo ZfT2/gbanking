@@ -38,6 +38,9 @@ import de.zft2.gbanking.db.dao.Bpd;
 import de.zft2.gbanking.db.dao.BusinessCase;
 import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.AutoRebookingRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule;
+import de.zft2.gbanking.db.dao.logic.StatementsLogicAutoSplitRule;
+import de.zft2.gbanking.db.dao.mapper.AutoSplitRuleMapper;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.db.dao.Dao;
@@ -245,6 +248,10 @@ public final class StatementsConfig {
 					new StatementsLogicAutoRebookingRule(),
 					"ruleAutoRebooking",
 					DaoSqlStatements.AUTO_REBOOKING_RULE_SQL)),
+
+			Map.entry(AutoSplitRule.class, new DaoMetadata<>(
+					new AutoSplitRuleMapper(), new StatementsLogicAutoSplitRule(),
+					"ruleAutoSplit", DaoSqlStatements.AUTO_SPLIT_RULE_SQL)),
 
             Map.entry(MoneyTransfer.class, new DaoMetadata<>(
                     new MoneytransferMapper(),

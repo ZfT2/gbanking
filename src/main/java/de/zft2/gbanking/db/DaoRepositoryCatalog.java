@@ -24,6 +24,7 @@ import de.zft2.gbanking.db.dao.stock.StockDao;
 import de.zft2.gbanking.db.dao.stock.StockDaoTypes;
 import de.zft2.gbanking.db.repository.BankAccessRepository;
 import de.zft2.gbanking.db.repository.AutoRebookingRuleRepository;
+import de.zft2.gbanking.db.repository.AutoSplitRuleRepository;
 import de.zft2.gbanking.db.repository.BankAccountRepository;
 import de.zft2.gbanking.db.repository.BookingRepository;
 import de.zft2.gbanking.db.repository.CategoryRuleRepository;
@@ -48,6 +49,7 @@ final class DaoRepositoryCatalog {
 		register(new BookingRuleRepository(session, bankAccountRepository));
 		register(new CategoryRuleRepository(session, bankAccountRepository));
 		register(new AutoRebookingRuleRepository(session, bankAccountRepository));
+		register(new AutoSplitRuleRepository(session, bankAccountRepository));
 		registerSimple(BankAccountStatement.class);
 		registerSimple(BankMessage.class);
 		registerReadOnly(Bpd.class);

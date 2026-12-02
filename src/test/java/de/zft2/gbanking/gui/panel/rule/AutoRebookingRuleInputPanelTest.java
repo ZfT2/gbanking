@@ -24,6 +24,9 @@ import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.dao.AutoRebookingRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule.AmountType;
+import de.zft2.gbanking.db.dao.AutoSplitRule.Item;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
@@ -309,6 +312,7 @@ class AutoRebookingRuleInputPanelTest {
 	void savesSharedChangesForBothOrOnlyHereOrCancels(boolean categoryEditor, int choice) {
 		CategoryRule category = sharedRule();
 		AutoRebookingRule auto = database.controller().getAllFull(AutoRebookingRule.class).get(0);
+		AutoSplitRule split = sharedSplit(category.getBookingRule());
 		JavaFxTestSupport.runFx(() -> {
 			BookingRuleInputPanel editor = sharedEditor(categoryEditor, category, auto);
 			TextField recipient = textField(editor, "Original recipient");
@@ -320,6 +324,8 @@ class AutoRebookingRuleInputPanelTest {
 			BookingRule other = categoryEditor ? savedAuto.getBookingRule() : savedCategory.getBookingRule();
 			assertEquals(choice == 2 ? "Original recipient" : "Changed recipient", edited.getFilterRecipientName());
 			assertEquals(choice == 0 ? "Changed recipient" : "Original recipient", other.getFilterRecipientName());
+			assertEquals(other.getFilterRecipientName(),
+					database.controller().getByIdFull(AutoSplitRule.class, split.getId()).getBookingRule().getFilterRecipientName());
 			assertEquals(category.getBookingRule().getId(), other.getId());
 			assertEquals(choice == 1 ? 2 : 1, database.controller().getAll(BookingRule.class).size());
 			if (choice == 1) {
@@ -336,6 +342,35 @@ class AutoRebookingRuleInputPanelTest {
 				assertEquals("Changed recipient", recipient.getText());
 			}
 		});
+	}
+
+	@ParameterizedTest
+	@CsvSource({"false", "true"})
+	void recognizesSplitAssignmentsAsTheOnlyOtherConsumer(boolean categoryEditor) {
+		CategoryRule category = sharedRule();
+		AutoRebookingRule auto = database.controller().getAllFull(AutoRebookingRule.class).get(0);
+		AutoSplitRule split = sharedSplit(category.getBookingRule());
+		if (categoryEditor) {
+			database.controller().delete(auto, null);
+		} else {
+			database.controller().delete(category, null);
+		}
+		JavaFxTestSupport.runFx(() -> {
+			BookingRuleInputPanel editor = sharedEditor(categoryEditor, category, auto);
+			textField(editor, "Original recipient").setText("Changed recipient");
+			saveWithSharedChoice(editor, 0);
+			assertEquals("Changed recipient",
+					database.controller().getByIdFull(AutoSplitRule.class, split.getId()).getBookingRule().getFilterRecipientName());
+			assertEquals(1, database.controller().getAll(BookingRule.class).size());
+		});
+	}
+
+	private AutoSplitRule sharedSplit(BookingRule generic) {
+		AutoSplitRule split = new AutoSplitRule();
+		split.setBookingRule(generic);
+		split.setItems(List.of(new Item(AmountType.FIXED, BigDecimal.TEN, null, null, null),
+				new Item(AmountType.REMAINDER, null, null, null, null)));
+		return database.controller().insertOrUpdate(split);
 	}
 
 	@ParameterizedTest
