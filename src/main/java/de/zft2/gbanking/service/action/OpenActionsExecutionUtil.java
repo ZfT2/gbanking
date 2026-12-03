@@ -23,6 +23,10 @@ import de.zft2.gbanking.service.account.AccountStatementService;
 import de.zft2.gbanking.service.account.AccountTransactionRetrievalResult;
 import de.zft2.gbanking.service.account.AccountTransactionService;
 import de.zft2.gbanking.service.GBankingService;
+import de.zft2.gbanking.service.HbciSessionRunner;
+import de.zft2.gbanking.service.moneytransfer.MoneyTransferSettings;
+import de.zft2.gbanking.service.moneytransfer.MoneyTransferExecutionResult;
+import de.zft2.gbanking.service.moneytransfer.PostTransferAccountRefresh;
 import de.zft2.gbanking.service.moneytransfer.MoneyTransferService;
 import de.zft2.gbanking.service.ServiceRegistry;
 
@@ -45,6 +49,7 @@ public final class OpenActionsExecutionUtil {
 		try {
 			executeAccountUpdates(selection.accountUpdates(), pinProvider, tracker);
 			executeTransfers(selection.transfers(), pinProvider, tracker);
+			tracker.transferRefresh.retrieve(pinProvider, tracker.blockedBankAccessIds, () -> tracker.publish());
 			retrieveInventories(selection.scheduledTransferInventories(), OrderType.SCHEDULED_TRANSFER, pinProvider, tracker);
 			retrieveInventories(selection.standingOrderInventories(), OrderType.STANDING_ORDER, pinProvider, tracker);
 			retrieveAccountStatements(selection.accountStatements(), pinProvider, tracker);
@@ -79,7 +84,18 @@ public final class OpenActionsExecutionUtil {
 		MoneyTransferService moneyTransferService = ServiceRegistry.getService(MoneyTransferService.class);
 		for (OpenTransferAction transfer : transfers) {
 			BankAccount account = transfer.account();
-			tracker.execute(() -> result(moneyTransferService.executeTransfer(transfer.moneyTransfer(), account, copyPin(account, pinProvider))));
+			tracker.execute(() -> {
+				char[] pin = copyPin(account, pinProvider);
+				try {
+					MoneyTransferExecutionResult execution = moneyTransferService.executeTransferWithResult(transfer.moneyTransfer(), account, pin);
+					if (execution.successful()) {
+						tracker.transferRefresh.recordSuccess(transfer.moneyTransfer(), account);
+					}
+					return new ActionResult(status(execution.successful()), execution.wrongPin());
+				} finally {
+					HbciSessionRunner.clearSecret(pin);
+				}
+			});
 		}
 	}
 
@@ -162,16 +178,22 @@ public final class OpenActionsExecutionUtil {
 	public record ActionExecution(Integer accountId, Integer bankAccessId, ActionType actionType, ActionStatus status) {
 	}
 
-	public record ExecutionSummary(List<ActionExecution> actionResults, Set<Integer> blockedBankAccessIds, List<String> autoRuleReports) {
+	public record ExecutionSummary(List<ActionExecution> actionResults, Set<Integer> blockedBankAccessIds, List<String> autoRuleReports,
+			List<PostTransferAccountRefresh.Result> transferRefreshResults) {
 
 		public ExecutionSummary(List<ActionExecution> actionResults, Set<Integer> blockedBankAccessIds) {
 			this(actionResults, blockedBankAccessIds, List.of());
+		}
+
+		public ExecutionSummary(List<ActionExecution> actionResults, Set<Integer> blockedBankAccessIds, List<String> autoRuleReports) {
+			this(actionResults, blockedBankAccessIds, autoRuleReports, List.of());
 		}
 
 		public ExecutionSummary {
 			actionResults = actionResults != null ? List.copyOf(actionResults) : List.of();
 			blockedBankAccessIds = blockedBankAccessIds != null ? Set.copyOf(blockedBankAccessIds) : Set.of();
 			autoRuleReports = List.copyOf(autoRuleReports);
+			transferRefreshResults = List.copyOf(transferRefreshResults);
 		}
 
 		public int successfulActions() {
@@ -191,7 +213,8 @@ public final class OpenActionsExecutionUtil {
 		}
 
 		public boolean hasProblems() {
-			return actionResults.stream().anyMatch(action -> action.status() != ActionStatus.SUCCESSFUL);
+			return actionResults.stream().anyMatch(action -> action.status() != ActionStatus.SUCCESSFUL)
+					|| transferRefreshResults.stream().anyMatch(result -> !result.retrieval().successful());
 		}
 
 		private int count(ActionStatus status) {
@@ -209,10 +232,14 @@ public final class OpenActionsExecutionUtil {
 		private final List<ActionExecution> actionResults = new ArrayList<>();
 		private final List<String> autoRuleReports = new ArrayList<>();
 		private final Consumer<ExecutionSummary> summaryConsumer;
+		private final PostTransferAccountRefresh transferRefresh;
 		private int nextActionIndex;
 
 		private ExecutionTracker(OpenActionsSelection selection, Consumer<ExecutionSummary> summaryConsumer) {
 			this.summaryConsumer = summaryConsumer;
+			boolean hasImmediateTransfers = selection.transfers().stream()
+					.anyMatch(action -> PostTransferAccountRefresh.isImmediateTransfer(action.moneyTransfer()));
+			transferRefresh = new PostTransferAccountRefresh(hasImmediateTransfers && MoneyTransferSettings.isTransactionRefreshEnabled());
 			plan(selection.accountUpdates(), ActionType.ACCOUNT_UPDATE);
 			for (OpenTransferAction transfer : selection.transfers()) {
 				plan(transfer.account(), actionType(transfer));
@@ -287,7 +314,7 @@ public final class OpenActionsExecutionUtil {
 		}
 
 		private ExecutionSummary summary() {
-			return new ExecutionSummary(actionResults, blockedBankAccessIds, autoRuleReports);
+			return new ExecutionSummary(actionResults, blockedBankAccessIds, autoRuleReports, transferRefresh.results());
 		}
 	}
 }

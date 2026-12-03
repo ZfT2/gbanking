@@ -40,12 +40,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.kapott.hbci.GV.HBCIJob;
 import org.kapott.hbci.GV_Result.GVRDauerEdit;
 import org.kapott.hbci.GV_Result.GVRInstUebSEPA;
 import org.kapott.hbci.GV_Result.GVRStatus;
 import org.kapott.hbci.GV_Result.HBCIJobResult;
 import org.kapott.hbci.GV_Result.HBCIJobResultImpl;
+import org.kapott.hbci.exceptions.HBCI_Exception;
 import org.kapott.hbci.callback.HBCICallbackConsole;
 import org.kapott.hbci.manager.HBCIHandler;
 import org.kapott.hbci.manager.HBCIUtils;
@@ -559,15 +562,17 @@ class MoneyTransferExecutionServiceAdditionalTest {
 		verify(job).addToQueue();
 	}
 
-	@Test
-	void instantPaymentStatusService_shouldRetrieveAndPersistFinalStatus() {
+	@ParameterizedTest
+	@CsvSource({"UNCERTAIN,7,SENT,COMPLETED", "SENT,6,SENT,FAILED"})
+	void instantPaymentStatusService_shouldRetrieveAndPersistFinalStatus(MoneyTransferStatus initialStatus, String statusCode,
+			MoneyTransferStatus expectedStatus, SepaOrderStatus expectedSepaStatus) {
 		BankAccount account = dbController.insertOrUpdate(TestDataFactory.createSampleAccount(null));
 		Recipient recipient = dbController.insertOrUpdate(new Recipient("Recipient Name", "DE12345678901234567890", "TESTDEFFXXX", null, null,
 				"Testbank", de.zft2.gbanking.db.dao.enu.Source.MONEYTRANSFER));
 		MoneyTransfer moneyTransfer = createMoneyTransfer(OrderType.REALTIME_TRANSFER);
 		moneyTransfer.setAccountId(account.getId());
 		moneyTransfer.setRecipientId(recipient.getId());
-		moneyTransfer.setMoneytransferStatus(MoneyTransferStatus.UNCERTAIN);
+		moneyTransfer.setMoneytransferStatus(initialStatus);
 		moneyTransfer = dbController.insertOrUpdate(moneyTransfer);
 		moneyTransfer.setBankOrderId("instant-4711");
 
@@ -587,7 +592,7 @@ class MoneyTransferExecutionServiceAdditionalTest {
 		HBCIJobResult result = mock(HBCIJobResult.class);
 		Properties resultData = new Properties();
 		resultData.setProperty("content.orderid", "instant-4711");
-		resultData.setProperty("content.orderstatus", "7");
+		resultData.setProperty("content.orderstatus", statusCode);
 		resultData.setProperty("content.ccode", "4");
 		when(result.getResultData()).thenReturn(resultData);
 		when(result.isOK()).thenReturn(true);
@@ -600,8 +605,9 @@ class MoneyTransferExecutionServiceAdditionalTest {
 		GBankingHBCICallback callback = mock(GBankingHBCICallback.class);
 
 		InstantPaymentStatusService statusService = new InstantPaymentStatusService();
-		statusService.retrieveStatusIfNecessary(handler, callback, moneyTransfer, senderAccount,
+		MoneyTransferStatusResolution resolution = statusService.retrieveStatusIfNecessary(handler, callback, moneyTransfer, senderAccount,
 				SepaOrderStatus.PROCESSING, null);
+		assertEquals(expectedSepaStatus == SepaOrderStatus.COMPLETED ? MoneyTransferStatus.SENT : MoneyTransferStatus.ERROR, resolution.resolvedStatus());
 		assertTrue(statusService.retrieveStatus(handler, callback, moneyTransfer, senderAccount));
 
 		verify(job, times(2)).setParam("My.iban", senderAccount.iban);
@@ -611,10 +617,11 @@ class MoneyTransferExecutionServiceAdditionalTest {
 		verify(callback, times(2)).registerJobDescription(same(job), anyString());
 		MoneyTransferProtocol protocol = dbController.getAllByParent(MoneyTransferProtocol.class, moneyTransfer.getId()).get(0);
 		assertEquals("instant-4711", protocol.getBankOrderId());
-		assertEquals(SepaOrderStatus.COMPLETED, protocol.getSepaOrderStatus());
+		assertEquals(expectedSepaStatus, protocol.getSepaOrderStatus());
 		assertEquals(SepaCancellationCode.RECALL, protocol.getSepaCancellationCode());
 		assertEquals(2, dbController.getAllByParent(MoneyTransferProtocol.class, moneyTransfer.getId()).size());
-		assertEquals(MoneyTransferStatus.SENT, dbController.getByIdFull(MoneyTransfer.class, moneyTransfer.getId()).getMoneytransferStatus());
+		assertEquals(expectedStatus, moneyTransfer.getMoneytransferStatus());
+		assertEquals(expectedStatus, dbController.getByIdFull(MoneyTransfer.class, moneyTransfer.getId()).getMoneytransferStatus());
 	}
 
 	@Test
@@ -782,10 +789,10 @@ class MoneyTransferExecutionServiceAdditionalTest {
 		stubSuccessfulExecution(fixture);
 
 		try (MockedConstruction<GBankingHBCICallback> callbacks = mockConstruction(GBankingHBCICallback.class)) {
-			boolean result = new MoneyTransferExecutionService().executeTransfer(moneyTransfer, fixture.bankAccount(), pin);
+			MoneyTransferExecutionResult result = new MoneyTransferExecutionService().executeTransferWithResult(moneyTransfer, fixture.bankAccount(), pin);
 
 			ArgumentCaptor<Konto> recipientCaptor = ArgumentCaptor.forClass(Konto.class);
-			assertTrue(result);
+			assertEquals(new MoneyTransferExecutionResult(true, false), result);
 			assertArrayCleared(pin);
 			verify(job).setParam("src", fixture.senderAccount());
 			verify(job).setParam(eq("dst"), recipientCaptor.capture());
@@ -808,6 +815,63 @@ class MoneyTransferExecutionServiceAdditionalTest {
 			assertTrue(protocols.get(0).isPinOk());
 			assertNull(protocols.get(0).getProtocolText());
 		}
+	}
+
+	@ParameterizedTest
+	@CsvSource({"status, 9942: Anmeldedaten sind ungueltig", "job, PIN gesperrt",
+			"exception, PIN gesperrt", "initialization, 9942: Anmeldedaten sind ungueltig"})
+	void executeTransferWithResult_shouldPropagateInvalidCredentialsAndClearPin(String source, String feedback) {
+		char[] pin = "1234".toCharArray();
+		HbciTransferFixture fixture = prepareHbciTransfer(pin);
+		HBCIExecStatus status = mock(HBCIExecStatus.class);
+		HBCIJobResult result = mock(HBCIJobResult.class);
+		HBCIStatus jobStatus = mock(HBCIStatus.class);
+		when(result.getJobStatus()).thenReturn(jobStatus);
+		when(fixture.job().getJobResult()).thenReturn(result);
+		when(fixture.handle().execute()).thenReturn(status);
+		switch (source) {
+		case "status" -> when(status.getErrorString()).thenReturn(feedback);
+		case "job" -> when(jobStatus.toString()).thenReturn(feedback);
+		case "exception" -> when(fixture.handle().execute()).thenThrow(new HBCI_Exception(feedback));
+		case "initialization" -> doThrow(new HBCI_Exception(feedback)).when(ServiceRegistry.getService(BankAccessService.class))
+				.initBankAccess(any(BankAccount.class), same(pin));
+		default -> throw new IllegalArgumentException(source);
+		}
+
+		try (var callbacks = mockConstruction(GBankingHBCICallback.class)) {
+			assertEquals(new MoneyTransferExecutionResult(false, true),
+					new MoneyTransferExecutionService().executeTransferWithResult(fixture.moneyTransfer(), fixture.bankAccount(), pin));
+			if (source.equals("exception")) {
+				verify(callbacks.constructed().get(0)).handleException(any(HBCI_Exception.class));
+				assertExecutionResult(fixture, MoneyTransferStatus.UNCERTAIN);
+			}
+		}
+		assertArrayCleared(pin);
+	}
+
+	@Test
+	void executeTransfer_shouldExcludeRejectedInstantStatusFromSuccessfulFollowUps() {
+		char[] pin = "1234".toCharArray();
+		HbciTransferFixture fixture = prepareHbciTransfer(pin);
+		fixture.moneyTransfer().setOrderType(OrderType.REALTIME_TRANSFER);
+		dbController.insertOrUpdate(fixture.moneyTransfer());
+		when(ServiceRegistry.getService(BankingCapabilityService.class).supportsTransferOrderType(any(BankAccount.class), eq(OrderType.REALTIME_TRANSFER)))
+				.thenReturn(true);
+		doReturn(fixture.job()).when(ServiceRegistry.getService(BankAccessService.class)).newHbciJob(fixture.handle(), "InstUebSEPA");
+		stubSuccessfulExecution(fixture);
+		when(fixture.job().getJobResult()).thenReturn(successfulInstantPaymentResult("instant-4711", "3"));
+
+		try (var callbacks = mockConstruction(GBankingHBCICallback.class);
+				var statuses = mockConstruction(InstantPaymentStatusService.class, (service, context) ->
+						when(service.retrieveStatusIfNecessary(any(), any(), any(), any(), any(), any()))
+								.thenReturn(new MoneyTransferStatusResolution(true, MoneyTransferStatus.ERROR)))) {
+			assertFalse(new MoneyTransferExecutionService().executeTransfer(fixture.moneyTransfer(), fixture.bankAccount(), pin));
+			assertEquals(1, statuses.constructed().size());
+		}
+
+		verify(fixture.handle()).execute();
+		assertExecutionResult(fixture, MoneyTransferStatus.SENT);
+		assertArrayCleared(pin);
 	}
 
 	@Test

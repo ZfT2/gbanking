@@ -42,14 +42,14 @@ class InstantPaymentStatusService extends AbstractDbService {
 	private final MoneyTransferProtocolWriter protocolWriter = new MoneyTransferProtocolWriter(log,
 			"instant payment status");
 
-	void retrieveStatusIfNecessary(HBCIHandler handler, GBankingHBCICallback callback, MoneyTransfer moneyTransfer, Konto senderAccount,
+	MoneyTransferStatusResolution retrieveStatusIfNecessary(HBCIHandler handler, GBankingHBCICallback callback, MoneyTransfer moneyTransfer, Konto senderAccount,
 			SepaOrderStatus initialStatus, HBCIJobResult initialResult) {
 		String bankOrderId = trimToNull(moneyTransfer.getBankOrderId());
 		if (bankOrderId == null || !requiresStatusRequest(initialStatus, initialResult)
 				|| !ensureStatusRequestSupported(handler, hasReturnCode(initialResult, RETRY_CODE))) {
-			return;
+			return MoneyTransferStatusResolution.NOT_RESOLVED;
 		}
-		requestStatusUntilFinished(handler, callback, moneyTransfer, senderAccount, bankOrderId);
+		return requestStatusUntilFinished(handler, callback, moneyTransfer, senderAccount, bankOrderId);
 	}
 
 	boolean retrieveStatus(HBCIHandler handler, GBankingHBCICallback callback, MoneyTransfer moneyTransfer, Konto senderAccount) {

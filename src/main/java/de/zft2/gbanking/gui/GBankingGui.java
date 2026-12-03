@@ -75,6 +75,7 @@ import de.zft2.gbanking.service.action.OpenActionsExecutionUtil.ActionStatus;
 import de.zft2.gbanking.service.action.OpenActionsExecutionUtil.ActionType;
 import de.zft2.gbanking.service.action.OpenActionsExecutionUtil.ExecutionSummary;
 import de.zft2.gbanking.service.action.OpenActionsSelection;
+import de.zft2.gbanking.service.action.OpenTransferAction;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
 import de.zft2.gbanking.service.moneytransfer.MoneyTransferService;
 import de.zft2.gbanking.service.stock.StockPortfolioFinTsRetrievalResult;
@@ -609,30 +610,49 @@ public class GBankingGui extends Application implements BaseGui {
 			return;
 		}
 
-		Task<Void> transferTask = BackgroundActionCoordinator.newTask(() -> {
+		OpenActionsSelection selection = new OpenActionsSelection(List.of(),
+				moneytransferList.stream().map(transfer -> new OpenTransferAction(accountMap.get(transfer.getAccountId()), transfer)).toList(),
+				List.of(), List.of(), List.of(), List.of());
+		AtomicReference<ExecutionSummary> latestSummary = new AtomicReference<>();
+		Task<ExecutionSummary> transferTask = BackgroundActionCoordinator.newTask(() -> {
 			try {
-				for (MoneyTransfer moneytransfer : moneytransferList) {
-					CancellationSupport.throwIfCancellationRequested();
-					int accountId = moneytransfer.getAccountId();
-					log.debug("Executing money transfer id {} for account id {}", moneytransfer.getId(), accountId);
-					moneyTransferService.executeTransfer(moneytransfer, accountMap.get(accountId), copyPin(pinMap.get(accountId)));
-				}
-				return null;
+				return OpenActionsExecutionUtil.execute(selection, account -> pinMap.get(account.getId()), summary -> latestSummary.set(summary));
 			} finally {
 				clearPins(pinMap);
 			}
 		});
 		transferTask.setOnSucceeded(event -> {
 			log.info("Finished execution of {} money transfer orders.", moneytransferList.size());
-			MoneyTransferOverviewPanel moneyTransferPanel = (MoneyTransferOverviewPanel) OverviewPanelFactory
-					.retrievePanel(PageContext.ACCOUNTS_MONEYTRANSFERS.name());
-			if (moneyTransferPanel != null) {
-				moneyTransferPanel.refreshOnShow();
-			}
+			handleTransferExecutionResult(selection, transferTask.getValue());
 		});
-		transferTask.setOnFailed(event -> log.error("Error executing transfers", transferTask.getException()));
-		transferTask.setOnCancelled(event -> clearPins(pinMap));
+		transferTask.setOnFailed(event -> {
+			log.error("Error executing transfers", transferTask.getException());
+			handleTransferExecutionResult(selection, latestSummary.get());
+		});
+		transferTask.setOnCancelled(event -> {
+			clearPins(pinMap);
+			handleTransferExecutionResult(selection, latestSummary.get());
+		});
 		startBackgroundTask(transferTask, "gbanking-hbci-execute-transfers");
+	}
+
+	private void handleTransferExecutionResult(OpenActionsSelection selection, ExecutionSummary summary) {
+		if (lifecycleTransitionInProgress) {
+			return;
+		}
+		refreshAfterTransferExecution();
+		if (summary != null && !summary.transferRefreshResults().isEmpty()) {
+			DialogWindowSupport.showAlert(primaryStage, summary.hasProblems() ? Alert.AlertType.WARNING : Alert.AlertType.INFORMATION,
+					formatOpenActionsExecutionDetails(selection, summary));
+		}
+	}
+
+	private void refreshAfterTransferExecution() {
+		refreshExistingOverview(PageContext.ACCOUNTS_MONEYTRANSFERS);
+		refreshExistingOverview(PageContext.ACCOUNTS_TRANSACTIONS);
+		refreshExistingOverview(PageContext.ALL_TRANSACTIONS);
+		refreshExistingOverview(PageContext.ANALYSIS);
+		refreshExistingOverview(PageContext.CATEGORY_ANALYSIS);
 	}
 
 	void retrieveOrderInventory(PinAskDialog pinWindow, OrderType orderType) {
@@ -773,11 +793,7 @@ public class GBankingGui extends Application implements BaseGui {
 
 	private void refreshAfterOpenActionsExecution(OpenActionsOverviewPanel panel) {
 		panel.refreshOnShow();
-		refreshExistingOverview(PageContext.ACCOUNTS_TRANSACTIONS);
-		refreshExistingOverview(PageContext.ALL_TRANSACTIONS);
-		refreshExistingOverview(PageContext.ANALYSIS);
-		refreshExistingOverview(PageContext.CATEGORY_ANALYSIS);
-		refreshExistingOverview(PageContext.ACCOUNTS_MONEYTRANSFERS);
+		refreshAfterTransferExecution();
 	}
 
 	private void handleOpenActionsExecutionResult(OpenActionsOverviewPanel panel, OpenActionsSelection selection, ExecutionSummary summary) {
@@ -814,7 +830,12 @@ public class GBankingGui extends Application implements BaseGui {
 					openActionStatusText(result.status())));
 		}
 		rows.addAll(summary.autoRuleReports());
+		rows.addAll(postTransferResultDescriptions(summary));
 		return String.join(System.lineSeparator(), rows);
+	}
+
+	private List<String> postTransferResultDescriptions(ExecutionSummary summary) {
+		return summary.transferRefreshResults().stream().map(result -> result.description()).toList();
 	}
 
 	private String openActionTypeText(ActionType actionType) {

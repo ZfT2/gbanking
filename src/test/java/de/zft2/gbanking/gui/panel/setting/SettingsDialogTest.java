@@ -1,11 +1,14 @@
 package de.zft2.gbanking.gui.panel.setting;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Method;
 import java.util.List;
 
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -13,12 +16,41 @@ import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.Setting;
 import de.zft2.gbanking.db.dao.enu.DataType;
 import de.zft2.gbanking.gui.JavaFxTestSupport;
+import de.zft2.gbanking.service.moneytransfer.MoneyTransferSettings;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
 
 class SettingsDialogTest {
 
 	@RegisterExtension
 	static final TestDatabaseExtension database = new TestDatabaseExtension();
+
+	@Test
+	void transferRefreshShouldBeVisibleEditableAndKeepItsSavedValue() {
+		JavaFxTestSupport.callFx(() -> {
+			SettingsDialog dialog = new SettingsDialog(null);
+			Method loadSettings = SettingsDialog.class.getDeclaredMethod("loadVisibleSettings");
+			loadSettings.setAccessible(true);
+			List<?> settings = (List<?>) loadSettings.invoke(dialog);
+			Setting refresh = settings.stream().map(value -> Setting.class.cast(value))
+					.filter(setting -> MoneyTransferSettings.REFRESH_TRANSACTIONS.equals(setting.getAttribute())).findFirst().orElseThrow();
+			assertEquals(DataType.BOOLEAN, refresh.getDataType());
+			assertTrue(refresh.isEditable());
+			assertTrue(MoneyTransferSettings.isTransactionRefreshEnabled());
+			Method createEditor = SettingsDialog.class.getDeclaredMethod("createEditor", Setting.class);
+			createEditor.setAccessible(true);
+			HBox editor = HBox.class.cast(createEditor.invoke(dialog, refresh));
+			assertTrue(RadioButton.class.cast(editor.getChildren().get(0)).isSelected());
+			RadioButton.class.cast(editor.getChildren().get(1)).setSelected(true);
+			Method save = SettingsDialog.class.getDeclaredMethod("saveProgramSettings");
+			save.setAccessible(true);
+			assertEquals(true, save.invoke(dialog));
+			loadSettings.invoke(new SettingsDialog(null));
+			assertFalse(MoneyTransferSettings.isTransactionRefreshEnabled());
+			return null;
+		});
+	}
 
 	@ParameterizedTest
 	@CsvSource(value = {

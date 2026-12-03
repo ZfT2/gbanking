@@ -32,6 +32,7 @@ import de.zft2.gbanking.service.account.AccountStatementService;
 import de.zft2.gbanking.service.account.AccountStatementSettings;
 import de.zft2.gbanking.service.importproperties.ImportPropertiesSynchronizationService;
 import de.zft2.gbanking.service.ServiceRegistry;
+import de.zft2.gbanking.service.moneytransfer.MoneyTransferSettings;
 import de.zft2.gbanking.service.stock.StockPortfolioSettings;
 import de.zft2.gbanking.service.stock.quote.GenericQuoteFeed;
 import de.zft2.gbanking.service.stock.quote.GenericQuoteFeedFormat;
@@ -445,6 +446,7 @@ public class SettingsDialog implements BaseMessages {
 	}
 
 	private List<Setting> loadVisibleSettings() {
+		MoneyTransferSettings.ensureSettingsExist();
 		AccountStatementSettings.ensureSettingsExist();
 		ChipTanUsbSupport.ensureSettingsExist();
 		FileImportSettings.ensureSettingsExist();
@@ -463,6 +465,9 @@ public class SettingsDialog implements BaseMessages {
 	private void addSettingRow(GridPane grid, Setting setting, int row) {
 		String comment = AccountStatementSettings.SETTING_ENCRYPT_FILES.equals(setting.getAttribute()) ? getText("UI_LABEL_ACCOUNT_STATEMENT_FILE_ENCRYPTION")
 				: setting.getComment();
+		if (MoneyTransferSettings.REFRESH_TRANSACTIONS.equals(setting.getAttribute())) {
+			comment = getText("UI_SETTING_TRANSFER_REFRESH_TRANSACTIONS");
+		}
 		Label propertyLabel = new Label(comment != null ? comment : "");
 		propertyLabel.setWrapText(true);
 

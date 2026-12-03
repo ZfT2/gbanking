@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CancellationException;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -37,6 +38,7 @@ import de.zft2.gbanking.db.dao.enu.SepaOrderStatus;
 import de.zft2.gbanking.db.dao.enu.StandingorderMode;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
+import de.zft2.gbanking.hbci.HbciStatusMessageExtractor;
 import de.zft2.gbanking.logging.SensitiveDataMasker;
 import de.zft2.gbanking.service.AbstractDbService;
 import de.zft2.gbanking.service.BankingCapabilityService;
@@ -60,6 +62,29 @@ public class MoneyTransferExecutionService extends AbstractDbService {
 	}
 
 	boolean executeTransfer(MoneyTransfer moneyTransfer, BankAccount bankAccount, char[] pin) {
+		return executeTransferWithResult(moneyTransfer, bankAccount, pin).successful();
+	}
+
+	MoneyTransferExecutionResult executeTransferWithResult(MoneyTransfer moneyTransfer, BankAccount bankAccount, char[] pin) {
+		CommunicationState communicationState = new CommunicationState();
+		try {
+			boolean successful = executeTransfer(moneyTransfer, bankAccount, pin, communicationState);
+			boolean wrongPin = !successful && (HbciStatusMessageExtractor.containsWrongPinFeedback(communicationState.status)
+					|| HbciStatusMessageExtractor.containsWrongPinFeedback(createProtocolText(null, communicationState.jobResult, null)));
+			return new MoneyTransferExecutionResult(successful, wrongPin);
+		} catch (RuntimeException exception) {
+			if (exception instanceof CancellationException || Thread.currentThread().isInterrupted()
+					|| !HbciStatusMessageExtractor.containsWrongPinFeedback(exception)) {
+				throw exception;
+			}
+			log.warn("Stopping money transfer execution because the bank reported invalid PIN credentials.", exception);
+			return new MoneyTransferExecutionResult(false, true);
+		} finally {
+			HbciSessionRunner.clearSecret(pin);
+		}
+	}
+
+	private boolean executeTransfer(MoneyTransfer moneyTransfer, BankAccount bankAccount, char[] pin, CommunicationState communicationState) {
 
 		boolean result = false;
 
@@ -70,13 +95,11 @@ public class MoneyTransferExecutionService extends AbstractDbService {
 		if (!isPersistedStatusUnchanged(moneyTransfer)) {
 			log.warn("Refusing to execute outdated or no longer executable money transfer. transferId={}, status={}", moneyTransfer.getId(),
 					moneyTransfer.getMoneytransferStatus());
-			HbciSessionRunner.clearSecret(pin);
 			return false;
 		}
 
 		BankAccount transferAccount = resolveBankAccountForTransfer(bankAccount);
 		BankOrderOperation operation = BankOrderOperation.forTransfer(moneyTransfer);
-		CommunicationState communicationState = new CommunicationState();
 		log.info("Starting money transfer execution. transferId={}, type={}, operation={}, accountId={}, status={}",
 				moneyTransfer.getId(), moneyTransfer.getOrderType(), operation, transferAccount != null ? transferAccount.getId() : null,
 				moneyTransfer.getMoneytransferStatus());
@@ -86,14 +109,14 @@ public class MoneyTransferExecutionService extends AbstractDbService {
 		if (transferAccount == null || !supportsBankOrderOperation(transferAccount, moneyTransfer, operation)) {
 			log.warn("Transfer operation {} for order type {} is not supported for account id {}", operation, moneyTransfer.getOrderType(),
 					transferAccount != null ? transferAccount.getId() : null);
-			return rejectBeforeSubmission(moneyTransfer, operation, pin);
+			return rejectBeforeSubmission(moneyTransfer, operation);
 		}
 
 		BankAccessService hbciSupport = ServiceRegistry.getService(BankAccessService.class);
 		BankAccess bankAccess = hbciSupport.initBankAccess(transferAccount, pin);
 		if (bankAccess == null) {
 			log.warn("Money transfer execution skipped, no bank access available. transferId={}, accountId={}", moneyTransfer.getId(), transferAccount.getId());
-			return rejectBeforeSubmission(moneyTransfer, operation, pin);
+			return rejectBeforeSubmission(moneyTransfer, operation);
 		}
 
 		try {
@@ -203,8 +226,9 @@ public class MoneyTransferExecutionService extends AbstractDbService {
 		}
 		if (outcome == ExecutionOutcome.SUCCESS && operation == BankOrderOperation.CREATE
 				&& moneyTransfer.getOrderType() == OrderType.REALTIME_TRANSFER) {
-			instantPaymentStatusService.retrieveStatusIfNecessary(session.handler(), session.callback(), moneyTransfer, hbciSenderAccount,
+			MoneyTransferStatusResolution resolution = instantPaymentStatusService.retrieveStatusIfNecessary(session.handler(), session.callback(), moneyTransfer, hbciSenderAccount,
 					bankResponse.sepaOrderStatus(), communicationState.jobResult);
+			return resolution.resolvedStatus() != MoneyTransferStatus.ERROR;
 		}
 		return outcome == ExecutionOutcome.SUCCESS;
 	}
@@ -573,9 +597,8 @@ public class MoneyTransferExecutionService extends AbstractDbService {
 		});
 	}
 
-	private boolean rejectBeforeSubmission(MoneyTransfer moneyTransfer, BankOrderOperation operation, char[] pin) {
+	private boolean rejectBeforeSubmission(MoneyTransfer moneyTransfer, BankOrderOperation operation) {
 		updateStatusIfPersistedStatusUnchanged(moneyTransfer, resolveFailedStatus(operation));
-		HbciSessionRunner.clearSecret(pin);
 		return false;
 	}
 

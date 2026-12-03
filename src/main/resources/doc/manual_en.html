@@ -223,6 +223,9 @@
 
 				<section id="orders">
 					<h2>10. Payment orders</h2>
+					<p>After successful immediate SEPA, urgent, instant or foreign transfers, GBanking automatically retrieves transactions for the sender account: once per account after all transfers in the same execution run, including <strong>Open actions</strong>. Scheduled transfers and standing-order changes do not trigger this follow-up. Disable the default-enabled feature under <strong>Settings &gt; Program settings &gt; Automatically retrieve transactions after successful transfers</strong> if desired.</p>
+					<p>The follow-up opens a new bank connection and briefly reuses the already successful PIN within the same run. PIN buffers are cleared afterwards; the bank may require another TAN. Only transactions and balances already provided by the bank can be displayed. Retrieval failures and cancellations are reported separately: successful transfers remain successful and are not sent again.</p>
+					<p>If the bank reports invalid or locked PIN credentials for an order, further actions and follow-up retrievals for the same bank access are skipped for this run. Other bank accesses are still processed. This is a safeguard in GBanking, not an additional lock at the bank.</p>
 					<p><strong>Orders</strong> provides tabs for SEPA transfers, scheduled transfers, standing orders and foreign transfers. The transfer tab may additionally offer real-time or urgent transfers. GBanking enables only order types supported by the selected account.</p>
 					<p>The active list and archive in the <strong>SEPA transfers</strong> tab show regular SEPA, urgent and instant transfers for the selected account together, regardless of the order type selected in the input form. The <strong>Type</strong> column between Date and Recipient identifies each transfer type.</p>
 					<p>In all order tables, the <strong>IBAN / Bank</strong> column shows the bank name on a second line below the IBAN. The form and table use the same local bank directory lookup for missing bank names: first the stored German bank code (BLZ), or the code extracted from a German IBAN if none is stored; if no match is found, the BIC is used. Stored bank names take precedence. The table's resolved name is also used for searching and does not change stored orders. For standing orders, <strong>First execution</strong> precedes <strong>Next execution</strong>; both columns size themselves to fit their headings and any sort indicator.</p>
@@ -353,7 +356,7 @@
 				<section id="settings">
 					<h2>17. Settings</h2>
 					<ul>
-						<li><strong>Program settings:</strong> Visible technical values including logging, chipTAN USB reader and optional account-statement file encryption.</li>
+						<li><strong>Program settings:</strong> Visible technical values including logging, chipTAN USB reader, post-transfer transaction retrieval (enabled by default) and optional account-statement file encryption.</li>
 						<li><strong>Recognition patterns:</strong> Search text and regular expressions for special transactions, cancellations and account-specific exclusions. Change these only when you understand their effect.</li>
 						<li><strong>Quote providers:</strong> Credentials for Alpha Vantage, EODHD and Alpaca, plus named generic JSON/CSV quote feeds for the current tenant.</li>
 						<li><strong>Environment-specific settings:</strong> Data directory, import-properties directory and separate last-used import and export directories.</li>

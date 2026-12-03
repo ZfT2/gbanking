@@ -56,6 +56,10 @@ public class MoneyTransferService extends AbstractDbService {
 		return moneyTransferExecutionService.executeTransfer(moneyTransfer, bankAccount, pin);
 	}
 
+	public MoneyTransferExecutionResult executeTransferWithResult(MoneyTransfer moneyTransfer, BankAccount bankAccount, char[] pin) {
+		return moneyTransferExecutionService.executeTransferWithResult(moneyTransfer, bankAccount, pin);
+	}
+
 	public int retrieveInstantPaymentStatuses(List<MoneyTransfer> moneyTransfers, BankAccount bankAccount, char[] pin) {
 		return moneyTransferExecutionService.retrieveInstantPaymentStatuses(moneyTransfers, bankAccount, pin);
 	}
