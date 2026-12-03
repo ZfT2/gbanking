@@ -178,11 +178,15 @@ class AutoSplitRuleInputPanelTest {
 		});
 	}
 
-	@Test
-	void alignsAllColumnsAcrossDoubleDigitRowsAndAfterRemovingTheLastRow() {
+	@ParameterizedTest
+	@ValueSource(ints = {13, 18})
+	void alignsAllColumnsAcrossDoubleDigitRowsAndAfterRemovingTheLastRow(int fontSize) {
 		JavaFxTestSupport.runFx(() -> {
 			AutoSplitOverviewPanel page = page();
 			AutoSplitRuleInputPanel editor = page.getRuleInputPanel();
+			editor.setStyle("-fx-font-size: " + fontSize + "px;");
+			page.applyCss();
+			page.layout();
 			assertAlignedColumns(editor);
 			AutoSplitRule template = new AutoSplitRule();
 			List<Item> items = new ArrayList<>();

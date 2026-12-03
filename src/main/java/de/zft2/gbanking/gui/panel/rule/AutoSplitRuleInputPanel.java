@@ -196,6 +196,8 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 			for (Region field : List.of(number, type, value, category, purpose, plus, minus)) {
 				field.setMaxWidth(Double.MAX_VALUE);
 			}
+			plus.setMinWidth(0);
+			minus.setMinWidth(0);
 			GridPane.setHgrow(purpose, Priority.ALWAYS);
 			value.disableProperty().bind(type.valueProperty().isEqualTo(AmountType.REMAINDER));
 			if (item != null) {
