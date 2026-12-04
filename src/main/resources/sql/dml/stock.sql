@@ -13,6 +13,29 @@ ORDER BY leg.id;
 [SQL_SELECT_STOCK_SECURITY_PRICE_SUPERSEDING]
 SELECT * FROM stockSecurityPrice WHERE supersedesPrice_id = ?;
 
+[SQL_SELECT_STOCK_LATEST_PRICES_BY_PORTFOLIO]
+WITH rankedPrices AS (
+  SELECT price.*, source.security_id,
+         ROW_NUMBER() OVER (
+           PARTITION BY source.security_id
+           -- Normalize timestamp formats without losing fractional seconds.
+           ORDER BY SUBSTR(REPLACE(price.quotedAt, ' ', 'T') || ':00', 1, 19) DESC,
+                    SUBSTR(SUBSTR(price.quotedAt, 21) || '000000000', 1, 9) DESC,
+                    source.priority, price.id DESC) AS priceRank
+  FROM stockSecurityPriceSource source
+  JOIN stockSecurityPrice price ON price.priceSource_id = source.id
+  WHERE source.enabled = 1
+    AND source.security_id IN (
+      SELECT security_id FROM stockPortfolioPosition
+      WHERE portfolio_id = ? AND quantityE9 <> 0)
+    AND price.deleted = 0
+    AND NOT EXISTS (
+      SELECT 1 FROM stockSecurityPrice replacement
+      JOIN stockSecurityPriceSource replacementSource ON replacementSource.id = replacement.priceSource_id
+      WHERE replacement.supersedesPrice_id = price.id AND replacementSource.enabled = 1)
+)
+SELECT * FROM rankedPrices WHERE priceRank = 1;
+
 [SQL_SELECT_STOCK_CASH_LEGS_BY_ACCOUNT_AND_DATE_RANGE]
 SELECT * FROM stockTransactionCashLeg
 WHERE account_id = ? AND date(valueAt) BETWEEN ? AND ?

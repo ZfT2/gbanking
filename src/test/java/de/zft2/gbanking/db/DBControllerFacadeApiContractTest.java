@@ -72,6 +72,7 @@ class DBControllerFacadeApiContractTest {
 			"java.util.List getStockCashLegsByAccountAndDateRange(int,java.time.LocalDate,java.time.LocalDate)",
 			"java.util.Map getAccountsIdsByAccountName()",
 			"java.util.Map getCrossAccountsIdsByIbanOrNumber()",
+			"java.util.Map getLatestStockPricesByPortfolio(int)",
 			"java.util.Set insertAll(java.util.Set)",
 			"static boolean hasOpenConnection()",
 			"static boolean hasPendingMigrations(java.lang.String)",

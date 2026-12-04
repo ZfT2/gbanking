@@ -39,6 +39,7 @@ import de.zft2.gbanking.db.dao.enu.AccountIdentifierType;
 import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.SourceGroup;
 import de.zft2.gbanking.db.dao.logic.StatementsLogic;
+import de.zft2.gbanking.db.dao.stock.StockSecurityPrice;
 import de.zft2.gbanking.db.dao.stock.StockTransactionCashLeg;
 import de.zft2.gbanking.db.dao.logic.StatementsLogicRecipient;
 import de.zft2.gbanking.db.dao.mapper.AbstractDaoMapper;
@@ -547,6 +548,25 @@ public class DBController extends DbExecutor {
 		for (LocalDate date : dates) {
 			statement.setDate(parameter++, java.sql.Date.valueOf(date));
 		}
+	}
+
+	public Map<Integer, StockSecurityPrice> getLatestStockPricesByPortfolio(int portfolioId) {
+		return withDbAccess(() -> {
+			AbstractDaoMapper<StockSecurityPrice, ?> mapper = StatementsConfig.getMapperForDaoType(StockSecurityPrice.class);
+			try {
+				return jdbc().query(DaoSqlStatements.SQL_SELECT_STOCK_LATEST_PRICES_BY_PORTFOLIO,
+						statement -> statement.setInt(1, portfolioId),
+						resultSet -> {
+							Map<Integer, StockSecurityPrice> prices = new LinkedHashMap<>();
+							while (resultSet.next()) {
+								prices.put(resultSet.getInt("security_id"), mapper.map(resultSet, ResultType.WITHOUT_RELATIONS));
+							}
+							return prices;
+						});
+			} catch (SQLException | RuntimeException exception) {
+				throw databaseReadFailure(getText(SqlErrors.ERROR_DB_SELECT), exception);
+			}
+		});
 	}
 
 	public List<StockTransactionCashLeg> getStockCashLegsByAccountAndDateRange(int accountId, LocalDate from, LocalDate to) {

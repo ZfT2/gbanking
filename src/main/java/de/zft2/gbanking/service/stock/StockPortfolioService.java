@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -155,7 +154,7 @@ public class StockPortfolioService extends AbstractDbService {
 	public List<PositionSummary> getPositions(int portfolioId) {
 		Map<Integer, StockSecurity> securities = securitiesById();
 		StockIdentifierLookup identifiers = identifiersBySecurity();
-		Map<Integer, StockSecurityPrice> prices = latestPricesBySecurity();
+		Map<Integer, StockSecurityPrice> prices = dbController.getLatestStockPricesByPortfolio(portfolioId);
 		Map<PositionKey, AcquisitionPriceValue> finTsPrices = latestFinTsAcquisitionPrices(portfolioId);
 		Map<PositionKey, AcquisitionPriceState> calculatedPrices = acquisitionPricesByPosition(portfolioId);
 		Map<Integer, StockCorporateActionService.Event> events = new StockCorporateActionService().events(settledTransactions(portfolioId).transactions());
@@ -1353,22 +1352,6 @@ public class StockPortfolioService extends AbstractDbService {
 
 	private StockIdentifierLookup identifiersBySecurity() {
 		return StockIdentifierLookup.all(dbController.getAll(StockSecurityIdentifier.class), Selection.FIRST_IN_ORDER);
-	}
-
-	private Map<Integer, StockSecurityPrice> latestPricesBySecurity() {
-		Map<Integer, StockSecurityPriceSource> sources = dbController.getAll(StockSecurityPriceSource.class).stream()
-				.filter(source -> source.isEnabled())
-				.collect(Collectors.toMap(source -> source.getId(), Function.identity()));
-		List<StockSecurityPrice> prices = dbController.getAll(StockSecurityPrice.class).stream()
-				.filter(price -> sources.containsKey(price.getPriceSourceId())).toList();
-		Set<Integer> supersededIds = prices.stream().map(price -> price.getSupersedesPriceId())
-				.filter(id -> id != null).collect(Collectors.toSet());
-		Comparator<StockSecurityPrice> latestFirst = Comparator.comparing(StockSecurityPrice::getQuotedAt)
-				.thenComparingInt(price -> -sources.get(price.getPriceSourceId()).getPriority())
-				.thenComparingInt(StockSecurityPrice::getId);
-		return prices.stream().filter(price -> !price.isDeleted() && !supersededIds.contains(price.getId()))
-				.collect(Collectors.toMap(price -> sources.get(price.getPriceSourceId()).getSecurityId(),
-						Function.identity(), BinaryOperator.maxBy(latestFirst)));
 	}
 
 	private PriceSummary createPriceSummary(StockSecurityPrice price, Map<Integer, StockSecurityPriceSource> priceSources,

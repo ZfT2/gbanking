@@ -11,9 +11,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -789,7 +793,7 @@ class StockPortfolioServiceTest extends DBControllerIntegrationBaseTest {
 	}
 
 	@Test
-	void positionShouldUseNewestPriceBeforeSourcePriority() {
+	void positionShouldSelectPricesByTimestampThenPriorityThenId() {
 		PortfolioSummary portfolio = createPortfolio(100, 200, "Depot A", "Verrechnung A", new BigDecimal("1000.00"));
 		StockSecurity security = createSecurity("Kurswahl AG");
 		StockPortfolioService service = new StockPortfolioService();
@@ -797,13 +801,17 @@ class StockPortfolioServiceTest extends DBControllerIntegrationBaseTest {
 				TRADE_DATE, SETTLEMENT_DATE, BigDecimal.ONE, BigDecimal.ONE, Currency.EUR, BigDecimal.ONE, null, null, null));
 		service.savePrice(security.getId(), null, TRADE_DATE, new BigDecimal("10.00"), Currency.EUR);
 
-		createImportedPrice(security, SETTLEMENT_DATE, 1_100_000_000L);
+		StockSecurityPrice imported = createImportedPrice(security, TRADE_DATE, 1_100_000_000L);
+		assertEquals(new BigDecimal("1E+1"), service.getPositions(portfolio.portfolioId()).get(0).unitPrice());
+		service.savePrice(security.getId(), null, TRADE_DATE, new BigDecimal("10.50"), Currency.EUR);
+		assertEquals(new BigDecimal("10.5"), service.getPositions(portfolio.portfolioId()).get(0).unitPrice());
 
+		createPrice(imported.getPriceSourceId(), SETTLEMENT_DATE.atStartOfDay(), 1_100_000_000L);
 		assertEquals(new BigDecimal("11"), service.getPositions(portfolio.portfolioId()).get(0).unitPrice());
 	}
 
 	@Test
-	void manualCorrectionShouldSupersedePriceFromAnotherSource() {
+	void positionShouldRespectCorrectionChainsAndDisabledSources() {
 		PortfolioSummary portfolio = createPortfolio(100, 200, "Depot A", "Verrechnung A", new BigDecimal("1000.00"));
 		StockSecurity security = createSecurity("Kurskorrektur AG");
 		StockPortfolioService service = new StockPortfolioService();
@@ -821,6 +829,82 @@ class StockPortfolioServiceTest extends DBControllerIntegrationBaseTest {
 
 		assertEquals(correction.getId(), service.getPrices(security.getId()).get(0).priceId());
 		assertEquals(new BigDecimal("12"), service.getPositions(portfolio.portfolioId()).get(0).unitPrice());
+		StockSecurityPrice replacement = service.savePrice(security.getId(), correction.getId(),
+				TRADE_DATE.minusDays(1), new BigDecimal("13"), Currency.EUR);
+		assertEquals(new BigDecimal("13"), service.getPositions(portfolio.portfolioId()).get(0).unitPrice());
+		service.deletePrice(security.getId(), replacement.getId(), false);
+		assertNull(service.getPositions(portfolio.portfolioId()).get(0).unitPrice());
+
+		StockSecurityPriceSource manualSource = db.getById(StockSecurityPriceSource.class, replacement.getPriceSourceId());
+		manualSource.setEnabled(false);
+		db.insertOrUpdate(manualSource);
+		assertEquals(new BigDecimal("11"), service.getPositions(portfolio.portfolioId()).get(0).unitPrice());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "2026-09-10 00:00:00.000", "2026-09-10T00:00:00", "2026-09-10T00:00:00.000000000" })
+	void positionShouldCompareTimestampFormatsWithoutLosingNanoseconds(String timestamp) throws Exception {
+		PortfolioSummary portfolio = createPortfolio(100, 200, "Depot", "Cash", new BigDecimal("1000"));
+		StockSecurity security = createSecurity("Timestamp AG");
+		StockPortfolioService service = new StockPortfolioService();
+		service.recordTrade(portfolio, position(portfolio, security), new TradeRequest(StockTransactionType.BUY,
+				TRADE_DATE, SETTLEMENT_DATE, BigDecimal.ONE, BigDecimal.ONE, Currency.EUR, BigDecimal.ONE, null, null, null));
+		StockSecurityPrice manual = service.savePrice(security.getId(), null, TRADE_DATE, BigDecimal.TEN, Currency.EUR);
+		StockSecurityPrice imported = createImportedPrice(security, TRADE_DATE, 1_100_000_000L);
+		try (PreparedStatement statement = DBController.getConnection().prepareStatement(
+				"INSERT INTO stockSecurityPrice (priceSource_id, quotedAt, priceE8, quoteCurrency, quotationType, priceType, createdAt) "
+						+ "SELECT priceSource_id, ?, priceE8, quoteCurrency, quotationType, priceType, createdAt "
+						+ "FROM stockSecurityPrice WHERE id = ?")) {
+			statement.setString(1, timestamp);
+			statement.setInt(2, imported.getId());
+			assertEquals(1, statement.executeUpdate());
+		}
+		assertEquals(manual.getId(), db.getLatestStockPricesByPortfolio(portfolio.portfolioId()).get(security.getId()).getId());
+
+		StockSecurityPrice newer = createPrice(imported.getPriceSourceId(), TRADE_DATE.atStartOfDay().plusNanos(1), 1_200_000_000L);
+		assertEquals(newer.getId(), db.getLatestStockPricesByPortfolio(portfolio.portfolioId()).get(security.getId()).getId());
+	}
+
+	@Test
+	void portfolioPriceQueryShouldOnlyReturnLatestPricesForCurrentHoldings() throws Exception {
+		PortfolioSummary first = createPortfolio(100, 200, "First", "Cash A", new BigDecimal("1000"));
+		PortfolioSummary second = createPortfolio(101, 201, "Second", "Cash B", new BigDecimal("1000"));
+		PortfolioSummary empty = createPortfolio(102, 202, "Empty", "Cash C", BigDecimal.ZERO);
+		StockSecurity held = createSecurity("Held");
+		StockSecurity alsoHeld = createSecurity("Also held");
+		StockSecurity sold = createSecurity("Sold");
+		StockSecurity other = createSecurity("Other portfolio");
+		StockPortfolioService service = new StockPortfolioService();
+		TradeRequest buy = new TradeRequest(StockTransactionType.BUY, TRADE_DATE, SETTLEMENT_DATE,
+				BigDecimal.ONE, BigDecimal.ONE, Currency.EUR, BigDecimal.ONE, null, null, null);
+		for (StockSecurity security : List.of(held, alsoHeld, sold)) {
+			service.recordTrade(first, position(first, security), buy);
+		}
+		service.recordTrade(second, position(second, other), buy);
+		service.recordTrade(first, position(first, sold), new TradeRequest(StockTransactionType.SELL,
+				TRADE_DATE.plusDays(1), SETTLEMENT_DATE.plusDays(1), BigDecimal.ONE, BigDecimal.ONE,
+				Currency.EUR, BigDecimal.ONE, null, null, null));
+		createImportedPrice(sold, SETTLEMENT_DATE, 2_000_000_000L);
+		createImportedPrice(other, SETTLEMENT_DATE, 3_000_000_000L);
+		StockSecurityPrice alsoHeldPrice = createImportedPrice(alsoHeld, SETTLEMENT_DATE, 4_000_000_000L);
+		StockSecurityPrice latest = createImportedPrice(held, TRADE_DATE, 1_000_000_000L);
+		for (int day = 1; day <= 20; day++) {
+			latest = createPrice(latest.getPriceSourceId(), TRADE_DATE.plusDays(day).atStartOfDay(), 1_000_000_000L + day);
+		}
+		try (PreparedStatement statement = DBController.getConnection()
+				.prepareStatement(DaoSqlStatements.SQL_SELECT_STOCK_LATEST_PRICES_BY_PORTFOLIO)) {
+			statement.setInt(1, first.portfolioId());
+			try (ResultSet rows = statement.executeQuery()) {
+				List<Integer> returnedIds = new ArrayList<>();
+				while (rows.next()) {
+					returnedIds.add(rows.getInt("id"));
+				}
+				assertEquals(2, returnedIds.size());
+				assertTrue(returnedIds.containsAll(List.of(latest.getId(), alsoHeldPrice.getId())));
+			}
+		}
+		assertEquals(latest.getId(), db.getLatestStockPricesByPortfolio(first.portfolioId()).get(held.getId()).getId());
+		assertTrue(db.getLatestStockPricesByPortfolio(empty.portfolioId()).isEmpty());
 	}
 
 	@Test
@@ -1092,9 +1176,13 @@ class StockPortfolioServiceTest extends DBControllerIntegrationBaseTest {
 		priceSource.setSourceId(source.getId());
 		priceSource.setPriority(100);
 		priceSource = db.insertOrUpdate(priceSource);
+		return createPrice(priceSource.getId(), date.atStartOfDay(), priceE8);
+	}
+
+	private StockSecurityPrice createPrice(int priceSourceId, LocalDateTime quotedAt, long priceE8) {
 		StockSecurityPrice price = new StockSecurityPrice();
-		price.setPriceSourceId(priceSource.getId());
-		price.setQuotedAt(date.atStartOfDay());
+		price.setPriceSourceId(priceSourceId);
+		price.setQuotedAt(quotedAt);
 		price.setPriceE8(priceE8);
 		price.setQuoteCurrency(Currency.EUR);
 		price.setQuotationType(StockQuotationType.ABSOLUTE);
