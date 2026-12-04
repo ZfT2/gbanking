@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -17,6 +16,7 @@ import de.zft2.gbanking.db.StatementsConfig.StatementType;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.mapper.AbstractDaoMapper;
 import de.zft2.gbanking.exception.GBankingException;
+import de.zft2.gbanking.util.TextValues;
 
 public class StatementsLogicCategory extends StatementsLogicDefault<Category> implements StatementsLogic<Category> {
 	
@@ -77,7 +77,7 @@ public class StatementsLogicCategory extends StatementsLogicDefault<Category> im
 		StringBuilder fullName = new StringBuilder();
 		String[] path = pathValue(category).split(":");
 		for (String rawName : path) {
-			String name = rawName.trim();
+			String name = rawName.strip();
 			if (name.isEmpty()) {
 				continue;
 			}
@@ -109,7 +109,7 @@ public class StatementsLogicCategory extends StatementsLogicDefault<Category> im
 
 	private static String pathValue(Category category) {
 		String path = category.getFullName() != null ? category.getFullName() : category.getName();
-		return path != null ? path.trim() : "";
+		return path != null ? path.strip() : "";
 	}
 
 	private static int pathDepth(Category category) {
@@ -118,8 +118,7 @@ public class StatementsLogicCategory extends StatementsLogicDefault<Category> im
 	}
 
 	private static CategoryKey categoryKey(Integer parentId, String name) {
-		String normalizedName = name != null ? name.trim().toLowerCase(Locale.ROOT) : "";
-		return new CategoryKey(parentId, normalizedName);
+		return new CategoryKey(parentId, TextValues.normalizedCaseInsensitiveKey(name));
 	}
 
 	private record CategoryKey(Integer parentId, String normalizedName) {
@@ -141,9 +140,9 @@ public class StatementsLogicCategory extends StatementsLogicDefault<Category> im
 				category.setFullName(category.getName());
 			}
 			String categoryName = category.getName() != null ? category.getName() : category.getFullName();
-			Category existingCategory = find(Category.class, new Category(categoryName.trim(), category.getParentId()));
+			Category existingCategory = find(Category.class, new Category(categoryName.strip(), category.getParentId()));
 			if (existingCategory == null) {
-				category.setId(insertCategory(new Category(categoryName.trim(), category.getParentId())).getId());
+				category.setId(insertCategory(new Category(categoryName.strip(), category.getParentId())).getId());
 			} else {
 				category.setId(existingCategory.getId());
 			}
@@ -154,9 +153,9 @@ public class StatementsLogicCategory extends StatementsLogicDefault<Category> im
 	private Integer walkSubcategories(String[] subCategories) {
 		Integer parentId = null;
 		for (int i = 0; i < subCategories.length; i++) {
-			Category existingCategory = find(Category.class, new Category(subCategories[i].trim(), parentId));
+			Category existingCategory = find(Category.class, new Category(subCategories[i].strip(), parentId));
 			if (existingCategory == null) {
-				parentId = insertCategory(new Category(subCategories[i].trim(), parentId)).getId();
+				parentId = insertCategory(new Category(subCategories[i].strip(), parentId)).getId();
 			} else {
 				parentId = existingCategory.getId();
 			}

@@ -66,6 +66,12 @@ class DbSchemaPerformanceTest {
 		try (Connection connection = openConnection()) {
 			createBaseline(connection);
 
+			String categoryPlan = assertPlanUses(connection, "SQL_FIND_CATEGORY",
+					"idx_category_root_name", "Ärztliches", null);
+			assertTrue(categoryPlan.contains("SEARCH cg USING INDEX idx_category_root_name (<expr>=?)"), categoryPlan);
+			categoryPlan = assertPlanUses(connection, "SQL_FIND_CATEGORY", "idx_category_parent_name", "Ärztliches", 1);
+			assertTrue(categoryPlan.contains("SEARCH cg USING INDEX idx_category_parent_name (parent_id=? AND <expr>=?)"),
+					categoryPlan);
 			assertPlanUses(connection, "SQL_SELECT_ALL_BOOKINGS_FULL_BY_ACCOUNT", "idx_booking_account", 1);
 			assertPlanUses(connection, "SQL_DELETE_BANKACCOUNT_BY_PRIMARY_ID", "idx_booking_account", 1);
 			assertPlanUses(connection, "SQL_DELETE_BOOKING", "idx_booking_cross_booking", 1);
@@ -109,6 +115,7 @@ class DbSchemaPerformanceTest {
 	}
 
 	private static void createBaseline(Connection connection) throws SQLException {
+		DbConnectionHandler.registerSqlFunctions(connection);
 		try (Statement statement = connection.createStatement()) {
 			for (String sql : SqlTemplateRepository.getMainBaselineStatements()) {
 				statement.addBatch(sql);

@@ -39,6 +39,7 @@ class StockDaoMetadataTest {
 		SQLiteConfig config = new SQLiteConfig();
 		config.enforceForeignKeys(true);
 		try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:", config.toProperties())) {
+			DbConnectionHandler.registerSqlFunctions(connection);
 			DbDdlSetup.setupDB(connection);
 			for (Class<? extends StockDao> type : StockDaoTypes.all()) {
 				StockDaoMetadata<?> metadata = metadata(type);

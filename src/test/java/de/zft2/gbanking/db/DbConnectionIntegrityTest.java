@@ -18,6 +18,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.util.AppPaths;
 
@@ -47,12 +48,16 @@ class DbConnectionIntegrityTest {
 
 	@Test
 	void shouldAcceptQuickAndFullIntegrityChecksForValidDatabase() {
-		DBController.getInstance(tempDirectory.toString());
+		Category category = DBController.getInstance(tempDirectory.toString())
+				.insertOrUpdate(new Category("A\u0308rztliches"));
 		Path databaseFile = tempDirectory.resolve("gbanking.db");
 		DBController.resetConnection();
 
 		assertDoesNotThrow(() -> DBController.validateDatabaseIntegrity(databaseFile, false));
 		assertDoesNotThrow(() -> DBController.validateDatabaseIntegrity(databaseFile, true));
+		assertFalse(DBController.hasPendingMigrations(tempDirectory.toString()));
+		assertEquals(category.getId(), DBController.getInstance(tempDirectory.toString())
+				.insertOrUpdate(new Category("ärztliches")).getId());
 	}
 
 	@Test

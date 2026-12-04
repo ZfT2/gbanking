@@ -1,5 +1,8 @@
 package de.zft2.gbanking.util;
 
+import java.text.Normalizer;
+import java.text.Normalizer.Form;
+
 /**
  * Central helper for common string operations.
  *
@@ -167,6 +170,20 @@ public final class TextValues {
 	 */
 	public static boolean equalsIgnoreCaseNonNull(String left, String right) {
 		return left != null && right != null && left.equalsIgnoreCase(right);
+	}
+
+	/**
+	 * Builds an NFC comparison key, ignoring edge whitespace and case without expanding letters
+	 * such as sharp S into multiple characters. Returns {@code null} for {@code null} input.
+	 */
+	public static String normalizedCaseInsensitiveKey(String value) {
+		if (value == null) {
+			return null;
+		}
+		StringBuilder key = new StringBuilder();
+		Normalizer.normalize(value.strip(), Form.NFC).codePoints().forEach(codePoint ->
+				key.appendCodePoint(Character.toLowerCase(Character.toUpperCase(codePoint))));
+		return Normalizer.normalize(key, Form.NFC);
 	}
 
 	public static String removeLeadingBom(String value) {

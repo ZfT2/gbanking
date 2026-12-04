@@ -276,6 +276,7 @@ class StockPortfolioSchemaTest {
 		SQLiteConfig config = new SQLiteConfig();
 		config.enforceForeignKeys(true);
 		Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:", config.toProperties());
+		DbConnectionHandler.registerSqlFunctions(connection);
 		DbDdlSetup.setupDB(connection);
 		return connection;
 	}

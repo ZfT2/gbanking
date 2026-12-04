@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.ZoneId;
@@ -19,6 +20,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
@@ -48,6 +52,83 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 		assertEquals("Auto", cg.getName());
 		assertEquals("Auto", cg.getFullName());
 		assertToday(before, cg.getUpdatedAt());
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"Ärztliches,ärztliches",
+			"A\u0308rztliches,ÄRZTLICHES",
+			"Maße,MA\u1E9EE",
+			"\u039F\u03A3,\u03BF\u03C2",
+			"\uD801\uDC00,\uD801\uDC28"
+	})
+	void equivalentNamesShouldReuseIdsInSingleAndBatchInserts(String name, String equivalentName) {
+		Category root = db.insertOrUpdate(new Category(name));
+		Category child = db.insertOrUpdate(new Category(name, root.getId()));
+		assertEquals(root.getId(), db.insertOrUpdate(new Category(" \t" + equivalentName + "\u2003")).getId());
+		assertEquals(child.getId(), db.insertOrUpdate(new Category(equivalentName, root.getId())).getId());
+		assertEquals(child.getId(), db.insertOrUpdate(new Category(equivalentName + ":" + equivalentName)).getId());
+
+		Category batchRoot = new Category(equivalentName);
+		Category batchChild = new Category(equivalentName + ":" + equivalentName);
+		Category newChild = new Category(name + ":Neu");
+		Category equivalentNewChild = new Category(equivalentName + ":NEU");
+		db.insertAll(Set.of(batchRoot, batchChild, newChild, equivalentNewChild));
+
+		assertEquals(root.getId(), batchRoot.getId());
+		assertEquals(child.getId(), batchChild.getId());
+		assertEquals(newChild.getId(), equivalentNewChild.getId());
+		assertEquals(3, db.getAll(Category.class).size());
+		assertEquals(name, db.getById(Category.class, root.getId()).getName());
+		assertEquals(name, db.getById(Category.class, child.getId()).getName());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void schemaShouldRejectNameCollisionsOnInsertRenameAndReparent(boolean nested) throws Exception {
+		Integer parentId = nested ? db.insertOrUpdate(new Category("Gesundheit")).getId() : null;
+		Category original = db.insertOrUpdate(new Category("Ärztliches", parentId));
+		try (var statement = DBController.getConnection().prepareStatement(
+				"INSERT INTO category(name, parent_id, updatedAt) VALUES (?, ?, datetime())")) {
+			statement.setString(1, "\u2003a\u0308RZTLICHES\t");
+			statement.setObject(2, parentId);
+			assertThrows(SQLException.class, () -> statement.executeUpdate());
+		}
+
+		Category renamed = db.insertOrUpdate(new Category("Versicherung", parentId));
+		renamed.setName("A\u0308rztliches");
+		assertThrows(GBankingException.class, () -> db.insertOrUpdate(renamed));
+		assertEquals("Versicherung", db.getById(Category.class, renamed.getId()).getName());
+
+		Category otherParent = db.insertOrUpdate(new Category("Privat"));
+		Category moved = db.insertOrUpdate(new Category("ärztliches", otherParent.getId()));
+		assertNotEquals(original.getId(), moved.getId());
+		moved.setParentId(parentId);
+		assertThrows(GBankingException.class, () -> db.insertOrUpdate(moved));
+		assertEquals(otherParent.getId(), db.getById(Category.class, moved.getId()).getParentId());
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "Ärztliches,Aerztliches", "Maße,Masse", "'Kfz Steuer','Kfz  Steuer'" })
+	void differentNamesShouldRemainDistinct(String name, String differentName) {
+		Category first = db.insertOrUpdate(new Category(name));
+		Category second = db.insertOrUpdate(new Category(differentName));
+		assertNotEquals(first.getId(), second.getId());
+		db.insertAll(Set.of(new Category(name), new Category(differentName)));
+		assertEquals(2, db.getAll(Category.class).size());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", " ", "\t", "\u2003" })
+	void schemaShouldRejectBlankNormalizedNames(String name) throws Exception {
+		try (var statement = DBController.getConnection().prepareStatement(
+				"INSERT INTO category(name, updatedAt) VALUES (?, datetime())")) {
+			statement.setString(1, name);
+			assertThrows(SQLException.class, () -> statement.executeUpdate());
+		}
+		assertThrows(GBankingException.class, () -> db.insertOrUpdate(new Category(name)));
+		assertThrows(GBankingException.class, () -> db.insertAll(Set.of(new Category(name))));
+		assertTrue(db.getAll(Category.class).isEmpty());
 	}
 
 	@Test

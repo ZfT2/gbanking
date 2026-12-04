@@ -2,7 +2,11 @@
 SELECT cg.id, cg.parent_id, cg.name, null AS fullName, cg.updatedAt FROM category cg;
 
 [SQL_FIND_CATEGORY]
-${SQL_SELECT_ALL_CATEGORIES_BASE} WHERE TRIM(cg.name) = TRIM(?) COLLATE NOCASE AND cg.parent_id IS ?;
+${SQL_SELECT_ALL_CATEGORIES_BASE}
+WHERE cg.parent_id IS NULL AND ?2 IS NULL AND gb_category_name_key(cg.name) = gb_category_name_key(?1)
+UNION ALL
+${SQL_SELECT_ALL_CATEGORIES_BASE}
+WHERE cg.parent_id = ?2 AND gb_category_name_key(cg.name) = gb_category_name_key(?1);
 
 [SQL_SELECT_CATEGORY_RECURSIVE_WITH]
 WITH RECURSIVE category_tree (id, parent_id, "singleName", name, updatedAt)  AS (

@@ -336,6 +336,7 @@ class DbIndexBenchmarkTest {
 	}
 
 	private static void createScaledDemoDatabase(Connection connection) throws SQLException {
+		DbConnectionHandler.registerSqlFunctions(connection);
 		connection.setAutoCommit(false);
 		try {
 			executeAll(connection, SqlTemplateRepository.getMainBaselineStatements());

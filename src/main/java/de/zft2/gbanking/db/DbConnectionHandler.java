@@ -26,6 +26,7 @@ import de.zft2.gbanking.tenant.TenantPaths;
 import de.zft2.gbanking.util.AppPaths;
 import de.zft2.gbanking.util.FileCleanup;
 import de.zft2.gbanking.util.FileMoves;
+import de.zft2.gbanking.util.TextValues;
 
 abstract class DbConnectionHandler {
 
@@ -37,6 +38,7 @@ abstract class DbConnectionHandler {
 	private static final String MAIN_DB_FILE_NAME = "gbanking.db";
 	private static final String MAIN_DB_ALIAS = "main";
 	private static final String SQL_FUNCTION_EQUALS_IGNORE_CASE = "gb_equals_ignore_case";
+	private static final String SQL_FUNCTION_CATEGORY_NAME_KEY = "gb_category_name_key";
 	private static final int SQLITE_BUSY_TIMEOUT_MILLIS = 5_000;
 	private static final int SQLITE_CACHE_SIZE_KIB = 32 * 1_024;
 	private static final int SQLITE_WAL_AUTOCHECKPOINT_PAGES = 1_000;
@@ -193,7 +195,6 @@ abstract class DbConnectionHandler {
 		DbSession session = new DbSession(databaseFile, createConnection(databaseFile, connectionProfile),
 				prevalidatedMainDatabase);
 		try {
-			registerSqlFunctions(session.connection());
 			attachInstituteDatabase(session, databaseDirectory, allowMissingInstituteDatabase);
 			configureMemoryMapping(session);
 			return session;
@@ -313,12 +314,33 @@ abstract class DbConnectionHandler {
 		if (connectionProfile.journalMode() != null) {
 			config.setJournalMode(connectionProfile.journalMode());
 		}
-		return DriverManager.getConnection("jdbc:sqlite:" + databaseFile, config.toProperties());
+		Connection createdConnection = DriverManager.getConnection("jdbc:sqlite:" + databaseFile, config.toProperties());
+		try {
+			registerSqlFunctions(createdConnection);
+			return createdConnection;
+		} catch (SQLException | RuntimeException exception) {
+			try {
+				createdConnection.close();
+			} catch (SQLException | RuntimeException closeFailure) {
+				exception.addSuppressed(closeFailure);
+			}
+			throw exception;
+		}
 	}
 
-	private static void registerSqlFunctions(Connection targetConnection) throws SQLException {
+	static void registerSqlFunctions(Connection targetConnection) throws SQLException {
 		Function.create(targetConnection, SQL_FUNCTION_EQUALS_IGNORE_CASE,
 				new CaseInsensitiveEqualsFunction(), 2, Function.FLAG_DETERMINISTIC);
+		Function.create(targetConnection, SQL_FUNCTION_CATEGORY_NAME_KEY,
+				new CategoryNameKeyFunction(), 1, Function.FLAG_DETERMINISTIC);
+	}
+
+	private static final class CategoryNameKeyFunction extends Function {
+
+		@Override
+		protected void xFunc() throws SQLException {
+			result(TextValues.normalizedCaseInsensitiveKey(value_text(0)));
+		}
 	}
 
 	private static final class CaseInsensitiveEqualsFunction extends Function {
