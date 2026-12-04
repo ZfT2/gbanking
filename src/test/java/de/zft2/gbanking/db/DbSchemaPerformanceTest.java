@@ -82,6 +82,18 @@ class DbSchemaPerformanceTest {
 		}
 	}
 
+	@Test
+	void accountStatementsShouldUseAccountIndexWithoutTemporarySort() throws Exception {
+		try (Connection connection = openConnection()) {
+			createBaseline(connection);
+
+			String plan = assertPlanUses(connection, "SQL_SELECT_ALL_BANKACCOUNT_STATEMENTS_BY_ACCOUNT",
+					"idx_bankaccountstatement_account", 1);
+			assertTrue(plan.contains("(account_id=?)"), () -> "Missing account lookup:\n" + plan);
+			assertFalse(plan.contains("USE TEMP B-TREE"), () -> "Unexpected account statement sort:\n" + plan);
+		}
+	}
+
 	private static Connection openConnection() throws SQLException {
 		SQLiteConfig config = new SQLiteConfig();
 		config.enforceForeignKeys(true);
@@ -108,7 +120,7 @@ class DbSchemaPerformanceTest {
 		return indexes;
 	}
 
-	private static void assertPlanUses(Connection connection, String sqlKey, String indexName, Object... parameters) throws SQLException {
+	private static String assertPlanUses(Connection connection, String sqlKey, String indexName, Object... parameters) throws SQLException {
 		String sql = EXPLAIN_QUERY_PLAN + SqlTemplateRepository.getDml(sqlKey);
 		StringBuilder plan = new StringBuilder();
 		try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -122,6 +134,7 @@ class DbSchemaPerformanceTest {
 			}
 		}
 		assertTrue(plan.toString().contains(indexName), () -> sqlKey + " did not use " + indexName + ":\n" + plan);
+		return plan.toString();
 	}
 
 	private static String readResource(String resource) throws IOException {
