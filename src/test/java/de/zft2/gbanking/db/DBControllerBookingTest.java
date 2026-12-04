@@ -60,6 +60,49 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
+	void accountChangesShouldPreserveIncomingBookingRelations(boolean split) throws Exception {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		BankAccount otherAccount = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		Booking target = TestDataFactory.createSampleBooking(account.getId());
+		target.setSource(Source.MANUELL);
+		db.insertOrUpdate(target);
+		Booking dependent = TestDataFactory.createSampleBooking(split ? account.getId() : otherAccount.getId());
+		dependent.setSource(Source.MANUELL);
+		if (split) {
+			dependent.setParentBookingId(target.getId());
+		} else {
+			dependent.setCrossAccountId(account.getId());
+			dependent.setCrossBookingId(target.getId());
+		}
+		db.insertOrUpdate(dependent);
+
+		try (PreparedStatement statement = DBController.getConnection().prepareStatement("UPDATE booking SET account_id = ? WHERE id = ?")) {
+			statement.setInt(1, otherAccount.getId());
+			statement.setInt(2, target.getId());
+			SQLException exception = assertThrows(SQLException.class, () -> statement.executeUpdate());
+			assertTrue(exception.getMessage().contains("invalid booking parent or cross-booking relation"));
+		}
+		assertEquals(account.getId(), db.getById(Booking.class, target.getId()).getAccountId());
+		Booking unchanged = db.getById(Booking.class, dependent.getId());
+		assertEquals(dependent.getAccountId(), unchanged.getAccountId());
+		assertEquals(dependent.getParentBookingId(), unchanged.getParentBookingId());
+		assertEquals(dependent.getCrossAccountId(), unchanged.getCrossAccountId());
+		assertEquals(dependent.getCrossBookingId(), unchanged.getCrossBookingId());
+
+		target.setPurpose("Edited without account change");
+		db.insertOrUpdate(target);
+		assertEquals(target.getPurpose(), db.getById(Booking.class, target.getId()).getPurpose());
+		dependent.setParentBookingId(null);
+		dependent.setCrossBookingId(null);
+		dependent.setCrossAccountId(null);
+		db.insertOrUpdate(dependent);
+		target.setAccountId(otherAccount.getId());
+		db.insertOrUpdate(target);
+		assertEquals(otherAccount.getId(), db.getById(Booking.class, target.getId()).getAccountId());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
 	void selectedBookingReadsShouldReturnOnlySelectedRootBookingsWithFullDetails(boolean byAccount) {
 		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
 		BankAccount otherAccount = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));

@@ -332,6 +332,15 @@ WHEN (NEW.parentBooking_id IS NOT NULL
           SELECT account_id
           FROM booking crossBooking
           WHERE crossBooking.id = NEW.crossBooking_id)))
+    OR (NEW.account_id IS NOT OLD.account_id
+      AND (EXISTS (
+          SELECT 1
+          FROM booking child
+          WHERE child.parentBooking_id = OLD.id AND child.account_id IS NOT NEW.account_id)
+        OR EXISTS (
+          SELECT 1
+          FROM booking referring
+          WHERE referring.crossBooking_id = OLD.id AND referring.crossAccount_id IS NOT NEW.account_id)))
 BEGIN
   SELECT RAISE(FAIL, "invalid booking parent or cross-booking relation");
 END;
