@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.Month;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +24,7 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +57,42 @@ import de.zft2.gbanking.testdata.TestDataFactory;
 class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 
 	private static final String ADDITIONAL_SOURCE_TABLE = "bookingAdditionalSource";
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void selectedBookingReadsShouldReturnOnlySelectedRootBookingsWithFullDetails(boolean byAccount) {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		BankAccount otherAccount = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		Recipient recipient = db.insertOrUpdate(TestDataFactory.createSampleRecipient01());
+		Category category = db.insertOrUpdate(TestDataFactory.createSampleCategory("Selected"));
+		Booking selected = TestDataFactory.createSampleBookingWithRecipient(account.getId(), recipient.getId());
+		selected.setCategory(category);
+		selected.setSepaDetails(createSepaDetails());
+		db.insertOrUpdate(selected);
+		Booking sameAccount = db.insertOrUpdate(TestDataFactory.createSampleBooking(account.getId()));
+		db.insertOrUpdate(TestDataFactory.createSampleBooking(otherAccount.getId()));
+		Booking child = TestDataFactory.createSampleBooking(account.getId());
+		child.setSource(Source.MANUELL);
+		child.setParentBookingId(selected.getId());
+		db.insertOrUpdate(child);
+		Function<List<Integer>, List<Booking>> read = byAccount
+				? ids -> db.getBookingsByAccountIds(ids) : ids -> db.getBookingsByIds(ids);
+		List<Integer> ids = byAccount
+				? Arrays.asList(account.getId(), account.getId(), null, 0, Integer.MAX_VALUE)
+				: Arrays.asList(selected.getId(), selected.getId(), child.getId(), null, 0, Integer.MAX_VALUE);
+
+		List<Booking> bookings = read.apply(ids);
+
+		assertEquals(byAccount ? 2 : 1, bookings.size());
+		assertEquals(byAccount ? Set.of(selected.getId(), sameAccount.getId()) : Set.of(selected.getId()),
+				bookings.stream().map(booking -> booking.getId()).collect(java.util.stream.Collectors.toSet()));
+		Booking loaded = bookings.stream().filter(booking -> booking.getId() == selected.getId()).findFirst().orElseThrow();
+		assertEquals(account.getAccountName(), loaded.getAccountName());
+		assertEquals(recipient.getName(), loaded.getRecipient().getName());
+		assertEquals(category.getFullName(), loaded.getCategory().getFullName());
+		assertEquals("Customer", loaded.getSepaDetails().getCustomerRef());
+		assertTrue(read.apply(List.of()).isEmpty());
+	}
 
 	@ParameterizedTest
 	@CsvSource({"false,false", "false,true", "true,false", "true,true"})
@@ -571,7 +609,7 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 	}
 
 	@Test
-	void updateBookingsWithCategories_shouldProcessMoreThanOneSqliteParameterChunk() {
+	void selectedBookingOperationsShouldProcessMultipleParameterChunks() {
 		BankAccess bankAccess = db.insertOrUpdate(TestDataFactory.createSampleBankAccess("44444444"));
 		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(bankAccess.getId()));
 		Category category = db.insertOrUpdate(TestDataFactory.createSampleCategory("Bulk"));
@@ -589,6 +627,11 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 		List<Booking> storedBookings = db.getAll(Booking.class);
 		assertEquals(901, storedBookings.size());
 		assertTrue(storedBookings.stream().allMatch(booking -> booking.getCategoryId() == category.getId()));
+		List<Integer> selectedIds = new ArrayList<>(bookingIds);
+		selectedIds.addAll(Arrays.asList(selectedIds.get(0), Integer.MAX_VALUE, null, 0));
+		List<Booking> selectedBookings = db.getBookingsByIds(selectedIds);
+		assertEquals(901, selectedBookings.size());
+		assertEquals(bookingIds, selectedBookings.stream().map(booking -> booking.getId()).collect(java.util.stream.Collectors.toSet()));
 	}
 
 	@Test

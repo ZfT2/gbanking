@@ -60,7 +60,7 @@ public class BookingCategoryService extends AbstractDbService {
 			return 0;
 		}
 
-		List<Booking> candidateBookings = dbController.getAllFull(Booking.class).stream().filter(booking -> bookingIds.contains(booking.getId())).toList();
+		List<Booking> candidateBookings = dbController.getBookingsByIds(bookingIds);
 		return applyCategoryRulesToCandidateBookings(candidateBookings, overwriteExistingCategories);
 	}
 
@@ -119,8 +119,7 @@ public class BookingCategoryService extends AbstractDbService {
 		}
 
 		Set<Integer> checkedAccountIds = checkedAccounts.stream().map(BankAccount::getId).collect(java.util.stream.Collectors.toSet());
-		List<Booking> candidateBookings = dbController.getAllFull(Booking.class).stream().filter(booking -> checkedAccountIds.contains(booking.getAccountId()))
-				.toList();
+		List<Booking> candidateBookings = dbController.getBookingsByAccountIds(checkedAccountIds);
 		applyCategoryRulesToCandidateBookings(candidateBookings, true);
 	}
 

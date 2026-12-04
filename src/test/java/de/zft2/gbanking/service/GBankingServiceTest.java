@@ -373,20 +373,26 @@ class GBankingServiceTest {
 
 		Category existingCategory = dbController.insertOrUpdate(TestDataFactory.createSampleCategory("Alt"));
 		Category targetCategory = dbController.insertOrUpdate(TestDataFactory.createSampleCategory("Neu"));
+		Recipient recipient = dbController.insertOrUpdate(TestDataFactory.createSampleRecipient01());
 
 		Booking categorizedBooking = TestDataFactory.createSampleBooking(account.getId());
 		categorizedBooking.setPurpose("Ticket Monatskarte");
+		categorizedBooking.setRecipientId(recipient.getId());
 		categorizedBooking.setCategory(existingCategory);
 		categorizedBooking = dbController.insertOrUpdate(categorizedBooking);
 
 		Booking uncategorizedBooking = TestDataFactory.createSampleBooking(account.getId());
 		uncategorizedBooking.setPurpose("Ticket Einzelfahrt");
+		uncategorizedBooking.setRecipientId(recipient.getId());
 		uncategorizedBooking = dbController.insertOrUpdate(uncategorizedBooking);
+		Booking unselectedBooking = dbController.insertOrUpdate(TestDataFactory.createBookingWithParams(
+				account.getId(), recipient.getId(), "Ticket unselected", -10, BookingType.REMOVAL));
 
 		CategoryRule categoryRule = new CategoryRule();
 		categoryRule.setCategory(targetCategory);
 		categoryRule.setJoinType(BookingRule.JoinType.AND);
 		categoryRule.setFilterPurposes(List.of("ticket"));
+		categoryRule.setFilterRecipientName(recipient.getName());
 		categoryRule = dbController.insertOrUpdate(categoryRule);
 
 		int updatedBookings = bookingCategoryService.applyCategoryRulesToBookings(List.of(categorizedBooking, uncategorizedBooking), false);
@@ -420,6 +426,7 @@ class GBankingServiceTest {
 		categorizedBooking = dbController.getByIdFull(Booking.class, categorizedBooking.getId());
 		assertEquals(existingCategory.getId(), categorizedBooking.getCategory().getId());
 		assertNull(categorizedBooking.getCategoryRuleId());
+		assertEquals(0, dbController.getByIdFull(Booking.class, unselectedBooking.getId()).getCategoryId());
 	}
 
 	@Test
@@ -536,6 +543,9 @@ class GBankingServiceTest {
 		booking.setSource(Source.IMPORT_INITIAL);
 		booking.setRecipientId(recipient.getId());
 		booking = dbController.insertOrUpdate(booking);
+		BankAccount otherAccount = dbController.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		Booking unselectedBooking = dbController.insertOrUpdate(TestDataFactory.createBookingWithParams(
+				otherAccount.getId(), recipient.getId(), "Wocheneinkauf", -25, BookingType.REMOVAL));
 
 		Category category = dbController.insertOrUpdate(TestDataFactory.createSampleCategory("Lebensmittel"));
 
@@ -543,6 +553,7 @@ class GBankingServiceTest {
 		categoryRule.setCategory(category);
 		categoryRule.setJoinType(BookingRule.JoinType.AND);
 		categoryRule.setFilterPurposes(List.of("einkauf"));
+		categoryRule.setFilterRecipientName("Supermarkt");
 		categoryRule = dbController.insertOrUpdate(categoryRule);
 
 		account = dbController.getByIdFull(BankAccount.class, account.getId());
@@ -552,6 +563,7 @@ class GBankingServiceTest {
 		assertEquals(category.getId(), booking.getCategory().getId());
 		assertEquals(categoryRule.getId(), booking.getCategoryRuleId());
 		assertEquals(categoryRule.getName(), booking.getCategoryRuleName());
+		assertEquals(0, dbController.getByIdFull(Booking.class, unselectedBooking.getId()).getCategoryId());
 	}
 
 	private CategoryRule categoryRule(Category category, String purpose) {

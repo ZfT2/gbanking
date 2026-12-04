@@ -506,16 +506,24 @@ public class DBController extends DbExecutor {
 		});
 	}
 
+	public List<Booking> getBookingsByIds(Collection<Integer> bookingIds) {
+		return readFullBookings("SQL_SELECT_BOOKINGS_FULL_BY_IDS", bookingIds, List.of());
+	}
+
+	public List<Booking> getBookingsByAccountIds(Collection<Integer> accountIds) {
+		return readFullBookings("SQL_SELECT_BOOKINGS_FULL_BY_ACCOUNT_IDS", accountIds, List.of());
+	}
+
 	public List<Booking> getAutoRebookingCandidates(Collection<Integer> bookingIds) {
-		return readAutoRebookingCandidates("SQL_AUTO_REBOOKING_BY_IDS", bookingIds, List.of());
+		return readFullBookings("SQL_AUTO_REBOOKING_BY_IDS", bookingIds, List.of());
 	}
 
 	public List<Booking> getAutoRebookingCandidates(Collection<Integer> accountIds, LocalDate from, LocalDate to) {
-		return readAutoRebookingCandidates("SQL_AUTO_REBOOKING_BY_ACCOUNTS_AND_DATES", accountIds,
+		return readFullBookings("SQL_AUTO_REBOOKING_BY_ACCOUNTS_AND_DATES", accountIds,
 				List.of(from, to));
 	}
 
-	private List<Booking> readAutoRebookingCandidates(String sqlKey, Collection<Integer> ids, List<LocalDate> dates) {
+	private List<Booking> readFullBookings(String sqlKey, Collection<Integer> ids, List<LocalDate> dates) {
 		return withDbAccess(() -> {
 			List<Integer> validIds = new ArrayList<>(positiveIds(ids));
 			List<Booking> bookings = new ArrayList<>();
@@ -525,7 +533,7 @@ public class DBController extends DbExecutor {
 					List<Integer> chunk = validIds.subList(start, Math.min(start + 500, validIds.size()));
 					String sql = String.format(DaoSqlStatements.dml(sqlKey),
 							String.join(", ", Collections.nCopies(chunk.size(), "?")));
-					bookings.addAll(jdbc().query(sql, statement -> bindAutoRebookingParameters(statement, chunk, dates), rows -> {
+					bookings.addAll(jdbc().query(sql, statement -> bindBookingSelectionParameters(statement, chunk, dates), rows -> {
 						List<Booking> result = new ArrayList<>();
 						while (rows.next()) {
 							result.add(mapper.map(rows, ResultType.FULL));
@@ -540,7 +548,7 @@ public class DBController extends DbExecutor {
 		});
 	}
 
-	private void bindAutoRebookingParameters(PreparedStatement statement, List<Integer> ids, List<LocalDate> dates) throws SQLException {
+	private void bindBookingSelectionParameters(PreparedStatement statement, List<Integer> ids, List<LocalDate> dates) throws SQLException {
 		int parameter = 1;
 		for (int id : ids) {
 			statement.setInt(parameter++, id);
