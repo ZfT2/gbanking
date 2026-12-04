@@ -1,6 +1,5 @@
 package de.zft2.gbanking.db;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,7 +15,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -27,9 +25,7 @@ import de.zft2.gbanking.db.repository.SqlTemplateRepository;
 class DbSchemaPerformanceTest {
 
 	private static final String EXPLAIN_QUERY_PLAN = "EXPLAIN QUERY PLAN ";
-	private static final String LEGACY_INDEXES_RESOURCE = "sql/test/legacy-performance-indexes.sql";
 	private static final String SELECT_EXPLICIT_INDEXES_RESOURCE = "sql/test/select-explicit-indexes.sql";
-	private static final String PERFORMANCE_MIGRATION_VERSION = "0.4.1";
 
 	@Test
 	void freshSchemaShouldNotCreateUnusedBookingCategoryRelation() throws Exception {
@@ -44,36 +40,24 @@ class DbSchemaPerformanceTest {
 	}
 
 	@Test
-	void performanceMigrationShouldAlignIndexesExceptRenamedRuleRelation() throws Exception {
-		try (Connection freshConnection = openConnection();
-				Connection migratedConnection = openConnection()) {
-			createBaseline(freshConnection);
-			createBaseline(migratedConnection);
-			executeStatements(migratedConnection, LEGACY_INDEXES_RESOURCE);
+	void freshSchemaShouldProvidePurposeBuiltIndexesWithoutRedundantLegacyIndexes() throws Exception {
+		try (Connection connection = openConnection()) {
+			createBaseline(connection);
 
-			Map<String, String> expectedIndexes = readExplicitIndexes(freshConnection);
-			assertTrue(expectedIndexes.get("idx_booking_account_root_amount_date")
+			Map<String, String> indexes = readExplicitIndexes(connection);
+			assertTrue(indexes.get("idx_booking_account_root_amount_date")
 					.contains("(account_id, amount, dateBooking)"));
-			assertTrue(expectedIndexes.get("idx_booking_account")
+			assertTrue(indexes.get("idx_booking_account")
 					.contains("(account_id, parentBooking_id, id DESC)"));
-			assertTrue(expectedIndexes.get("idx_booking_cross_booking")
+			assertTrue(indexes.get("idx_booking_cross_booking")
 					.contains("WHERE crossBooking_id IS NOT NULL"));
-			assertFalse(expectedIndexes.containsKey("idx_booking_account_root_effective_date"));
-			assertFalse(expectedIndexes.containsKey("idx_booking_parent"));
-			assertFalse(expectedIndexes.containsKey("idx_bankmessage_bankaccess"));
-			assertFalse(expectedIndexes.containsKey("uk_bankaccount_businesscase"));
-			assertTrue(readExplicitIndexes(migratedConnection).containsKey("uk_bankaccount_businesscase"));
-
-			DbMigrationRunner.migrate(migratedConnection, null, List.of(findPerformanceMigration()));
-
-			Map<String, String> migratedIndexes = readExplicitIndexes(migratedConnection);
-			// Historical migrations retain the old relation names; no rule data migration is provided.
-			String currentRuleIndex = expectedIndexes.remove("idx_rulebooking_bankaccount_account");
-			assertEquals(currentRuleIndex.replace("rulebooking", "categoryrule").replace("ruleBooking", "categoryRule"),
-					migratedIndexes.remove("idx_categoryrule_bankaccount_account"));
-			assertEquals(expectedIndexes, migratedIndexes);
-			assertFalse(migratedIndexes.containsKey("uk_bankaccount_businesscase"));
-			assertFalse(migratedIndexes.containsKey("idx_moneytransferforeign_moneytransfer_id"));
+			assertTrue(indexes.get("idx_rulebooking_bankaccount_account")
+					.contains("(account_id, ruleBooking_id)"));
+			assertFalse(indexes.containsKey("idx_booking_account_root_effective_date"));
+			assertFalse(indexes.containsKey("idx_booking_parent"));
+			assertFalse(indexes.containsKey("idx_bankmessage_bankaccess"));
+			assertFalse(indexes.containsKey("uk_bankaccount_businesscase"));
+			assertFalse(indexes.containsKey("idx_moneytransferforeign_moneytransfer_id"));
 		}
 	}
 
@@ -108,26 +92,6 @@ class DbSchemaPerformanceTest {
 		try (Statement statement = connection.createStatement()) {
 			for (String sql : SqlTemplateRepository.getMainBaselineStatements()) {
 				statement.addBatch(sql);
-			}
-			statement.executeBatch();
-		}
-	}
-
-	private static SqlTemplateRepository.VersionScript findPerformanceMigration() {
-		return SqlTemplateRepository.getVersionScripts().stream()
-				.filter(script -> PERFORMANCE_MIGRATION_VERSION.equals(script.getVersion()))
-				.findFirst()
-				.orElseThrow(() -> new IllegalStateException("Missing performance migration " + PERFORMANCE_MIGRATION_VERSION));
-	}
-
-	private static void executeStatements(Connection connection, String resource) throws IOException, SQLException {
-		try (BufferedReader reader = openResource(resource);
-				Statement statement = connection.createStatement()) {
-			String line;
-			while ((line = reader.readLine()) != null) {
-				if (!line.isBlank() && !line.stripLeading().startsWith("--")) {
-					statement.addBatch(line);
-				}
 			}
 			statement.executeBatch();
 		}

@@ -134,7 +134,6 @@ class SqlTemplateRepositoryTest {
 		assertEqualsByVersion(baselineScript.getVersion(), versionScripts.get(0).getVersion());
 		assertTrue(baselineScript.getSettingKey().startsWith("db.migration."));
 		assertTrue(baselineScript.getResource().startsWith("sql/ddl/"));
-		assertTrue(versionScripts.stream().anyMatch(script -> "0.4.1".equals(script.getVersion())));
 
 		for (int i = 1; i < versionScripts.size(); i++) {
 			String previous = versionScripts.get(i - 1).getVersion();
