@@ -1118,6 +1118,24 @@ class StockPortfolioServiceTest extends DBControllerIntegrationBaseTest {
 		assertEquals(targetAccount.getId(), service.getPortfolios().get(0).settlementAccountId());
 	}
 
+	@Test
+	void settlementAccountChangeShouldRespectTheDepotAccountClosure() {
+		PortfolioSummary portfolio = createPortfolio(100, 200, "Depot", "Settlement", BigDecimal.ZERO);
+		BankAccount target = createAccount("Other settlement", AccountType.CURRENT_ACCOUNT, BigDecimal.ZERO);
+		StockPortfolio stored = db.getById(StockPortfolio.class, portfolio.portfolioId());
+		BankAccount account = db.getById(BankAccount.class, stored.getAccountId());
+		LocalDate closedAt = portfolio.openedAt().plusYears(1);
+		account.setClosedAt(closedAt);
+		db.insertOrUpdate(account);
+		StockPortfolioService service = new StockPortfolioService();
+		for (LocalDate date : List.of(closedAt, closedAt.plusDays(1))) {
+			assertThrows(GBankingException.class, () -> service.changeSettlementAccount(portfolio, target, date));
+		}
+		assertEquals(portfolio.settlementAccountId(), service.getPortfolios().get(0).settlementAccountId());
+		service.changeSettlementAccount(portfolio, target, closedAt.minusDays(1));
+		assertEquals(target.getId(), service.getPortfolios().get(0).settlementAccountId());
+	}
+
 	private PortfolioSummary createPortfolio(int portfolioId, int relationId, String portfolioName,
 			String settlementName, BigDecimal settlementBalance) {
 		BankAccount portfolioAccount = createAccount(portfolioName, AccountType.DEPOT, null);

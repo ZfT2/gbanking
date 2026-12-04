@@ -79,11 +79,11 @@ INSERT OR IGNORE INTO stockDataSource (
 
 [SQL_DEMO_INSERT_STOCK_PORTFOLIOS]
 INSERT INTO stockPortfolio (
-    id, account_id, currentSettlementRelation_id, openedAt, closedAt, createdAt, updatedAt
+    id, account_id, currentSettlementRelation_id, openedAt, createdAt, updatedAt
 ) VALUES
-    (900101, 900005, 900111, '2026-01-01 00:00:00.000', NULL,
+    (900101, 900005, 900111, '2026-01-01 00:00:00.000',
      '2026-01-01 09:00:00.000', '2026-06-30 18:00:00.000'),
-    (900102, 900007, 900112, '2026-01-01 00:00:00.000', NULL,
+    (900102, 900007, 900112, '2026-01-01 00:00:00.000',
      '2026-01-01 09:00:00.000', '2026-06-30 18:00:00.000');
 
 [SQL_DEMO_INSERT_STOCK_SETTLEMENT_ACCOUNTS]

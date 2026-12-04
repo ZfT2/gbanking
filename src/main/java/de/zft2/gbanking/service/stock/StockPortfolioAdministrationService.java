@@ -63,7 +63,7 @@ public class StockPortfolioAdministrationService extends AbstractDbService {
 		dbController.insertOrUpdate(account);
 
 		return portfolioWriter.createPortfolio(account.getId(), request.settlementAccountId(),
-				request.openedAt(), request.closedAt(), request.settlementValidFrom()).getId();
+				request.openedAt(), request.settlementValidFrom()).getId();
 	}
 
 	private int updatePortfolio(PortfolioSaveRequest request) {
@@ -72,10 +72,16 @@ public class StockPortfolioAdministrationService extends AbstractDbService {
 		StockPortfolioSettlementAccount relation = requireCurrentRelation(portfolio);
 
 		applyAccountValues(account, request);
-		dbController.insertOrUpdate(account);
+		// Widen the existing date interval before narrowing it across the two tables.
+		boolean opensEarlier = request.openedAt().isBefore(portfolio.getOpenedAt());
 		portfolio.setOpenedAt(request.openedAt());
-		portfolio.setClosedAt(request.closedAt());
-		dbController.insertOrUpdate(portfolio);
+		if (opensEarlier) {
+			dbController.insertOrUpdate(portfolio);
+		}
+		dbController.insertOrUpdate(account);
+		if (!opensEarlier) {
+			dbController.insertOrUpdate(portfolio);
+		}
 
 		if (relation.getAccountId() != request.settlementAccountId()) {
 			changeSettlementAccount(portfolio, relation, request);
@@ -106,6 +112,7 @@ public class StockPortfolioAdministrationService extends AbstractDbService {
 		account.setBaseCurrency(request.currency());
 		account.setAccountState(request.accountState());
 		account.setOfflineAccount(request.offline());
+		account.setClosedAt(request.closedAt());
 	}
 
 	private void validate(PortfolioSaveRequest request) {
@@ -171,7 +178,7 @@ public class StockPortfolioAdministrationService extends AbstractDbService {
 				value(account.getNumber()), value(account.getSubnumber()), value(account.getBankName()),
 				value(account.getBic()), value(account.getBlz()), account.getBaseCurrency(), account.getAccountState(),
 				account.isOfflineAccount(), account.getBankAccessId(), bankAccessName(account.getBankAccessId()), portfolio.getOpenedAt(),
-				portfolio.getClosedAt(), relation.getAccountId(), settlementAccountName(settlementAccount),
+				account.getClosedAt(), relation.getAccountId(), settlementAccountName(settlementAccount),
 				relation.getValidFrom(), account.getCreatedAt(), account.getUpdatedAt());
 	}
 

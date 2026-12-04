@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.time.LocalDate;
 import java.time.Month;
 
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -73,7 +72,7 @@ class StockPortfolioAdministrationServiceTest extends DBControllerIntegrationBas
 		int relationId = db.getById(StockPortfolio.class, original.portfolioId()).getCurrentSettlementRelationId();
 		int accountsBefore = db.getAll(BankAccount.class).size();
 		var changed = request(create ? null : original.portfolioId(), "Changed", secondSettlement.getId(),
-				openedAt, openedAt.plusDays(1));
+				openedAt, openedAt.plusDays(1), openedAt.plusYears(1));
 		try (var statement = DBController.getConnection().createStatement()) {
 			statement.execute("""
 					CREATE TRIGGER reject_test_settlement BEFORE INSERT ON stockPortfolioSettlementAccount
@@ -96,29 +95,90 @@ class StockPortfolioAdministrationServiceTest extends DBControllerIntegrationBas
 
 	private PortfolioSaveRequest request(Integer portfolioId, String name, int settlementAccountId,
 			LocalDate openedAt, LocalDate validFrom) {
+		return request(portfolioId, name, settlementAccountId, openedAt, validFrom, null);
+	}
+
+	private PortfolioSaveRequest request(Integer portfolioId, String name, int settlementAccountId,
+			LocalDate openedAt, LocalDate validFrom, LocalDate closedAt) {
 		return new PortfolioSaveRequest(portfolioId, name, "Max Mustermann", null, null, "4711", null,
-				"Testbank", null, null, Currency.EUR, AccountState.ACTIVE, true, openedAt, null,
+				"Testbank", null, null, Currency.EUR, AccountState.ACTIVE, true, openedAt, closedAt,
 				settlementAccountId, validFrom);
 	}
 
-	@Test
-	void accountAndPortfolioClosureDatesShouldStaySynchronizedInBothDirections() {
-		BankAccount settlement = createAccount("Settlement", AccountType.CURRENT_ACCOUNT);
-		StockPortfolioAdministrationService service = new StockPortfolioAdministrationService();
-		LocalDate openedAt = LocalDate.of(2025, Month.JANUARY, 1);
-		var details = service.save(request(null, "Depot", settlement.getId(), openedAt, openedAt));
-		StockPortfolio portfolio = db.getById(StockPortfolio.class, details.portfolioId());
-		LocalDate closedAt = openedAt.plusYears(1);
-		portfolio.setClosedAt(closedAt);
-		db.insertOrUpdate(portfolio);
-		BankAccount account = db.getById(BankAccount.class, details.accountId());
-		assertEquals(closedAt, account.getClosedAt());
-		account.setClosedAt(closedAt.plusDays(2));
-		db.insertOrUpdate(account);
-		assertEquals(closedAt.plusDays(2), db.getById(StockPortfolio.class, portfolio.getId()).getClosedAt());
-		account.setClosedAt(null);
-		db.insertOrUpdate(account);
-		assertNull(db.getById(StockPortfolio.class, portfolio.getId()).getClosedAt());
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void closureShouldUseTheDepotAccountWithOrWithoutTheLegacyColumn(boolean legacy) throws Exception {
+		if (legacy) {
+			installLegacyClosure();
+		}
+		try {
+			BankAccount settlement = createAccount("Settlement", AccountType.CURRENT_ACCOUNT);
+			settlement.setClosedAt(LocalDate.of(2024, Month.JANUARY, 1));
+			db.insertOrUpdate(settlement);
+			StockPortfolioAdministrationService service = new StockPortfolioAdministrationService();
+			LocalDate openedAt = LocalDate.of(2025, Month.JANUARY, 1);
+			LocalDate closedAt = openedAt.plusYears(1);
+			var details = service.save(request(null, "Depot", settlement.getId(), openedAt, openedAt, closedAt));
+			BankAccount account = db.getById(BankAccount.class, details.accountId());
+			assertEquals(closedAt, account.getClosedAt());
+			assertEquals(closedAt, details.closedAt());
+			assertEquals(AccountState.ACTIVE, account.getAccountState());
+			StockPortfolio portfolio = db.getById(StockPortfolio.class, details.portfolioId());
+			portfolio.setOpenedAt(closedAt.minusDays(1));
+			db.insertOrUpdate(portfolio);
+			details = service.save(request(details.portfolioId(), "Depot", settlement.getId(),
+					openedAt.minusYears(1), openedAt, closedAt.minusDays(2)));
+			assertEquals(closedAt.minusDays(2), details.closedAt());
+			details = service.save(request(details.portfolioId(), "Depot", settlement.getId(),
+					closedAt, closedAt, closedAt.plusYears(1)));
+			assertEquals(closedAt, details.openedAt());
+			account.setClosedAt(closedAt.plusDays(2));
+			db.insertOrUpdate(account);
+			assertEquals(closedAt.plusDays(2), service.getPortfolios().get(0).closedAt());
+			account.setClosedAt(null);
+			db.insertOrUpdate(account);
+			assertNull(service.getPortfolios().get(0).closedAt());
+			service.save(request(details.portfolioId(), "Depot", settlement.getId(), openedAt, openedAt, closedAt));
+			assertNull(service.save(request(details.portfolioId(), "Depot", settlement.getId(), openedAt, openedAt)).closedAt());
+			assertNull(db.getById(BankAccount.class, details.accountId()).getClosedAt());
+		} finally {
+			if (legacy) {
+				try (var statement = DBController.getConnection().createStatement()) {
+					statement.execute("DROP TRIGGER sync_stockportfolio_closure_insert");
+					statement.execute("DROP TRIGGER sync_stockportfolio_closure_update");
+					statement.execute("DROP TRIGGER sync_bankaccount_stockportfolio_closure_update");
+					statement.execute("ALTER TABLE stockPortfolio DROP COLUMN closedAt");
+				}
+			}
+		}
+	}
+
+	private void installLegacyClosure() throws Exception {
+		try (var statement = DBController.getConnection().createStatement()) {
+			statement.execute("""
+					ALTER TABLE stockPortfolio ADD COLUMN closedAt TEXT
+					CHECK (closedAt IS NULL OR openedAt < closedAt)
+					""");
+			statement.execute("""
+					CREATE TRIGGER sync_stockportfolio_closure_insert AFTER INSERT ON stockPortfolio BEGIN
+					  UPDATE bankAccount SET closedAt = COALESCE(NEW.closedAt, closedAt) WHERE id = NEW.account_id;
+					  UPDATE stockPortfolio SET closedAt = (SELECT closedAt FROM bankAccount WHERE id = NEW.account_id)
+					  WHERE id = NEW.id;
+					END
+					""");
+			statement.execute("""
+					CREATE TRIGGER sync_stockportfolio_closure_update AFTER UPDATE OF closedAt ON stockPortfolio BEGIN
+					  UPDATE bankAccount SET closedAt = NEW.closedAt
+					  WHERE id = NEW.account_id AND closedAt IS NOT NEW.closedAt;
+					END
+					""");
+			statement.execute("""
+					CREATE TRIGGER sync_bankaccount_stockportfolio_closure_update AFTER UPDATE OF closedAt ON bankAccount BEGIN
+					  UPDATE stockPortfolio SET closedAt = NEW.closedAt
+					  WHERE account_id = NEW.id AND closedAt IS NOT NEW.closedAt;
+					END
+					""");
+		}
 	}
 
 	private BankAccount createAccount(String name, AccountType accountType) {

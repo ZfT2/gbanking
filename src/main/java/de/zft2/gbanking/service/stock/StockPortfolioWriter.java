@@ -10,12 +10,11 @@ import de.zft2.gbanking.service.AbstractDbService;
 final class StockPortfolioWriter extends AbstractDbService {
 
 	StockPortfolio createPortfolio(int depotAccountId, int settlementAccountId,
-			LocalDate openedAt, LocalDate closedAt, LocalDate validFrom) {
+			LocalDate openedAt, LocalDate validFrom) {
 		StockPortfolio portfolio = new StockPortfolio();
 		portfolio.setAccountId(depotAccountId);
 		portfolio.setCurrentSettlementRelationId(0);
 		portfolio.setOpenedAt(openedAt);
-		portfolio.setClosedAt(closedAt);
 		portfolio = dbController.insertOrUpdate(portfolio);
 		insertSettlementAccount(portfolio, settlementAccountId, validFrom);
 		return portfolio;

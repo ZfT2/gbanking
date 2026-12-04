@@ -48,14 +48,6 @@ CREATE TABLE bankAccount (
   CHECK (parentAccount_id IS NULL OR parentAccount_id <> id));
 ;
 
-[SQL_SETUP_CREATE_TRIGGER_BANK_ACCOUNT_CLOSURE_UPDATE]
-CREATE TRIGGER sync_bankaccount_stockportfolio_closure_update
-AFTER UPDATE OF closedAt ON bankAccount
-BEGIN
-  UPDATE stockPortfolio SET closedAt = NEW.closedAt
-  WHERE account_id = NEW.id AND closedAt IS NOT NEW.closedAt;
-END;
-
 [SQL_SETUP_CREATE_BANKACCOUNT_IDENTIFIERS]
 CREATE TABLE bankAccountIdentifiers (
   id INTEGER PRIMARY KEY,
@@ -119,6 +111,9 @@ WHEN NEW.parentAccount_id = NEW.id
         SELECT 1 FROM ancestors WHERE id = NEW.id))
     OR NEW.isSEPAAccount NOT IN (0, 1)
     OR NEW.isOfflineAccount NOT IN (0, 1)
+    OR (NEW.closedAt IS NOT NULL AND EXISTS (
+      SELECT 1 FROM stockPortfolio
+      WHERE account_id = NEW.id AND openedAt >= NEW.closedAt))
 BEGIN
   SELECT RAISE(FAIL, "invalid bankAccount data");
 END;

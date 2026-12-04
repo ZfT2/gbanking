@@ -148,14 +148,12 @@ CREATE TABLE stockPortfolio (
   account_id INTEGER NOT NULL UNIQUE,
   currentSettlementRelation_id INTEGER NOT NULL UNIQUE,
   openedAt TEXT NOT NULL,
-  closedAt TEXT,
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,
   FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE,
   FOREIGN KEY(currentSettlementRelation_id, id)
     REFERENCES stockPortfolioSettlementAccount(id, portfolio_id)
-    DEFERRABLE INITIALLY DEFERRED,
-  CHECK (closedAt IS NULL OR openedAt < closedAt));
+    DEFERRABLE INITIALLY DEFERRED);
 
 [SQL_SETUP_CREATE_STOCK_PORTFOLIO_SETTLEMENT_ACCOUNT]
 CREATE TABLE stockPortfolioSettlementAccount (
@@ -172,23 +170,6 @@ CREATE TABLE stockPortfolioSettlementAccount (
   UNIQUE (id, portfolio_id),
   CHECK (validTo IS NULL OR validFrom < validTo));
 
-[SQL_SETUP_CREATE_TRIGGER_STOCK_PORTFOLIO_CLOSURE_INSERT]
-CREATE TRIGGER sync_stockportfolio_closure_insert
-AFTER INSERT ON stockPortfolio
-BEGIN
-  UPDATE bankAccount SET closedAt = COALESCE(NEW.closedAt, closedAt) WHERE id = NEW.account_id;
-  UPDATE stockPortfolio SET closedAt = (SELECT closedAt FROM bankAccount WHERE id = NEW.account_id)
-  WHERE id = NEW.id;
-END;
-
-[SQL_SETUP_CREATE_TRIGGER_STOCK_PORTFOLIO_CLOSURE_UPDATE]
-CREATE TRIGGER sync_stockportfolio_closure_update
-AFTER UPDATE OF closedAt ON stockPortfolio
-BEGIN
-  UPDATE bankAccount SET closedAt = NEW.closedAt
-  WHERE id = NEW.account_id AND closedAt IS NOT NEW.closedAt;
-END;
-
 [SQL_SETUP_CREATE_INDEX_STOCK_PORTFOLIO_CURRENT_SETTLEMENT_ACCOUNT]
 CREATE UNIQUE INDEX idx_stockportfolio_current_settlement_account
 ON stockPortfolioSettlementAccount (portfolio_id)
@@ -202,21 +183,23 @@ ON stockPortfolioSettlementAccount (portfolio_id, validFrom, validTo);
 CREATE TRIGGER validate_stockportfolio_insert
 BEFORE INSERT ON stockPortfolio
 WHEN (SELECT accountType FROM bankAccount WHERE id = NEW.account_id) IS NOT 16
+    OR NEW.openedAt >= (SELECT closedAt FROM bankAccount WHERE id = NEW.account_id)
 BEGIN
-  SELECT RAISE(FAIL, 'stockPortfolio requires a DEPOT bankAccount');
+  SELECT RAISE(FAIL, 'stockPortfolio requires a DEPOT bankAccount and opening before closure');
 END;
 
 [SQL_SETUP_CREATE_TRIGGER_STOCK_PORTFOLIO_VALIDATE_UPDATE]
 CREATE TRIGGER validate_stockportfolio_update
-BEFORE UPDATE OF account_id, currentSettlementRelation_id ON stockPortfolio
+BEFORE UPDATE OF account_id, currentSettlementRelation_id, openedAt ON stockPortfolio
 WHEN (SELECT accountType FROM bankAccount WHERE id = NEW.account_id) IS NOT 16
+    OR NEW.openedAt >= (SELECT closedAt FROM bankAccount WHERE id = NEW.account_id)
     OR EXISTS (
       SELECT 1
       FROM stockPortfolioSettlementAccount relation
       WHERE relation.id = NEW.currentSettlementRelation_id
         AND (relation.portfolio_id <> NEW.id OR relation.validTo IS NOT NULL))
 BEGIN
-  SELECT RAISE(FAIL, 'invalid stockPortfolio account or current settlement relation');
+  SELECT RAISE(FAIL, 'invalid stockPortfolio account, opening date or current settlement relation');
 END;
 
 [SQL_SETUP_CREATE_TRIGGER_STOCK_PORTFOLIO_SETTLEMENT_VALIDATE_INSERT]

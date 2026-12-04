@@ -411,7 +411,7 @@ public class PortfolioPerformanceImportService extends AbstractDbService {
 			return existing;
 		}
 		portfolio = portfolioWriter.createPortfolio(depotAccount.getId(), settlementAccount.getId(),
-				openedAt, depotAccount.getClosedAt(), openedAt);
+				openedAt, openedAt);
 		counters.portfolios++;
 		return requirePortfolioSummary(portfolio.getId());
 	}

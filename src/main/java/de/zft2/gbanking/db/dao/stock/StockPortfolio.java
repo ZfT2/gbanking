@@ -8,7 +8,6 @@ public class StockPortfolio extends StockDao {
 	private int accountId;
 	private int currentSettlementRelationId;
 	private LocalDate openedAt;
-	private LocalDate closedAt;
 
 	public int getAccountId() { return accountId; }
 	public void setAccountId(int accountId) { this.accountId = accountId; }
@@ -16,6 +15,4 @@ public class StockPortfolio extends StockDao {
 	public void setCurrentSettlementRelationId(int currentSettlementRelationId) { this.currentSettlementRelationId = currentSettlementRelationId; }
 	public LocalDate getOpenedAt() { return openedAt; }
 	public void setOpenedAt(LocalDate openedAt) { this.openedAt = openedAt; }
-	public LocalDate getClosedAt() { return closedAt; }
-	public void setClosedAt(LocalDate closedAt) { this.closedAt = closedAt; }
 }

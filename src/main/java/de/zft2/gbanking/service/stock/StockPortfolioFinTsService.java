@@ -292,7 +292,7 @@ public class StockPortfolioFinTsService extends AbstractDbService {
 	private int createPortfolio(BankAccount depotAccount, BankAccount settlementAccount) {
 		LocalDate today = LocalDate.now(ZoneId.systemDefault());
 		return portfolioWriter.createPortfolio(depotAccount.getId(), settlementAccount.getId(),
-				today, depotAccount.getClosedAt(), today).getId();
+				today, today).getId();
 	}
 
 	private StockImportBatch createImportBatch(StockDataSource source, String fingerprint) {

@@ -991,7 +991,7 @@ public class StockPortfolioService extends AbstractDbService {
 				|| account.getAccountType() == AccountType.DEPOT_ACCOUNT);
 	}
 
-	private static void validateSettlementAccountChange(StockPortfolio portfolio,
+	private void validateSettlementAccountChange(StockPortfolio portfolio,
 			StockPortfolioSettlementAccount currentRelation, LocalDate validFrom) {
 		if (portfolio == null || currentRelation == null || currentRelation.getPortfolioId() != portfolio.getId()
 				|| currentRelation.getValidFrom() == null || currentRelation.getValidTo() != null) {
@@ -1000,7 +1000,11 @@ public class StockPortfolioService extends AbstractDbService {
 		if (validFrom.isBefore(currentRelation.getValidFrom())) {
 			throw new GBankingException("Der Gültigkeitsbeginn darf nicht vor der aktuellen Zuordnung liegen");
 		}
-		if (portfolio.getClosedAt() != null && !validFrom.isBefore(portfolio.getClosedAt())) {
+		BankAccount account = dbController.getById(BankAccount.class, portfolio.getAccountId());
+		if (account == null) {
+			throw new GBankingException("Das Depotkonto wurde nicht gefunden");
+		}
+		if (account.getClosedAt() != null && !validFrom.isBefore(account.getClosedAt())) {
 			throw new GBankingException("Der Gültigkeitsbeginn muss vor der Schließung des Depots liegen");
 		}
 	}

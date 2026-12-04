@@ -8,8 +8,11 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.sqlite.SQLiteConfig;
 
 import de.zft2.gbanking.db.dao.enu.Currency;
@@ -27,21 +30,36 @@ class StockPortfolioSchemaTest {
 
 	private static final String CREATED_AT = "2026-09-14T12:00:00";
 
-	@Test
-	void portfolioCreationShouldKeepAnExistingAccountClosureDate() throws Exception {
+	@ParameterizedTest
+	@ValueSource(ints = { 0, 1 })
+	void portfolioDatesShouldBeValidatedAgainstTheAccountClosure(int offset) throws Exception {
 		try (Connection connection = openDatabase(); Statement statement = connection.createStatement()) {
 			insertBankAccount(statement, 1, 16, "Depot");
 			insertBankAccount(statement, 2, 12, "Settlement");
+			insertBankAccount(statement, 3, 16, "Other depot");
+			String invalidClosure = LocalDate.of(2026, 1, 1).minusDays(offset).toString();
+			statement.executeUpdate("UPDATE bankAccount SET closedAt = '" + invalidClosure + "' WHERE id IN (1, 3)");
+			assertThrows(SQLException.class, () -> insertPortfolio(connection, 1, 1, 1, 2));
 			statement.executeUpdate("UPDATE bankAccount SET closedAt = '2026-12-31' WHERE id = 1");
 			insertPortfolio(connection, 1, 1, 1, 2);
+			assertThrows(SQLException.class, () -> statement.executeUpdate(
+					"UPDATE bankAccount SET closedAt = '" + invalidClosure + "' WHERE id = 1"));
+			String invalidOpening = LocalDate.of(2026, 12, 31).plusDays(offset).toString();
+			assertThrows(SQLException.class, () -> statement.executeUpdate(
+					"UPDATE stockPortfolio SET openedAt = '" + invalidOpening + "' WHERE id = 1"));
+			assertThrows(SQLException.class,
+					() -> statement.executeUpdate("UPDATE stockPortfolio SET account_id = 3 WHERE id = 1"));
 			try (var dates = statement.executeQuery("""
-					SELECT account.closedAt AS accountDate, portfolio.closedAt AS portfolioDate
+					SELECT account.closedAt, portfolio.openedAt
 					FROM bankAccount account JOIN stockPortfolio portfolio ON portfolio.account_id = account.id
 					""")) {
 				dates.next();
-				assertEquals("2026-12-31", dates.getString("accountDate"));
-				assertEquals("2026-12-31", dates.getString("portfolioDate"));
+				assertEquals("2026-12-31", dates.getString("closedAt"));
+				assertEquals("2026-01-01", dates.getString("openedAt"));
 			}
+			assertEquals(1, statement.executeUpdate("UPDATE bankAccount SET closedAt = NULL WHERE id = 1"));
+			assertEquals(1, statement.executeUpdate(
+					"UPDATE stockPortfolio SET openedAt = '" + invalidOpening + "' WHERE id = 1"));
 		}
 	}
 
