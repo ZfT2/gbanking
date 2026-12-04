@@ -86,6 +86,16 @@ CREATE TABLE bankAccountRetrievalStatus (
 CREATE TRIGGER IF NOT EXISTS validate_bankaccount_insert
 BEFORE INSERT ON bankAccount
 WHEN NEW.parentAccount_id = NEW.id
+    OR (NEW.parentAccount_id IS NOT NULL
+      AND EXISTS (
+        WITH RECURSIVE ancestors(id) AS (
+          SELECT NEW.parentAccount_id
+          UNION
+          SELECT account.parentAccount_id
+          FROM bankAccount account
+          JOIN ancestors ON account.id = ancestors.id
+          WHERE account.parentAccount_id IS NOT NULL)
+        SELECT 1 FROM ancestors WHERE id = NEW.id))
     OR NEW.isSEPAAccount NOT IN (0, 1)
     OR NEW.isOfflineAccount NOT IN (0, 1)
 BEGIN
@@ -96,6 +106,17 @@ END;
 CREATE TRIGGER IF NOT EXISTS validate_bankaccount_update
 BEFORE UPDATE ON bankAccount
 WHEN NEW.parentAccount_id = NEW.id
+    OR (NEW.parentAccount_id IS NOT NULL
+      AND (NEW.parentAccount_id IS NOT OLD.parentAccount_id OR NEW.id IS NOT OLD.id)
+      AND EXISTS (
+        WITH RECURSIVE ancestors(id) AS (
+          SELECT NEW.parentAccount_id
+          UNION
+          SELECT account.parentAccount_id
+          FROM bankAccount account
+          JOIN ancestors ON account.id = ancestors.id
+          WHERE account.parentAccount_id IS NOT NULL)
+        SELECT 1 FROM ancestors WHERE id = NEW.id))
     OR NEW.isSEPAAccount NOT IN (0, 1)
     OR NEW.isOfflineAccount NOT IN (0, 1)
 BEGIN

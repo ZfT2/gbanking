@@ -5,14 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Month;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -20,6 +23,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
@@ -33,6 +38,69 @@ import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
 class DBControllerBankAccountTest extends DBControllerIntegrationBaseTest {
+
+	@ParameterizedTest
+	@ValueSource(ints = { 2, 3 })
+	void accountHierarchyShouldRejectCyclesAndAllowValidChanges(int cycleLength) throws Exception {
+		List<BankAccount> accounts = new ArrayList<>();
+		for (int index = 0; index <= cycleLength; index++) {
+			BankAccount account = TestDataFactory.createSampleAccount(null);
+			account.setParentAccountId(index == 0 ? null : accounts.get(index - 1).getId());
+			accounts.add(db.insertOrUpdate(account));
+		}
+		BankAccount child = accounts.get(1);
+		BankAccount leaf = accounts.get(cycleLength);
+		try (PreparedStatement statement = DBController.getConnection().prepareStatement("UPDATE bankAccount SET parentAccount_id = ? WHERE id = ?")) {
+			statement.setInt(1, leaf.getId());
+			statement.setInt(2, child.getId());
+			SQLException exception = assertThrows(SQLException.class, () -> statement.executeUpdate());
+			assertTrue(exception.getMessage().contains("invalid bankAccount data"));
+		}
+		assertEquals(child.getParentAccountId(), db.getById(BankAccount.class, child.getId()).getParentAccountId());
+		child.setAccountName("Edited child");
+		db.insertOrUpdate(child);
+		assertEquals("Edited child", db.getById(BankAccount.class, child.getId()).getAccountName());
+		leaf.setParentAccountId(accounts.get(0).getId());
+		db.insertOrUpdate(leaf);
+		assertEquals(leaf.getParentAccountId(), db.getById(BankAccount.class, leaf.getId()).getParentAccountId());
+		leaf.setParentAccountId(null);
+		db.insertOrUpdate(leaf);
+		try (PreparedStatement statement = DBController.getConnection().prepareStatement("SELECT parentAccount_id FROM bankAccount WHERE id = ?")) {
+			statement.setInt(1, leaf.getId());
+			try (ResultSet rows = statement.executeQuery()) {
+				assertTrue(rows.next());
+				assertNull(rows.getObject(1));
+			}
+		}
+	}
+
+	@Test
+	void accountInsertShouldRejectClosingACycleWithDeferredForeignKeys() throws Exception {
+		BankAccount template = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		var connection = DBController.getConnection();
+		boolean autoCommit = connection.getAutoCommit();
+		connection.setAutoCommit(false);
+		try (Statement settings = connection.createStatement();
+				PreparedStatement insert = connection.prepareStatement("""
+						INSERT INTO bankAccount (id, parentAccount_id, accountName, baseCurrency, accountType,
+						  accountSource, isSEPAAccount, isOfflineAccount, accountState, createdAt, updatedAt)
+						SELECT ?, ?, accountName, baseCurrency, accountType, accountSource, isSEPAAccount,
+						  isOfflineAccount, accountState, createdAt, updatedAt FROM bankAccount WHERE id = ?
+						""")) {
+			settings.execute("PRAGMA defer_foreign_keys=ON");
+			insert.setInt(1, template.getId() + 1);
+			insert.setInt(2, template.getId() + 2);
+			insert.setInt(3, template.getId());
+			assertEquals(1, insert.executeUpdate());
+			insert.setInt(1, template.getId() + 2);
+			insert.setInt(2, template.getId() + 1);
+			SQLException exception = assertThrows(SQLException.class, () -> insert.executeUpdate());
+			assertTrue(exception.getMessage().contains("invalid bankAccount data"));
+		} finally {
+			connection.rollback();
+			connection.setAutoCommit(autoCommit);
+		}
+	}
 
 	// ------------------------------------------------------------
 	// Tests - BankAccount update
