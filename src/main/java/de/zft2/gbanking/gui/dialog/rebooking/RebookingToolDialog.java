@@ -24,6 +24,7 @@ import de.zft2.gbanking.rebooking.RebookingAssignmentSummary;
 import de.zft2.gbanking.service.account.AccountTransactionService;
 import de.zft2.gbanking.service.GBankingService;
 import de.zft2.gbanking.service.ServiceRegistry;
+import de.zft2.gbanking.exception.GBankingException;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
@@ -159,7 +160,8 @@ public class RebookingToolDialog implements BaseGui {
 		task.setOnSucceeded(event -> onSuccess.accept(task.getValue()));
 		task.setOnFailed(event -> {
 			log.error("Rebooking background action {} failed", actionName, task.getException());
-			showWarning(stage, getText(failureKey));
+			showWarning(stage, getText(failureKey) + (task.getException() instanceof GBankingException
+					? "\n\n" + task.getException().getMessage() : ""));
 		});
 		startBackgroundTask(task, actionName);
 	}
@@ -176,7 +178,7 @@ public class RebookingToolDialog implements BaseGui {
 
 	private void handleMissingRebookingSummary(MissingRebookingCreationSummary summary) {
 		if (summary == null || summary.isEmpty()) {
-			showInfo(stage, getText("UI_DIALOG_REBOOKING_CREATE_NO_MATCHES"));
+			showInfo(stage, getText("UI_DIALOG_REBOOKING_CREATE_NO_MATCHES") + splitProtectionText(summary));
 			return;
 		}
 		if (showMissingRebookingSummary(summary)) {
@@ -206,7 +208,7 @@ public class RebookingToolDialog implements BaseGui {
 	}
 
 	private boolean showMissingRebookingSummary(MissingRebookingCreationSummary summary) {
-		Label summaryLabel = new Label(getText("UI_DIALOG_REBOOKING_CREATE_SUMMARY_TEXT", summary.candidateCount()));
+		Label summaryLabel = new Label(getText("UI_DIALOG_REBOOKING_CREATE_SUMMARY_TEXT", summary.candidateCount()) + splitProtectionText(summary));
 		summaryLabel.setWrapText(true);
 
 		TableView<MissingRebookingSummaryRow> summaryTable = new TableView<>(
@@ -230,6 +232,11 @@ public class RebookingToolDialog implements BaseGui {
 		ButtonType createButton = new ButtonType(getText("UI_DIALOG_REBOOKING_CREATE_CONFIRM"), ButtonBar.ButtonData.OK_DONE);
 		return DialogWindowSupport.showConfirmation(stage, Alert.AlertType.CONFIRMATION, getText("UI_DIALOG_REBOOKING_CREATE_TITLE"),
 				getText("UI_DIALOG_REBOOKING_CREATE_SUMMARY_HEADER"), content, createButton, ButtonType.CANCEL);
+	}
+
+	private String splitProtectionText(MissingRebookingCreationSummary summary) {
+		String text = summary == null ? "" : summary.splitProtectionText();
+		return text.isEmpty() ? "" : "\n\n" + text;
 	}
 
 	private List<MissingRebookingSummaryRow> createMissingRebookingSummaryRows(List<MissingRebookingRouteSummary> routeSummaries) {

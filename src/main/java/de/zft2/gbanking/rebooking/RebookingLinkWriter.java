@@ -5,6 +5,7 @@ import static de.zft2.gbanking.util.TextValues.hasText;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 
 import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.dao.BankAccount;
@@ -33,6 +34,10 @@ public final class RebookingLinkWriter {
 	 */
 	public Booking linkWithCounterBooking(Booking booking, BankAccount sourceAccount, BankAccount counterpartAccount) {
 		if (!canLinkWithCounterBooking(booking, sourceAccount, counterpartAccount)) {
+			return null;
+		}
+		if (!dbController.getSplitParentIds(List.of(booking.getId())).isEmpty()
+				|| !dbController.getBookingIncomingLinkIds(List.of(booking.getId())).isEmpty()) {
 			return null;
 		}
 

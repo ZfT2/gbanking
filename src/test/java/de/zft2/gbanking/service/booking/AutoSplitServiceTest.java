@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.sql.Statement;
@@ -17,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -29,12 +33,15 @@ import de.zft2.gbanking.db.dao.AutoSplitRule;
 import de.zft2.gbanking.db.dao.AutoSplitRule.AmountType;
 import de.zft2.gbanking.db.dao.AutoSplitRule.Item;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.exception.GBankingException;
+import de.zft2.gbanking.service.BankingCapabilityService;
+import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
 class AutoSplitServiceTest {
@@ -45,6 +52,150 @@ class AutoSplitServiceTest {
 	private final DBController db = database.controller();
 	private final AutoSplitService service = new AutoSplitService();
 	private final AutoRebookingService rules = new AutoRebookingService();
+
+	@AfterEach
+	void resetCapabilities() {
+		ServiceRegistry.removeService(BankingCapabilityService.class);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"31.01.24,27.14,162.62", "29.02.24,27.04,162.72"})
+	void splitsLoanPaymentsIntoInterestAndOneReciprocalPrincipalTransfer(String period, String interest, String principal) {
+		BankAccount source = account();
+		BankAccount target = account();
+		Category category = db.insertOrUpdate(new Category("Kreditzinsen"));
+		AutoSplitRule rule = new AutoSplitRule();
+		rule.getBookingRule().setBankAccountList(List.of(source));
+		rule.getBookingRule().setFilterPurposeIsRegex(true);
+		rule.getBookingRule().setFilterPurposes(List.of(
+				"Kto\\.00123456789 PER .* / ZINS EUR (?<interest>[0-9.,]+) / TILG\\.KAP EUR (?<principal>[0-9.,]+)"));
+		rule.setItems(List.of(new Item(AmountType.REGEX, null, "principal", null, null, target.getId()),
+				new Item(AmountType.REGEX, null, "interest", category.getId(), null)));
+		service.saveRule(rule);
+		assertEquals(rule.getItems(), db.getByIdFull(AutoSplitRule.class, rule.getId()).getItems());
+		String purpose = "Kto.00123456789 PER " + period + " / ZINS EUR " + interest.replace('.', ',')
+				+ " / TILG.KAP EUR " + principal.replace('.', ',') + " EREF: FNI-FNM";
+		Booking parent = booking(source, "-189.76", purpose);
+		parent.setCrossAccountId(target.getId());
+		parent.setBookingType(BookingType.REBOOKING_OUT);
+		db.insertOrUpdate(parent);
+		assertEquals(1, rules.applyToNewBookings(List.of(parent)).splitBookings());
+		List<Booking> children = db.getSplitBookings(parent.getId());
+		assertEquals(2, children.size());
+		Booking repayment = children.get(0);
+		Booking counter = db.getById(Booking.class, repayment.getCrossBookingId());
+		assertEquals(new BigDecimal(principal).negate(), repayment.getAmount());
+		assertEquals(target.getId(), repayment.getCrossAccountId());
+		assertEquals(new BigDecimal(principal), counter.getAmount());
+		assertEquals(target.getId(), counter.getAccountId());
+		assertEquals(source.getId(), counter.getCrossAccountId());
+		assertEquals(repayment.getId(), counter.getCrossBookingId());
+		assertEquals(BookingType.REBOOKING_IN, counter.getBookingType());
+		assertEquals(DATE, counter.getDateBooking());
+		assertEquals(purpose, counter.getPurpose());
+		assertEquals(new BigDecimal(interest).negate(), children.get(1).getAmount());
+		assertEquals(category.getId(), children.get(1).getCategoryId());
+		assertNull(children.get(1).getCrossAccountId());
+		assertFalse(rules.applyToNewBookings(List.of(parent, counter)).hasActivity());
+		assertEquals(2, db.getAll(Booking.class).size());
+		assertEquals(new BigDecimal("-189.76"), db.getById(Booking.class, parent.getId()).getAmount());
+		assertNull(db.getById(Booking.class, parent.getId()).getCrossAccountId());
+		assertNull(db.getById(Booking.class, parent.getId()).getCrossBookingId());
+		assertEquals(BookingType.REMOVAL, db.getById(Booking.class, parent.getId()).getBookingType());
+		db.delete(rule, null);
+		assertNull(db.getById(Booking.class, repayment.getId()).getSplitRuleId());
+		assertEquals(counter.getId(), db.getById(Booking.class, repayment.getId()).getCrossBookingId());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"target", "linked", "incoming", "amounts"})
+	void rejectsConflictingOrLinkedTransfersWithoutChangingTheirMetadata(String reason) {
+		BankAccount source = account();
+		BankAccount target = account();
+		Booking parent = booking(source, "-100", "Payment");
+		parent.setCrossAccountId(target.getId());
+		parent.setBookingType(BookingType.REBOOKING_OUT);
+		db.insertOrUpdate(parent);
+		if ("linked".equals(reason) || "incoming".equals(reason)) {
+			Booking counterpart = new de.zft2.gbanking.rebooking.RebookingLinkWriter().linkWithCounterBooking(parent, source, target);
+			assertNotNull(counterpart);
+			if ("incoming".equals(reason)) {
+				parent.setCrossBookingId(null);
+				db.insertOrUpdate(parent);
+			}
+		}
+		AutoSplitRule rule = new AutoSplitRule();
+		rule.getBookingRule().setBankAccountList(List.of(source));
+		rule.setItems(List.of(new Item(AmountType.FIXED, new BigDecimal("amounts".equals(reason) ? "101" : "10"),
+				null, null, null, "target".equals(reason) ? account().getId() : target.getId()), remainder()));
+		service.saveRule(rule);
+		AutoRebookingService.Result result = service.apply(DATE, DATE, List.of(source));
+		boolean rejected = "target".equals(reason) || "amounts".equals(reason);
+		assertEquals(rejected ? List.of(parent.getId()) : List.of(), result.failedSplits());
+		assertEquals(0, result.splitBookings());
+		assertTrue(db.getSplitBookings(parent.getId()).isEmpty());
+		Booking unchanged = db.getById(Booking.class, parent.getId());
+		assertEquals(parent.getCrossAccountId(), unchanged.getCrossAccountId());
+		assertEquals(parent.getCrossBookingId(), unchanged.getCrossBookingId());
+		assertEquals(BookingType.REBOOKING_OUT, unchanged.getBookingType());
+		assertEquals(new BigDecimal("-100.00"), unchanged.getAmount());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"retrieval", "access", "currency", "closed"})
+	void reusesOnlineTargetEligibilityAndRejectsChangedTargetsWithoutPartialWrites(String change) {
+		BankAccess access = db.insertOrUpdate(TestDataFactory.createSampleBankAccess("50010517"));
+		BankAccount source = account();
+		BankAccount target = account();
+		target.setBankAccessId(access.getId());
+		target.setOfflineAccount(false);
+		db.insertOrUpdate(target);
+		BankingCapabilityService capabilities = mock(BankingCapabilityService.class);
+		ServiceRegistry.setService(BankingCapabilityService.class, capabilities);
+		when(capabilities.supportsAccountTransactions(any())).thenReturn(false);
+		AutoSplitRule rule = rule(List.of(new Item(AmountType.FIXED, BigDecimal.TEN, null, null, null, target.getId()), remainder()));
+		Booking accepted = booking(source, "-100", "Accepted");
+		assertEquals(1, rules.applyToNewBookings(List.of(accepted)).splitBookings());
+		switch (change) {
+		case "retrieval" -> when(capabilities.supportsAccountTransactions(any())).thenReturn(true);
+		case "access" -> {
+			access.setActive(false);
+			db.insertOrUpdate(access);
+		}
+		case "currency" -> target.setCurrency("USD");
+		case "closed" -> target.setClosedAt(DATE);
+		default -> throw new IllegalArgumentException(change);
+		}
+		db.insertOrUpdate(target);
+		if ("currency".equals(change)) {
+			service.saveRule(rule);
+		} else {
+			assertThrows(GBankingException.class, () -> service.saveRule(rule));
+		}
+		Booking rejected = booking(source, "-100", "Rejected");
+		AutoRebookingService.Result result = rules.applyToNewBookings(List.of(rejected));
+		assertEquals("currency".equals(change) ? List.of(rejected.getId()) : List.of(), result.failedSplits());
+		assertEquals("currency".equals(change) ? List.of() : List.of(rule.getId()), result.invalidSplitRules());
+		assertTrue(db.getSplitBookings(rejected.getId()).isEmpty());
+		assertEquals(3, db.getAll(Booking.class).size());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void rejectsInvalidExplicitSourceRoutesBeforeSaving(boolean sameAccount) {
+		BankAccount source = account();
+		BankAccount target = sameAccount ? source : account();
+		if (!sameAccount) {
+			target.setCurrency("USD");
+			db.insertOrUpdate(target);
+		}
+		AutoSplitRule rule = new AutoSplitRule();
+		rule.getBookingRule().setBankAccountList(List.of(source));
+		rule.setItems(List.of(new Item(AmountType.FIXED, BigDecimal.TEN, null, null, null, target.getId()), remainder()));
+		assertThrows(GBankingException.class, () -> service.saveRule(rule));
+		assertTrue(db.getAll(AutoSplitRule.class).isEmpty());
+		assertTrue(db.getAll(BookingRule.class).isEmpty());
+	}
 
 	@Test
 	void persistsOrderedDefinitionsAndClearsRuleReferenceOnlyWhenRuleIsDeleted() {
@@ -176,6 +327,26 @@ class AutoSplitServiceTest {
 	}
 
 	@ParameterizedTest
+	@ValueSource(strings = {"Fee (?<Fee>[0-9,]+)", "Fee (?<other>[0-9,]+)",
+			"\\Q(?<fee>[0-9,]+)\\E", "\\Q(?<fee>", "[(?<fee>)]+", "(?x) Fee # (?<fee>[0-9,]+)"})
+	void rejectsMissingOrLiteralGroupDefinitionsWithoutWriting(String expression) {
+		GBankingException failure = assertThrows(GBankingException.class, () -> service.saveRule(regexRule(expression)));
+		assertTrue(failure.getMessage().contains("fee"));
+		assertTrue(db.getAll(AutoSplitRule.class).isEmpty());
+		assertTrue(db.getAll(BookingRule.class).isEmpty());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"Fee (?<fee>[0-9,]+)", "(?x) # ignored (?<fake>x)\n Fee (?<fee>[0-9,]+)",
+			"(?<=Fee )(?<fee>[0-9,]+)", "(?<fee>[0-9,]+)\\Q suffix"})
+	void acceptsRealGroupInAnyPurposeExpression(String expression) {
+		AutoSplitRule rule = regexRule(expression);
+		rule.getBookingRule().setFilterPurposes(List.of("\\Q(?<fee>literal)\\E", expression));
+		service.saveRule(rule);
+		assertEquals("fee", db.getByIdFull(AutoSplitRule.class, rule.getId()).getItems().get(0).regexGroup());
+	}
+
+	@ParameterizedTest
 	@ValueSource(strings = {"12.34", "1,234.56", "1.23,45", "-12,34", "0", "12,345", "12,34 Fee 12,34", ""})
 	void rejectsMissingMalformedAndAmbiguousCapturesWithoutPartialWrites(String capture) {
 		AutoSplitRule rule = regexRule("Fee (?<fee>[^ ]*)");
@@ -256,10 +427,19 @@ class AutoSplitServiceTest {
 		assertEquals(new BigDecimal("20.00"), db.getSplitBookings(parent.getId()).get(0).getAmount());
 	}
 
-	@Test
-	void rollsBackTheEntireSplitSetOnDatabaseFailure() throws Exception {
-		rule(List.of(fixed("10"), remainder()));
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void rollsBackTheEntireSplitSetOnDatabaseFailure(boolean withCounterpart) throws Exception {
+		BankAccount target = withCounterpart ? account() : null;
+		rule(List.of(new Item(AmountType.FIXED, BigDecimal.TEN, null, null, null,
+				target != null ? target.getId() : null), remainder()));
 		Booking parent = booking(account(), "100", "Payment");
+		if (target != null) {
+			parent.setCrossAccountId(target.getId());
+			parent.setBookingType(BookingType.REBOOKING_IN);
+			db.insertOrUpdate(parent);
+		}
+		Booking original = db.getById(Booking.class, parent.getId());
 		try (Statement statement = DBController.getConnection().createStatement()) {
 			statement.execute("CREATE TRIGGER test_fail_split BEFORE INSERT ON booking "
 					+ "WHEN NEW.parentBooking_id IS NOT NULL AND NEW.amount = 90 "
@@ -268,6 +448,9 @@ class AutoSplitServiceTest {
 			try {
 				assertThrows(GBankingException.class, () -> rules.applyToNewBookings(bookings));
 				assertTrue(db.getSplitBookings(parent.getId()).isEmpty());
+				assertEquals(1, db.getAll(Booking.class).size());
+				assertEquals(original.getCrossAccountId(), db.getById(Booking.class, parent.getId()).getCrossAccountId());
+				assertEquals(original.getBookingType(), db.getById(Booking.class, parent.getId()).getBookingType());
 			} finally {
 				statement.execute("DROP TRIGGER test_fail_split");
 			}

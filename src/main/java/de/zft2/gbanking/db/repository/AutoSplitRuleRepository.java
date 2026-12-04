@@ -45,9 +45,11 @@ public final class AutoSplitRuleRepository extends JdbcDaoRepository<AutoSplitRu
 			while (rows.next()) {
 				int category = rows.getInt("category_id");
 				Integer categoryId = rows.wasNull() ? null : category;
+				int target = rows.getInt("targetAccount_id");
+				Integer targetAccountId = rows.wasNull() ? null : target;
 				items.get(rows.getInt("ruleAutoSplit_id")).add(new AutoSplitRule.Item(
 						AutoSplitRule.AmountType.fromId(rows.getInt("amountType")), rows.getBigDecimal("amountValue"),
-						rows.getString("regexGroup"), categoryId, rows.getString("purpose")));
+						rows.getString("regexGroup"), categoryId, rows.getString("purpose"), targetAccountId));
 			}
 			return null;
 		});

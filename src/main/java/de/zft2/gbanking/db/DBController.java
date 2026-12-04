@@ -1,5 +1,6 @@
 package de.zft2.gbanking.db;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -13,6 +14,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,6 +39,7 @@ import de.zft2.gbanking.db.dao.Recipient;
 import de.zft2.gbanking.db.dao.enu.AccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.enu.AccountIdentifierType;
 import de.zft2.gbanking.db.dao.enu.BookingType;
+import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.SourceGroup;
 import de.zft2.gbanking.db.dao.logic.StatementsLogic;
 import de.zft2.gbanking.db.dao.stock.StockSecurityPrice;
@@ -518,28 +521,77 @@ public class DBController extends DbExecutor {
 		return readFullBookings("SQL_AUTO_REBOOKING_BY_IDS", bookingIds, List.of());
 	}
 
+	public List<Booking> getAutoSplitCandidates(Collection<Integer> bookingIds) {
+		return readFullBookings("SQL_AUTO_SPLIT_BY_IDS", bookingIds, List.of());
+	}
+
+	public List<Booking> getAutoSplitCandidates(Collection<Integer> accountIds, LocalDate from, LocalDate to) {
+		return readFullBookings("SQL_AUTO_SPLIT_BY_ACCOUNTS_AND_DATES", accountIds, List.of(from, to));
+	}
+
 	public List<Booking> getAutoRebookingCandidates(Collection<Integer> accountIds, LocalDate from, LocalDate to) {
 		return readFullBookings("SQL_AUTO_REBOOKING_BY_ACCOUNTS_AND_DATES", accountIds,
 				List.of(from, to));
 	}
 
 	private List<Booking> readFullBookings(String sqlKey, Collection<Integer> ids, List<LocalDate> dates) {
+		return readBookingSelection(sqlKey, ids, dates, rows -> {
+			AbstractDaoMapper<Booking, ?> mapper = StatementsConfig.getMapperForDaoType(Booking.class);
+			List<Booking> bookings = new ArrayList<>();
+			while (rows.next()) {
+				bookings.add(mapper.map(rows, ResultType.FULL));
+			}
+			return bookings;
+		});
+	}
+
+	public Set<Integer> getSplitParentIds(Collection<Integer> bookingIds) {
+		return readBookingIds("SQL_SELECT_SPLIT_PARENT_IDS", bookingIds);
+	}
+
+	public Set<Integer> getBookingIncomingLinkIds(Collection<Integer> bookingIds) {
+		return readBookingIds("SQL_SELECT_BOOKING_INCOMING_LINKS", bookingIds);
+	}
+
+	private Set<Integer> readBookingIds(String sqlKey, Collection<Integer> bookingIds) {
+		return new LinkedHashSet<>(readBookingSelection(sqlKey, bookingIds, List.of(), rows -> {
+			List<Integer> ids = new ArrayList<>();
+			while (rows.next()) {
+				ids.add(rows.getInt("id"));
+			}
+			return ids;
+		}));
+	}
+
+	public record SplitTransfer(int parentId, int bookingId, int accountId, String accountName,
+			Integer counterpartId, BigDecimal amount, Currency currency) {
+	}
+
+	public List<SplitTransfer> getSplitTransfers(Collection<Integer> parentIds) {
+		return readBookingSelection("SQL_SELECT_SPLIT_TRANSFERS", parentIds, List.of(), rows -> {
+			List<SplitTransfer> transfers = new ArrayList<>();
+			while (rows.next()) {
+				int counterpartId = rows.getInt("crossBooking_id");
+				transfers.add(new SplitTransfer(rows.getInt("parentBooking_id"), rows.getInt("id"),
+						rows.getInt("crossAccount_id"), rows.getString("accountName"),
+						counterpartId > 0 ? counterpartId : null, rows.getBigDecimal("amount"),
+						Currency.forInt(rows.getInt("baseCurrency"))));
+			}
+			return transfers;
+		});
+	}
+
+	private <T> List<T> readBookingSelection(String sqlKey, Collection<Integer> ids, List<LocalDate> dates,
+			JdbcOperations.ResultExtractor<List<T>> extractor) {
 		return withDbAccess(() -> {
 			List<Integer> validIds = new ArrayList<>(positiveIds(ids));
-			List<Booking> bookings = new ArrayList<>();
-			AbstractDaoMapper<Booking, ?> mapper = StatementsConfig.getMapperForDaoType(Booking.class);
+			List<T> bookings = new ArrayList<>();
 			try {
 				for (int start = 0; start < validIds.size(); start += 500) {
 					List<Integer> chunk = validIds.subList(start, Math.min(start + 500, validIds.size()));
 					String sql = String.format(DaoSqlStatements.dml(sqlKey),
 							String.join(", ", Collections.nCopies(chunk.size(), "?")));
-					bookings.addAll(jdbc().query(sql, statement -> bindBookingSelectionParameters(statement, chunk, dates), rows -> {
-						List<Booking> result = new ArrayList<>();
-						while (rows.next()) {
-							result.add(mapper.map(rows, ResultType.FULL));
-						}
-						return result;
-					}));
+					bookings.addAll(jdbc().query(sql, statement -> bindBookingSelectionParameters(statement, chunk, dates), extractor));
 				}
 				return bookings;
 			} catch (SQLException exception) {

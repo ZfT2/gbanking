@@ -58,6 +58,26 @@ ORDER BY b.id desc;
 ${SQL_SELECT_ALL_BOOKINGS_FULL_BASE} WHERE b.parentBooking_id = ?
 ORDER BY b.id;
 
+[SQL_SELECT_SPLIT_PARENT_IDS]
+SELECT b.id FROM booking b WHERE b.id IN (%s)
+AND EXISTS (SELECT 1 FROM booking child WHERE child.account_id = b.account_id AND child.parentBooking_id = b.id);
+
+[SQL_SELECT_BOOKING_INCOMING_LINKS]
+SELECT b.id FROM booking b WHERE b.id IN (%s)
+AND EXISTS (SELECT 1 FROM booking other WHERE other.crossBooking_id = b.id);
+
+[SQL_SELECT_SPLIT_TRANSFERS]
+SELECT b.parentBooking_id, b.id, b.crossAccount_id, target.accountName,
+       linked.id AS crossBooking_id, b.amount, source.baseCurrency
+FROM booking parent
+JOIN booking b ON b.account_id = parent.account_id AND b.parentBooking_id = parent.id
+JOIN bankAccount source ON source.id = b.account_id
+JOIN bankAccount target ON target.id = b.crossAccount_id
+LEFT JOIN booking linked ON linked.id = b.crossBooking_id
+    AND linked.account_id = b.crossAccount_id AND linked.crossBooking_id = b.id
+WHERE parent.id IN (%s)
+ORDER BY b.parentBooking_id, b.id;
+
 [SQL_FIND_CROSS_BOOKINGS_FULL]
 ${SQL_SELECT_ALL_BOOKINGS_FULL_BASE} WHERE (ba.iban = ? OR ba.number = ?)
 AND b.amount = ?

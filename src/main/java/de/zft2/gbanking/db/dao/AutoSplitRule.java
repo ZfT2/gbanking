@@ -30,7 +30,12 @@ public class AutoSplitRule extends Dao {
 	}
 
 	// A null purpose inherits the parent purpose; an empty string explicitly clears it.
-	public record Item(AmountType amountType, BigDecimal amountValue, String regexGroup, Integer categoryId, String purpose) {
+	public record Item(AmountType amountType, BigDecimal amountValue, String regexGroup, Integer categoryId, String purpose,
+			Integer targetAccountId) {
+		public Item(AmountType amountType, BigDecimal amountValue, String regexGroup, Integer categoryId, String purpose) {
+			this(amountType, amountValue, regexGroup, categoryId, purpose, null);
+		}
+
 		public Item {
 			Objects.requireNonNull(amountType, "amountType");
 		}

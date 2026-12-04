@@ -7,6 +7,7 @@ import de.zft2.gbanking.db.dao.AutoRebookingRule;
 import de.zft2.gbanking.db.dao.AutoSplitRule;
 import de.zft2.gbanking.db.dao.AutoSplitRule.AmountType;
 import de.zft2.gbanking.db.dao.AutoSplitRule.Item;
+import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.CategoryRule;
@@ -15,8 +16,10 @@ import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.panel.account.AccountListPanel;
 import de.zft2.gbanking.gui.panel.overview.AutoSplitOverviewPanel;
 import de.zft2.gbanking.gui.util.FormControlUtils;
+import de.zft2.gbanking.rebooking.RebookingLinkWriter;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.booking.AutoSplitService;
+import de.zft2.gbanking.service.booking.AutoRebookingService;
 import de.zft2.gbanking.util.DecimalText;
 import de.zft2.gbanking.util.TextValues;
 import javafx.collections.FXCollections;
@@ -25,6 +28,7 @@ import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Tooltip;
@@ -33,11 +37,16 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
 
 public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 
 	private static final String UI_AUTO_SPLIT_INHERIT_PURPOSE = "UI_AUTO_SPLIT_INHERIT_PURPOSE";
 	private static final String UI_AUTO_SPLIT_NO_PURPOSE = "UI_AUTO_SPLIT_NO_PURPOSE";
+
+	private enum PurposeMode {
+		NONE, INHERIT, CUSTOM
+	}
 
 	private final AutoSplitOverviewPanel parent;
 	private final CheckBox active = new CheckBox();
@@ -45,6 +54,9 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 	private final GridPane itemsGrid = new GridPane(6, 6);
 	private final List<ItemRow> definitions = new ArrayList<>();
 	private final Category noCategory = new Category(getText("UI_AUTO_SPLIT_NO_CATEGORY"));
+	private final BankAccount noTarget = new BankAccount();
+	private List<Category> categories = List.of();
+	private List<BankAccount> targets = List.of();
 	private AutoSplitRule selected;
 
 	public AutoSplitRuleInputPanel(AutoSplitOverviewPanel parent) {
@@ -53,7 +65,7 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 		itemsGrid.setMinWidth(USE_PREF_SIZE);
 		itemsGrid.getColumnConstraints().addAll(new ColumnConstraints(), new ColumnConstraints(),
 				new ColumnConstraints(), new ColumnConstraints(), new ColumnConstraints(),
-				new ColumnConstraints(28), new ColumnConstraints(28));
+				new ColumnConstraints(), new ColumnConstraints(28), new ColumnConstraints(28));
 		active.setText(getText("UI_AUTO_REBOOKING_ACTIVE"));
 		initializeRuleForm(new Label(getText("UI_AUTO_SPLIT_CONFIGURATION_HINT")), active, "UI_AUTO_SPLITS", () -> parent.reloadRules());
 		resetAssignment();
@@ -66,17 +78,35 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 
 	@Override
 	protected void refreshAssignmentChoices() {
-		List<Category> categories = new ArrayList<>(dbController.getAll(Category.class));
+		categories = new ArrayList<>(dbController.getAll(Category.class));
 		categories.add(0, noCategory);
+		targets = new ArrayList<>(ServiceRegistry.getService(AutoRebookingService.class).eligibleTargets());
+		targets.add(0, noTarget);
 		for (ItemRow row : definitions) {
 			Category previous = row.category.getValue();
 			row.category.setItems(FXCollections.observableArrayList(categories));
 			row.category.setValue(previous == null ? noCategory : previous);
+			BankAccount target = row.target.getValue();
+			row.target.getItems().setAll(targets);
+			row.target.setValue(target == null ? null : targets.stream()
+					.filter(account -> account.getId() == target.getId()).findFirst().orElse(null));
 		}
 	}
 
 	@Override
 	protected boolean validateAssignment() {
+		if (definitions.stream().anyMatch(row -> row.target.getValue() == null)) {
+			showInvalidConfiguration(getText("ALERT_AUTO_REBOOKING_INVALID_TARGET"));
+			return false;
+		}
+		for (int index = 0; index < definitions.size(); index++) {
+			ItemRow row = definitions.get(index);
+			if (row.purpose.getValue() == PurposeMode.CUSTOM
+					&& TextValues.trimToNull(row.purpose.getEditor().getText()) == null) {
+				showInvalidConfiguration(getText("ALERT_AUTO_SPLIT_PURPOSE_REQUIRED", index + 1));
+				return false;
+			}
+		}
 		return true;
 	}
 
@@ -135,6 +165,7 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 	}
 
 	public void showAssignment(AutoSplitRule rule) {
+		refreshAssignmentChoices();
 		selected = rule;
 		definitions.clear();
 		rule.getItems().forEach(item -> definitions.add(new ItemRow(item)));
@@ -146,6 +177,9 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 	private void refreshRows() {
 		rows.getChildren().setAll(new Label(getText("UI_AUTO_SPLIT_ITEMS")), itemsGrid);
 		itemsGrid.getChildren().clear();
+		itemsGrid.addRow(0, new Label(), new Label(getText("UI_AUTO_SPLIT_COLUMN_TYPE")),
+				new Label(getText("UI_LABEL_SETTING_VALUE")), new Label(getText("UI_LABEL_CATEGORY")),
+				new Label(getText("UI_LABEL_PURPOSE")), new Label(getText("UI_AUTO_SPLIT_COLUMN_TARGET")));
 		for (int index = 0; index < definitions.size(); index++) {
 			ItemRow row = definitions.get(index);
 			AmountType value = row.type.getValue();
@@ -155,12 +189,12 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 			}
 			row.type.setValue(row.type.getItems().contains(value) ? value : AmountType.FIXED);
 			row.number.setText(getText("UI_AUTO_SPLIT_NUMBER", index + 1));
-			itemsGrid.addRow(index, row.number, row.type, row.value, row.category, row.purpose);
+			itemsGrid.addRow(index + 1, row.number, row.type, row.value, row.category, row.purpose, row.target);
 			if (index > 0) {
-				itemsGrid.add(row.plus, 5, index);
+				itemsGrid.add(row.plus, 6, index + 1);
 			}
 			if (index > 1) {
-				itemsGrid.add(row.minus, 6, index);
+				itemsGrid.add(row.minus, 7, index + 1);
 			}
 		}
 	}
@@ -170,7 +204,9 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 		private final ComboBox<AmountType> type = new ComboBox<>();
 		private final TextField value = new TextField();
 		private final ComboBox<Category> category = new ComboBox<>();
-		private final ComboBox<String> purpose = new ComboBox<>();
+		private final ComboBox<PurposeMode> purpose = new ComboBox<>();
+		private String customPurpose = "";
+		private final ComboBox<BankAccount> target = new ComboBox<>();
 		private final Button plus = new Button("+");
 		private final Button minus = new Button("-");
 
@@ -180,20 +216,26 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 			type.setItems(FXCollections.observableArrayList(AmountType.values()));
 			type.setValue(item == null ? AmountType.FIXED : item.amountType());
 			type.setMinWidth(USE_PREF_SIZE);
-			value.setPrefColumnCount(12);
+			value.setPrefColumnCount(8);
 			value.setTooltip(new Tooltip(getText("UI_AUTO_SPLIT_VALUE_HINT")));
 			category.setConverter(FormControlUtils.displayConverter(entry -> entry.getFullName()));
-			category.getItems().add(noCategory);
-			category.getItems().addAll(dbController.getAll(Category.class));
+			category.getItems().setAll(categories);
 			category.setValue(noCategory);
 			category.setPrefWidth(180);
-			purpose.setEditable(true);
-			purpose.getItems().setAll(getText(UI_AUTO_SPLIT_NO_PURPOSE), getText(UI_AUTO_SPLIT_INHERIT_PURPOSE));
-			purpose.setValue(getText(UI_AUTO_SPLIT_INHERIT_PURPOSE));
+			configurePurpose();
 			purpose.setPromptText(getText("UI_AUTO_SPLIT_CUSTOM_PURPOSE"));
+			purpose.setAccessibleText(getText("UI_LABEL_PURPOSE"));
 			purpose.setTooltip(new Tooltip(getText("UI_AUTO_SPLIT_CUSTOM_PURPOSE")));
 			purpose.setPrefWidth(230);
-			for (Region field : List.of(number, type, value, category, purpose, plus, minus)) {
+			target.setConverter(FormControlUtils.displayConverter(account -> account == noTarget
+					? getText("UI_AUTO_SPLIT_NO_TARGET") : RebookingLinkWriter.accountName(account, account.getId())));
+			target.getItems().setAll(targets);
+			target.setValue(noTarget);
+			target.setPromptText(getText("UI_AUTO_SPLIT_UNAVAILABLE_TARGET"));
+			target.setAccessibleText(getText("UI_TABLE_CROSS_ACCOUNT"));
+			target.setTooltip(new Tooltip(getText("UI_TABLE_CROSS_ACCOUNT") + ": " + getText("ALERT_AUTO_REBOOKING_INVALID_TARGET")));
+			target.setPrefWidth(260);
+			for (Region field : List.of(number, type, value, category, purpose, target, plus, minus)) {
 				field.setMaxWidth(Double.MAX_VALUE);
 			}
 			plus.setMinWidth(0);
@@ -203,11 +245,16 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 			if (item != null) {
 				value.setText(item.amountValue() == null ? item.regexGroup() : item.amountValue().toPlainString().replace('.', ','));
 				category.setValue(category.getItems().stream().filter(entry -> Integer.valueOf(entry.getId()).equals(item.categoryId())).findFirst().orElse(noCategory));
+				target.setValue(item.targetAccountId() == null ? noTarget : targets.stream()
+						.filter(account -> Integer.valueOf(account.getId()).equals(item.targetAccountId())).findFirst().orElse(null));
 				if (item.purpose() != null) {
-					purpose.setValue(item.purpose().isEmpty() ? getText(UI_AUTO_SPLIT_NO_PURPOSE) : item.purpose());
+					customPurpose = item.purpose();
+					purpose.setValue(item.purpose().isEmpty() ? PurposeMode.NONE : PurposeMode.CUSTOM);
 				}
 			}
-			purpose.getEditor().setText(purpose.getValue());
+			if (purpose.getValue() == PurposeMode.CUSTOM) {
+				purpose.getEditor().setText(customPurpose);
+			}
 			plus.setOnAction(event -> {
 				definitions.add(definitions.indexOf(this), new ItemRow(null));
 				refreshRows();
@@ -220,20 +267,64 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 			});
 		}
 
+		private void configurePurpose() {
+			purpose.getItems().setAll(PurposeMode.values());
+			purpose.setConverter(new StringConverter<>() {
+				@Override
+				public String toString(PurposeMode mode) {
+					return mode == PurposeMode.CUSTOM ? customPurpose : purposeLabel(mode);
+				}
+
+				@Override
+				public PurposeMode fromString(String text) {
+					if (purpose.getValue() == PurposeMode.CUSTOM) {
+						customPurpose = text;
+					}
+					return purpose.getValue();
+				}
+			});
+			purpose.setCellFactory(list -> new ListCell<>() {
+				@Override
+				protected void updateItem(PurposeMode mode, boolean empty) {
+					super.updateItem(mode, empty);
+					setText(empty ? null : purposeLabel(mode));
+				}
+			});
+			purpose.editableProperty().bind(purpose.valueProperty().isEqualTo(PurposeMode.CUSTOM));
+			purpose.getEditor().textProperty().addListener((observable, previous, text) -> {
+				if (purpose.getValue() == PurposeMode.CUSTOM) {
+					customPurpose = text;
+				}
+			});
+			purpose.setValue(PurposeMode.INHERIT);
+		}
+
+		private String purposeLabel(PurposeMode mode) {
+			if (mode == null) {
+				return "";
+			}
+			return getText(switch (mode) {
+			case NONE -> UI_AUTO_SPLIT_NO_PURPOSE;
+			case INHERIT -> UI_AUTO_SPLIT_INHERIT_PURPOSE;
+			case CUSTOM -> "UI_AUTO_SPLIT_CUSTOM_PURPOSE";
+			});
+		}
+
 		Item item() {
 			AmountType amountType = type.getValue();
 			boolean numeric = amountType == AmountType.FIXED || amountType == AmountType.PERCENTAGE;
 			return new Item(amountType, numeric ? DecimalText.parseGermanAmount(value.getText()) : null,
 					amountType == AmountType.REGEX ? TextValues.trimToNull(value.getText()) : null,
-					category.getValue() == null || category.getValue() == noCategory ? null : category.getValue().getId(), purposeValue());
+					category.getValue() == null || category.getValue() == noCategory ? null : category.getValue().getId(), purposeValue(),
+					target.getValue() == noTarget ? null : target.getValue().getId());
 		}
 
 		private String purposeValue() {
-			String text = TextValues.trimToBlank(purpose.getEditor().getText());
-			if (text.equals(getText(UI_AUTO_SPLIT_INHERIT_PURPOSE))) {
-				return null;
-			}
-			return text.equals(getText(UI_AUTO_SPLIT_NO_PURPOSE)) ? "" : text;
+			return switch (purpose.getValue()) {
+			case NONE -> "";
+			case INHERIT -> null;
+			case CUSTOM -> TextValues.trimToBlank(purpose.getEditor().getText());
+			};
 		}
 	}
 }

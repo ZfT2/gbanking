@@ -22,7 +22,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import de.zft2.gbanking.rebooking.MissingRebookingCreationSummary;
 
 class MessagesTest {
 	private static final Pattern MESSAGE_PARAMETER = Pattern.compile("\\{\\d+}");
@@ -79,6 +82,26 @@ class MessagesTest {
 	@ValueSource(strings = { "/messages_de.properties", "/messages_en.properties" })
 	void messagesShouldNotContainCharactersLostByEncodingErrors(String resourceName) throws IOException {
 		loadMessages(resourceName).forEach((key, message) -> assertFalse(LOST_CHARACTER.matcher(message).find(), key));
+	}
+
+	@ParameterizedTest
+	@CsvSource({"de,0,0,0", "de,2,0,1", "de,0,3,1", "de,2,3,2", "en,2,3,2"})
+	void splitProtectionNoticeShouldShowOnlyApplicableParagraphsWithSeparateCounts(
+			String language, int split, int pending, int paragraphCount) {
+		Messages.setLocale(Locale.forLanguageTag(language));
+		MissingRebookingCreationSummary summary = new MissingRebookingCreationSummary(List.of(), List.of(), split, pending);
+
+		String text = summary.splitProtectionText();
+		List<String> paragraphs = text.isEmpty() ? List.of() : List.of(text.split("\n\n", -1));
+
+		assertEquals(paragraphCount, paragraphs.size());
+		assertFalse(text.contains("IDs"));
+		if (split > 0) {
+			assertEquals(Messages.getInstance().getFormattedMessage("UI_REBOOKING_ALREADY_SPLIT", split), paragraphs.get(0));
+		}
+		if (pending > 0) {
+			assertEquals(Messages.getInstance().getFormattedMessage("UI_REBOOKING_SPLIT_PENDING", pending), paragraphs.get(paragraphs.size() - 1));
+		}
 	}
 
 	private List<String> loadKeys(String resourceName) throws IOException {

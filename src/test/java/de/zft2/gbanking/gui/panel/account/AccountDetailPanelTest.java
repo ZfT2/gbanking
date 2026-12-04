@@ -5,11 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.Month;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -21,11 +29,23 @@ import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.db.DBControllerTestUtil;
 import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.AutoSplitRule;
+import de.zft2.gbanking.db.dao.AutoSplitRule.AmountType;
+import de.zft2.gbanking.db.dao.AutoSplitRule.Item;
+import de.zft2.gbanking.db.dao.BookingRule;
+import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.gui.JavaFxTestSupport;
+import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
+import de.zft2.gbanking.messages.Messages;
+import de.zft2.gbanking.service.booking.AutoSplitService;
+import de.zft2.gbanking.service.booking.AutoRebookingService;
 import de.zft2.gbanking.testdata.TestDataFactory;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
 import javafx.scene.layout.GridPane;
@@ -35,6 +55,66 @@ import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 
 class AccountDetailPanelTest {
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void confirmsDeletingAllDependentSplitRulesIncludingInactiveOnes(boolean confirmed, @TempDir Path directory) {
+		DBController db = DBController.getInstance(directory.toString());
+		BankAccount account = TestDataFactory.createSampleAccount(null);
+		account.setOfflineAccount(true);
+		db.insertOrUpdate(account);
+		BankAccount other = TestDataFactory.createSampleAccount(null);
+		other.setOfflineAccount(true);
+		db.insertOrUpdate(other);
+		AutoSplitService service = new AutoSplitService();
+		AutoSplitRule usedTwice = targetRule("Used twice", account, true);
+		AutoSplitRule inactive = targetRule("Inactive", account, false);
+		inactive.setActive(false);
+		service.saveRule(inactive);
+		AutoSplitRule unrelated = targetRule("Unrelated", other, false);
+		Booking parent = db.insertOrUpdate(TestDataFactory.createBookingWithParams(other.getId(), null, "Used twice", -100, BookingType.REMOVAL));
+		assertEquals(1, new AutoRebookingService().applyToNewBookings(List.of(parent)).splitBookings());
+		List<Booking> children = db.getSplitBookings(parent.getId());
+		JavaFxTestSupport.runFx(() -> {
+			AccountDetailPanel panel = new AccountDetailPanel(true);
+			panel.updatePanelFieldValues(account);
+			AtomicReference<String> warning = new AtomicReference<>();
+			try (var dialogs = mockStatic(DialogWindowSupport.class)) {
+				dialogs.when(() -> DialogWindowSupport.showConfirmation(isNull(), eq(AlertType.WARNING), anyString(), anyString(),
+						anyString(), any(ButtonType.class), any(ButtonType.class))).thenAnswer(invocation -> {
+							warning.set(invocation.getArgument(4));
+							return confirmed;
+						});
+				click(panel, "UI_BUTTON_DELETE");
+			}
+			String names = "Used twice (ID " + usedTwice.getId() + ")\nInactive (ID " + inactive.getId() + ")";
+			assertEquals(Messages.getInstance().getFormattedMessage("ALERT_ACCOUNT_DELETE_TEXT", new Object[] {account.getAccountName(),
+					BaseMessages.getTextStatic("ALERT_ACCOUNT_DELETE_NOT_LINKED")}) + "\n\n"
+					+ Messages.getInstance().getFormattedMessage("ALERT_ACCOUNT_DELETE_SPLIT_RULES", new Object[] {2, names}), warning.get());
+			assertEquals(!confirmed, db.getById(BankAccount.class, account.getId()) != null);
+			assertEquals(!confirmed, db.getById(AutoSplitRule.class, usedTwice.getId()) != null);
+			assertEquals(!confirmed, db.getById(AutoSplitRule.class, inactive.getId()) != null);
+			assertNotNull(db.getById(AutoSplitRule.class, unrelated.getId()));
+			assertNotNull(db.getById(BookingRule.class, usedTwice.getBookingRule().getId()));
+			assertNotNull(db.getById(BookingRule.class, inactive.getBookingRule().getId()));
+			for (Booking child : children) {
+				assertEquals(!confirmed, db.getById(Booking.class, child.getCrossBookingId()) != null);
+				Booking retained = db.getById(Booking.class, child.getId());
+				assertEquals(confirmed ? null : usedTwice.getId(), retained.getSplitRuleId());
+				assertEquals(confirmed ? null : account.getId(), retained.getCrossAccountId());
+			}
+		});
+	}
+
+	private AutoSplitRule targetRule(String name, BankAccount account, boolean bothParts) {
+		AutoSplitRule rule = new AutoSplitRule();
+		rule.getBookingRule().setName(name);
+		rule.getBookingRule().setFilterPurposes(List.of(name));
+		rule.setItems(List.of(new Item(AmountType.FIXED, BigDecimal.TEN, null, null, null, account.getId()),
+				new Item(AmountType.REMAINDER, null, null, null, null, bothParts ? account.getId() : null)));
+		new AutoSplitService().saveRule(rule);
+		return rule;
+	}
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })

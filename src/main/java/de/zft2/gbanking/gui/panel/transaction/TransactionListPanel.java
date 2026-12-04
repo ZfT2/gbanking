@@ -19,6 +19,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.DBController.SplitTransfer;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingNoteDetails;
 import de.zft2.gbanking.db.dao.Recipient;
@@ -50,6 +51,7 @@ import javafx.scene.control.Control;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -61,6 +63,8 @@ import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.util.Callback;
@@ -91,6 +95,7 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 	private final Label saldoValueLabel = new Label();
 	private final Label transactionCountLabel = new Label();
 	private final DecimalFormat amountFormat = FxTableUtils.createGermanDecimalFormat();
+	private final Map<Integer, List<SplitTransfer>> splitTransfers = new LinkedHashMap<>();
 	private final DatePicker dateFromFilter = new DatePicker();
 	private final DatePicker dateToFilter = new DatePicker();
 	private final TextField amountFromFilter = new TextField();
@@ -471,6 +476,17 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 			@Override
 			protected void updateItem(Booking booking, boolean empty) {
 				super.updateItem(booking, empty);
+				List<SplitTransfer> transfers = empty || booking == null ? List.of()
+						: splitTransfers.getOrDefault(booking.getId(), List.of());
+				if (!transfers.isEmpty()) {
+					VBox links = new VBox(2);
+					for (SplitTransfer transfer : transfers) {
+						links.getChildren().add(createSplitTransferLine(booking, transfer));
+					}
+					setText(null);
+					setGraphic(links);
+					return;
+				}
 				if (empty || booking == null || trimToNull(booking.getCrossAccountName()) == null) {
 					setText(null);
 					setGraphic(null);
@@ -487,6 +503,33 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 				}
 			}
 		};
+	}
+
+	private HBox createSplitTransferLine(Booking parent, SplitTransfer transfer) {
+		BigDecimal amount = transfer.amount().abs().multiply(BigDecimal.valueOf(parent.getAmount().signum()));
+		Label amountLabel = new Label(" (" + amountFormat.format(amount) + " " + transfer.currency().name() + ")");
+		amountLabel.setMinWidth(Region.USE_PREF_SIZE);
+		Labeled accountLabel;
+		if (transfer.counterpartId() != null) {
+			Hyperlink link = new Hyperlink(transfer.accountName());
+			link.setPadding(Insets.EMPTY);
+			link.setOnAction(event -> {
+				Booking child = dbController.getByIdFull(Booking.class, transfer.bookingId());
+				if (child != null) {
+					navigateToCrossBooking(child);
+				}
+			});
+			accountLabel = link;
+		} else {
+			accountLabel = new Label(transfer.accountName());
+		}
+		accountLabel.setMinWidth(0);
+		accountLabel.setMaxWidth(Double.MAX_VALUE);
+		accountLabel.setTooltip(new Tooltip(transfer.accountName() + amountLabel.getText()));
+		HBox.setHgrow(accountLabel, Priority.ALWAYS);
+		HBox line = new HBox(accountLabel, amountLabel);
+		line.setAlignment(Pos.CENTER_LEFT);
+		return line;
 	}
 
 	private TableColumn<Booking, String> createCategoryColumn() {
@@ -594,6 +637,11 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 
 	@Override
 	protected void updateRowStyle(TableRow<Booking> row, Booking booking) {
+		int transfers = booking == null ? 0 : splitTransfers.getOrDefault(booking.getId(), List.of()).size();
+		double height = Math.max(70, 12 + transfers * 28);
+		row.setMinHeight(height);
+		row.setPrefHeight(height);
+		row.setMaxHeight(height);
 		row.getStyleClass().removeAll(BOOKING_PRENOTIFICATION);
 		if (booking != null && booking.isPrenotification()) {
 			row.getStyleClass().add(BOOKING_PRENOTIFICATION);
@@ -723,11 +771,19 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 	}
 
 	private void replaceBookingItems(List<Booking> bookingList) {
+		splitTransfers.clear();
+		if (parentPanel.getPageContext() == PageContext.ACCOUNTS_TRANSACTIONS) {
+			for (SplitTransfer transfer : dbController.getSplitTransfers(bookingList.stream().map(booking -> booking.getId()).toList())) {
+				splitTransfers.computeIfAbsent(transfer.parentId(), ignored -> new ArrayList<>()).add(transfer);
+			}
+		}
+		tableView.setFixedCellSize(splitTransfers.values().stream().anyMatch(transfers -> transfers.size() > 2) ? -1 : 70);
 		BookingRunningBalanceCalculator.applyTo(bookingList);
 		applyCompactColumnWidths();
 		replaceItems(bookingList);
 		updateTransactionCount();
 		refreshFilterChoices();
+		tableView.refresh();
 	}
 
 	/**

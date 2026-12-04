@@ -1,6 +1,7 @@
 package de.zft2.gbanking.gui.panel.account;
 
 import static de.zft2.gbanking.util.TextValues.trimToNull;
+import static de.zft2.gbanking.util.TextValues.trimToBlank;
 
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
@@ -26,6 +27,8 @@ import de.zft2.gbanking.gui.util.FormGridHelper;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
 import de.zft2.gbanking.gui.util.FxNodeSupport;
 import de.zft2.gbanking.gui.util.FxTableUtils;
+import de.zft2.gbanking.service.ServiceRegistry;
+import de.zft2.gbanking.service.booking.AutoSplitService;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -466,10 +469,16 @@ public class AccountDetailPanel extends AbstractReadonlyDetailPanel {
 
 	private boolean confirmAccountDeletion() {
 		String bankAccessInfo = getText(isOnlineAccount(currentAccount) ? "ALERT_ACCOUNT_DELETE_LINKED" : "ALERT_ACCOUNT_DELETE_NOT_LINKED");
+		String message = getText("ALERT_ACCOUNT_DELETE_TEXT", currentAccount.getAccountName(), bankAccessInfo);
+		List<String> splitRules = ServiceRegistry.getService(AutoSplitService.class).rulesTargetingAccount(currentAccount.getId())
+				.stream().map(rule -> trimToBlank(rule.getBookingRule().getName()) + " (ID " + rule.getId() + ")").toList();
+		if (!splitRules.isEmpty()) {
+			message += "\n\n" + getText("ALERT_ACCOUNT_DELETE_SPLIT_RULES", splitRules.size(), String.join("\n", splitRules));
+		}
 		ButtonType deleteButton = new ButtonType(getText("UI_BUTTON_DELETE"), ButtonBar.ButtonData.OK_DONE);
 		ButtonType cancelButton = new ButtonType(getText(UI_BUTTON_CANCEL), ButtonBar.ButtonData.CANCEL_CLOSE);
 		return DialogWindowSupport.showConfirmation(getOwnerWindow(), AlertType.WARNING, getText("ALERT_ACCOUNT_DELETE_TITLE"),
-				getText("ALERT_ACCOUNT_DELETE_HEADER"), getText("ALERT_ACCOUNT_DELETE_TEXT", currentAccount.getAccountName(), bankAccessInfo), deleteButton,
+				getText("ALERT_ACCOUNT_DELETE_HEADER"), message, deleteButton,
 				cancelButton);
 	}
 

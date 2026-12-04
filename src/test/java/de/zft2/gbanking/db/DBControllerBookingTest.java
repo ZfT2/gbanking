@@ -652,7 +652,7 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 	}
 
 	@Test
-	void selectedBookingOperationsShouldProcessMultipleParameterChunks() {
+	void selectedBookingOperationsShouldProcessMultipleParameterChunks() throws Exception {
 		BankAccess bankAccess = db.insertOrUpdate(TestDataFactory.createSampleBankAccess("44444444"));
 		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(bankAccess.getId()));
 		Category category = db.insertOrUpdate(TestDataFactory.createSampleCategory("Bulk"));
@@ -675,6 +675,30 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 		List<Booking> selectedBookings = db.getBookingsByIds(selectedIds);
 		assertEquals(901, selectedBookings.size());
 		assertEquals(bookingIds, selectedBookings.stream().map(booking -> booking.getId()).collect(java.util.stream.Collectors.toSet()));
+		BankAccount target = db.insertOrUpdate(TestDataFactory.createSampleAccount(bankAccess.getId()));
+		Set<Integer> splitParentIds = Set.of(selectedBookings.get(0).getId(), selectedBookings.get(900).getId());
+		for (Booking parent : selectedBookings.stream().filter(booking -> splitParentIds.contains(booking.getId())).toList()) {
+			Booking transfer = new Booking();
+			transfer.setAmount(BigDecimal.ONE);
+			transfer.setCrossAccountId(target.getId());
+			Booking remainder = new Booking();
+			remainder.setAmount(parent.getAmount().subtract(BigDecimal.ONE));
+			new de.zft2.gbanking.service.booking.BookingSplitService().saveSplitBookings(parent, List.of(transfer, remainder), Map.of());
+		}
+		var transfers = DatabaseQueryCounter.measure(() -> db.getSplitTransfers(selectedIds));
+		assertEquals(2, transfers.queryCount());
+		assertEquals(splitParentIds, transfers.result().stream().map(transfer -> transfer.parentId()).collect(java.util.stream.Collectors.toSet()));
+		assertEquals(splitParentIds, db.getSplitParentIds(selectedIds));
+		assertTrue(transfers.result().stream().allMatch(transfer -> transfer.counterpartId() != null && transfer.accountId() == target.getId()));
+		try (var statement = DBController.getConnection().createStatement();
+				var plan = statement.executeQuery("EXPLAIN QUERY PLAN " + String.format(DaoSqlStatements.dml("SQL_SELECT_SPLIT_TRANSFERS"),
+						selectedBookings.get(0).getId()))) {
+			StringBuilder details = new StringBuilder();
+			while (plan.next()) {
+				details.append(plan.getString("detail")).append('\n');
+			}
+			assertTrue(details.toString().contains("idx_booking_account (account_id=? AND parentBooking_id=?)"), details.toString());
+		}
 	}
 
 	@Test

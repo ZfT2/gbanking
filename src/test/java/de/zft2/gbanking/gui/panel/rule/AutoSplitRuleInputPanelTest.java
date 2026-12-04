@@ -4,8 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -14,6 +18,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -30,6 +35,9 @@ import de.zft2.gbanking.db.dao.CategoryRule;
 import de.zft2.gbanking.gui.JavaFxTestSupport;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.panel.overview.AutoSplitOverviewPanel;
+import de.zft2.gbanking.messages.Messages;
+import de.zft2.gbanking.service.BankingCapabilityService;
+import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.testdata.TestDataFactory;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -40,6 +48,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Alert.AlertType;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
 
@@ -47,6 +56,61 @@ class AutoSplitRuleInputPanelTest {
 
 	@RegisterExtension
 	static final TestDatabaseExtension database = new TestDatabaseExtension();
+
+	@AfterEach
+	void resetCapabilities() {
+		ServiceRegistry.removeService(BankingCapabilityService.class);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void persistsEligibleCounterAccountsAndRequiresExplicitCorrectionOfUnavailableTargets(boolean online) {
+		BankAccount target = TestDataFactory.createImportedAccount(null, "Loan");
+		target.setOfflineAccount(!online);
+		if (online) {
+			target.setBankAccessId(database.controller().insertOrUpdate(TestDataFactory.createSampleBankAccess("50010517")).getId());
+		}
+		database.controller().insertOrUpdate(target);
+		BankAccount retrievable = TestDataFactory.createImportedAccount(null, "Retrievable");
+		retrievable.setBankAccessId(target.getBankAccessId());
+		retrievable.setOfflineAccount(false);
+		database.controller().insertOrUpdate(retrievable);
+		BankingCapabilityService capabilities = mock(BankingCapabilityService.class);
+		ServiceRegistry.setService(BankingCapabilityService.class, capabilities);
+		when(capabilities.supportsAccountTransactions(any())).thenAnswer(invocation ->
+				invocation.<BankAccount>getArgument(0).getId() != target.getId());
+		JavaFxTestSupport.runFx(() -> {
+			AutoSplitOverviewPanel page = page();
+			AutoSplitRuleInputPanel editor = page.getRuleInputPanel();
+			AutoSplitRule template = new AutoSplitRule();
+			template.setItems(List.of(new Item(AmountType.FIXED, BigDecimal.TEN, null, null, null, target.getId()),
+					new Item(AmountType.REMAINDER, null, null, null, null)));
+			editor.showAssignment(template);
+			ComboBox<?> targets = counterTargets(editor);
+			assertEquals(target.getId(), assertInstanceOf(BankAccount.class, targets.getValue()).getId());
+			assertTrue(targets.getItems().stream().noneMatch(item -> item instanceof BankAccount account
+					&& account.getId() == retrievable.getId()));
+			button(editor, "UI_BUTTON_SAVE").fire();
+			AutoSplitRule saved = database.controller().getAllFull(AutoSplitRule.class).get(0);
+			assertEquals(target.getId(), saved.getItems().get(0).targetAccountId());
+			target.setClosedAt(java.time.LocalDate.of(2026, 6, 12));
+			database.controller().insertOrUpdate(target);
+			editor.showAssignment(saved);
+			targets = counterTargets(editor);
+			assertNull(targets.getValue());
+			assertTrue(targets.getItems().stream().noneMatch(item -> item instanceof BankAccount account
+					&& account.getId() == target.getId()));
+			try (var dialogs = mockStatic(DialogWindowSupport.class)) {
+				button(editor, "UI_BUTTON_SAVE").fire();
+				dialogs.verify(() -> DialogWindowSupport.showAlert(null, AlertType.WARNING,
+						BaseMessages.getTextStatic("ALERT_AUTO_REBOOKING_INVALID_TARGET")));
+				assertEquals(target.getId(), database.controller().getByIdFull(AutoSplitRule.class, saved.getId()).getItems().get(0).targetAccountId());
+			}
+			targets.getSelectionModel().selectFirst();
+			button(editor, "UI_BUTTON_SAVE").fire();
+			assertNull(database.controller().getByIdFull(AutoSplitRule.class, saved.getId()).getItems().get(0).targetAccountId());
+		});
+	}
 
 	@Test
 	void managesTwoOrMoreItemsAndOffersRemainderOnlyForTheLast() {
@@ -96,8 +160,8 @@ class AutoSplitRuleInputPanelTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"none", "inherit", "custom", "blank"})
-	void persistsCategoryChoicesAndEditablePurposeWithoutRequiringAnEditorCommit(String mode) {
+	@ValueSource(strings = {"none", "inherit", "custom", "customLabel", "blank"})
+	void persistsPurposeModesAndRequiresCustomTextWithoutAnEditorCommit(String mode) {
 		Category category = database.controller().insertOrUpdate(new Category("Category"));
 		JavaFxTestSupport.runFx(() -> {
 			AutoSplitOverviewPanel page = page();
@@ -114,20 +178,34 @@ class AutoSplitRuleInputPanelTest {
 			assertEquals(categories.getItems().get(0), categories.getValue());
 			categories.getSelectionModel().select(1);
 			ComboBox<?> purpose = purpose(first);
-			assertEquals(BaseMessages.getTextStatic("UI_AUTO_SPLIT_INHERIT_PURPOSE"), purpose.getValue());
+			assertEquals(3, purpose.getItems().size());
+			assertEquals(1, purpose.getSelectionModel().getSelectedIndex());
+			assertFalse(purpose.isEditable());
 			String expected = switch (mode) {
 			case "none", "blank" -> "";
 			case "inherit" -> null;
+			case "customLabel" -> BaseMessages.getTextStatic("UI_AUTO_SPLIT_INHERIT_PURPOSE");
 			default -> "Custom purpose";
 			};
 			if (mode.equals("none") || mode.equals("inherit")) {
 				purpose.getSelectionModel().select(mode.equals("none") ? 0 : 1);
 			} else {
-				purpose.getEditor().setText(mode.equals("blank") ? "  " : " Custom purpose ");
+				purpose.getSelectionModel().select(2);
+				assertTrue(purpose.isEditable());
+				purpose.getEditor().setText(mode.equals("blank") ? "  " : " " + expected + " ");
 			}
 			try (var dialogs = mockStatic(DialogWindowSupport.class)) {
 				button(editor, "UI_BUTTON_SAVE").fire();
-				dialogs.verifyNoInteractions();
+				if (mode.equals("blank")) {
+					dialogs.verify(() -> DialogWindowSupport.showAlert(null, AlertType.WARNING,
+							Messages.getInstance().getFormattedMessage("ALERT_AUTO_SPLIT_PURPOSE_REQUIRED", 1)));
+					assertTrue(database.controller().getAll(AutoSplitRule.class).isEmpty());
+					assertEquals("  ", purpose.getEditor().getText());
+					purpose.getSelectionModel().select(0);
+					button(editor, "UI_BUTTON_SAVE").fire();
+				} else {
+					dialogs.verifyNoInteractions();
+				}
 			}
 			AutoSplitRule saved = database.controller().getAllFull(AutoSplitRule.class).get(0);
 			assertEquals(category.getId(), saved.getItems().get(0).categoryId());
@@ -135,11 +213,70 @@ class AutoSplitRuleInputPanelTest {
 			assertEquals(expected, saved.getItems().get(0).purpose());
 			editor.showAssignment(saved);
 			List<Node> loaded = row(types(editor).get(0));
-			String display = expected == null ? BaseMessages.getTextStatic("UI_AUTO_SPLIT_INHERIT_PURPOSE") : expected;
-			if ("".equals(expected)) {
-				display = BaseMessages.getTextStatic("UI_AUTO_SPLIT_NO_PURPOSE");
+			ComboBox<?> loadedPurpose = purpose(loaded);
+			int expectedMode = switch (mode) {
+			case "none", "blank" -> 0;
+			case "inherit" -> 1;
+			default -> 2;
+			};
+			assertEquals(expectedMode, loadedPurpose.getSelectionModel().getSelectedIndex());
+			assertEquals(expected != null && !expected.isEmpty(), loadedPurpose.isEditable());
+			if (loadedPurpose.isEditable()) {
+				assertEquals(expected, loadedPurpose.getEditor().getText());
 			}
-			assertEquals(display, purpose(loaded).getValue());
+		});
+	}
+
+	@Test
+	void retainsCustomTextAcrossCommitAndPurposeModeChanges() {
+		JavaFxTestSupport.runFx(() -> {
+			AutoSplitOverviewPanel page = page();
+			AutoSplitRuleInputPanel editor = page.getRuleInputPanel();
+			AutoSplitRule template = new AutoSplitRule();
+			template.setItems(List.of(new Item(AmountType.FIXED, BigDecimal.TEN, null, null, null),
+					new Item(AmountType.REMAINDER, null, null, null, null)));
+			editor.showAssignment(template);
+			page.applyCss();
+			ComboBox<?> purpose = purpose(row(types(editor).get(0)));
+			purpose.getSelectionModel().select(2);
+			purpose.getEditor().setText("Principal payment");
+			purpose.commitValue();
+			assertEquals(2, purpose.getSelectionModel().getSelectedIndex());
+			purpose.getSelectionModel().select(0);
+			assertFalse(purpose.isEditable());
+			purpose.getSelectionModel().select(1);
+			assertFalse(purpose.isEditable());
+			purpose.getSelectionModel().select(2);
+			assertEquals("Principal payment", purpose.getEditor().getText());
+			TextField value = assertInstanceOf(TextField.class, row(types(editor).get(0)).get(2));
+			value.setText("10");
+			button(editor, "UI_BUTTON_SAVE").fire();
+			assertEquals("Principal payment", database.controller().getAllFull(AutoSplitRule.class).get(0).getItems().get(0).purpose());
+		});
+	}
+
+	@Test
+	void rejectsMissingRegexGroupBeforeSavingAndKeepsTheDraft() {
+		JavaFxTestSupport.runFx(() -> {
+			AutoSplitOverviewPanel page = page();
+			AutoSplitRuleInputPanel editor = page.getRuleInputPanel();
+			AutoSplitRule template = new AutoSplitRule();
+			template.getBookingRule().setFilterPurposeIsRegex(true);
+			template.getBookingRule().setFilterPurposes(List.of("Fee (?<fee>[0-9,]+)"));
+			template.setItems(List.of(new Item(AmountType.REGEX, null, "Fee", null, null),
+					new Item(AmountType.REMAINDER, null, null, null, null)));
+			editor.showAssignment(template);
+			TextField value = assertInstanceOf(TextField.class, row(types(editor).get(0)).get(2));
+			try (var dialogs = mockStatic(DialogWindowSupport.class)) {
+				button(editor, "UI_BUTTON_SAVE").fire();
+				dialogs.verify(() -> DialogWindowSupport.showAlert(null, AlertType.WARNING,
+						Messages.getInstance().getFormattedMessage("ALERT_AUTO_SPLIT_UNKNOWN_GROUP", new Object[] {1, "Fee"})));
+				assertTrue(database.controller().getAll(BookingRule.class).isEmpty());
+				assertEquals("Fee", value.getText());
+				value.setText("fee");
+				button(editor, "UI_BUTTON_SAVE").fire();
+			}
+			assertEquals("fee", database.controller().getAllFull(AutoSplitRule.class).get(0).getItems().get(0).regexGroup());
 		});
 	}
 
@@ -216,6 +353,14 @@ class AutoSplitRuleInputPanelTest {
 		List<ComboBox<?>> types = types(editor);
 		List<Node> reference = row(types.get(types.size() - 1));
 		GridPane grid = (GridPane) types.get(0).getParent();
+		List<Node> headers = grid.getChildren().stream().filter(node -> Integer.valueOf(0).equals(GridPane.getRowIndex(node))).toList();
+		assertEquals(List.of("", "Typ", "Wert", "Kategorie", "Verwendungszweck", "Gegenkonto (Umbuchung)"),
+				headers.stream().map(node -> ((Label) node).getText()).toList());
+		assertTrue(((Region) reference.get(2)).getWidth() < 180);
+		assertTrue(((Region) reference.get(5)).getWidth() >= 260);
+		for (Node header : headers) {
+			assertEquals(reference.get(GridPane.getColumnIndex(header)).getLayoutX(), header.getLayoutX(), 0.1);
+		}
 		for (ComboBox<?> type : types) {
 			for (Node field : row(type)) {
 				int column = GridPane.getColumnIndex(field);
@@ -225,10 +370,10 @@ class AutoSplitRuleInputPanelTest {
 			}
 			assertTrue(type.getWidth() >= type.prefWidth(-1));
 		}
-		if (reference.size() > 6) {
-			assertEquals(grid.getWidth(), reference.get(6).getBoundsInParent().getMaxX(), 0.1);
+		if (reference.size() > 7) {
+			assertEquals(grid.getWidth(), reference.get(7).getBoundsInParent().getMaxX(), 0.1);
 		} else {
-			Region plus = (Region) reference.get(5);
+			Region plus = (Region) reference.get(6);
 			assertEquals(plus.getWidth() + grid.getHgap(), grid.getWidth() - plus.getBoundsInParent().getMaxX(), 0.1);
 		}
 	}
@@ -247,6 +392,12 @@ class AutoSplitRuleInputPanelTest {
 				.sorted(Comparator.comparingInt(combo -> GridPane.getRowIndex(combo))).toList();
 	}
 
+	private ComboBox<?> counterTargets(Parent editor) {
+		return editor.lookupAll(".combo-box").stream().map(node -> (ComboBox<?>) node)
+				.filter(combo -> BaseMessages.getTextStatic("UI_TABLE_CROSS_ACCOUNT").equals(combo.getAccessibleText())
+						&& Integer.valueOf(1).equals(GridPane.getRowIndex(combo))).findFirst().orElseThrow();
+	}
+
 	private List<Node> row(ComboBox<?> type) {
 		return type.getParent().getChildrenUnmodifiable().stream()
 				.filter(node -> Objects.equals(GridPane.getRowIndex(node), GridPane.getRowIndex(type))).toList();
@@ -263,7 +414,7 @@ class AutoSplitRuleInputPanelTest {
 
 	private ComboBox<?> purpose(List<Node> row) {
 		return row.stream().filter(ComboBox.class::isInstance).map(node -> (ComboBox<?>) node)
-				.filter(combo -> combo.isEditable()).findFirst().orElseThrow();
+				.filter(combo -> BaseMessages.getTextStatic("UI_LABEL_PURPOSE").equals(combo.getAccessibleText())).findFirst().orElseThrow();
 	}
 
 	private Button button(Parent editor, String key) {

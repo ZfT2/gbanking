@@ -32,9 +32,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.db.TestDatabaseExtension;
+import de.zft2.gbanking.db.DatabaseQueryCounter;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.enu.AccountType;
+import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.gui.GuiContext;
@@ -58,12 +60,14 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableRow;
+import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TabPane;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 
 /**
  * Tests the transaction count of the transaction list panel.
@@ -105,6 +109,91 @@ class TransactionListPanelTest {
 			} finally {
 				GuiContext.setStockTransactionNavigationHandler(null);
 			}
+		});
+	}
+
+	@ParameterizedTest
+	@CsvSource({"-1,1", "-1,3", "1,3"})
+	void splitTransferLinksShowParentSignedAmountsAndNavigateIndividuallyWithoutClipping(int sign, int transferCount) {
+		var db = database.controller();
+		BankAccount source = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		BankAccount target = TestDataFactory.createSampleAccount(null);
+		target.setAccountName("Principal target");
+		db.insertOrUpdate(target);
+		BankAccount otherTarget = TestDataFactory.createSampleAccount(null);
+		otherTarget.setAccountName("Other target");
+		db.insertOrUpdate(otherTarget);
+		Booking parent = TestDataFactory.createSampleBooking(source.getId());
+		parent.setAmount(new BigDecimal("189.76").multiply(BigDecimal.valueOf(sign)));
+		parent.setBookingType(BookingType.fromAmount(parent.getAmount()));
+		parent.setCrossAccountId(null);
+		parent.setCrossBookingId(null);
+		db.insertOrUpdate(parent);
+		List<Booking> children = new java.util.ArrayList<>();
+		for (String amount : List.of("100.00", "62.62", "3.50", "23.64")) {
+			Booking child = new Booking();
+			child.setAmount(new BigDecimal(amount).multiply(BigDecimal.valueOf(sign)));
+			if (children.size() < transferCount) {
+				child.setCrossAccountId(children.size() < 2 ? target.getId() : otherTarget.getId());
+			}
+			children.add(child);
+		}
+		new BookingSplitService().saveSplitBookings(parent, children, java.util.Map.of());
+		var transfers = db.getSplitTransfers(List.of(parent.getId()));
+		assertEquals(transferCount, transfers.size());
+		assertTrue(db.getSplitTransfers(List.of(Integer.MAX_VALUE)).isEmpty());
+		JavaFxTestSupport.runFx(() -> {
+			AccountsTransactionsOverviewPanel overview = new AccountsTransactionsOverviewPanel();
+			TransactionListPanel panel = overview.getTransactionListPanel();
+			var loading = DatabaseQueryCounter.measure(() -> {
+				panel.updateModelBooking(List.of(parent));
+				return null;
+			});
+			assertEquals(1, loading.countOfStatementsContaining("WHERE parent.id IN"));
+			layoutInScene(overview, 1600);
+			Hyperlink first = panel.lookupAll(".hyperlink").stream().filter(Hyperlink.class::isInstance)
+					.map(Hyperlink.class::cast).filter(link -> "Principal target".equals(link.getText())).findFirst().orElseThrow();
+			VBox lines = (VBox) first.getParent().getParent();
+			assertEquals(transferCount, lines.getChildren().size());
+			List<Hyperlink> links = new java.util.ArrayList<>();
+			List<String> expectedAmounts = List.of("100,00", "62,62", "3,50");
+			for (int index = 0; index < transferCount; index++) {
+				HBox line = (HBox) lines.getChildren().get(index);
+				links.add((Hyperlink) line.getChildren().get(0));
+				assertEquals(" (" + (sign < 0 ? "-" : "") + expectedAmounts.get(index) + " EUR)",
+						((Label) line.getChildren().get(1)).getText());
+			}
+			TableRow<?> row = panel.lookupAll(".table-row-cell").stream().filter(TableRow.class::isInstance)
+					.map(TableRow.class::cast).filter(item -> item.getItem() == parent).findFirst().orElseThrow();
+			assertTrue(row.getHeight() >= Math.max(70, 12 + transferCount * 28));
+			assertTrue(lines.localToScene(lines.getBoundsInLocal()).getMaxY()
+					<= row.localToScene(row.getBoundsInLocal()).getMaxY());
+			TableView<?> table = (TableView<?>) panel.lookup(".table-view");
+			assertEquals(0, DatabaseQueryCounter.count(() -> {
+				table.refresh();
+				panel.applyCss();
+				panel.layout();
+			}));
+			for (int index = 0; index < links.size(); index++) {
+				links.get(index).fire();
+				assertEquals(transfers.get(index).accountId(), overview.getSelectedAccount().getId());
+				assertEquals(transfers.get(index).counterpartId(), panel.getSelectedItem().getId());
+			}
+			db.delete(db.getById(Booking.class, transfers.get(0).counterpartId()), null);
+			panel.updateModelBooking(List.of(parent));
+			panel.applyCss();
+			panel.layout();
+			assertTrue(panel.lookupAll(".label").stream().filter(Label.class::isInstance)
+					.map(Label.class::cast).anyMatch(label -> "Principal target".equals(label.getText())));
+			assertNull(db.getSplitTransfers(List.of(parent.getId())).get(0).counterpartId());
+			Booking ordinary = createBooking("Ordinary payment");
+			ordinary.setId(Integer.MAX_VALUE);
+			panel.updateModelBooking(List.of(ordinary));
+			panel.applyCss();
+			panel.layout();
+			assertEquals(70, table.getFixedCellSize());
+			assertTrue(panel.lookupAll(".hyperlink").stream().filter(Hyperlink.class::isInstance)
+					.map(Hyperlink.class::cast).noneMatch(link -> "Principal target".equals(link.getText())));
 		});
 	}
 
@@ -297,7 +386,7 @@ class TransactionListPanelTest {
 
 	private static Booking createBooking(String purpose) {
 		Booking booking = new Booking();
-		booking.setId(1);
+		booking.setId(Integer.MAX_VALUE);
 		booking.setAccountId(1);
 		booking.setDateBooking(LocalDate.of(2026, Month.JANUARY, 15));
 		booking.setPurpose(purpose);

@@ -345,6 +345,13 @@ BEGIN
   SELECT RAISE(FAIL, "invalid booking parent or cross-booking relation");
 END;
 
+[SQL_SETUP_CREATE_TRIGGER_BOOKING_ACCOUNT_DELETE]
+CREATE TRIGGER delete_bookings_before_account_delete
+BEFORE DELETE ON bankAccount
+BEGIN
+  DELETE FROM booking WHERE account_id = OLD.id;
+END;
+
 [SQL_SETUP_CREATE_TRIGGER_BOOKING_CROSS_REFERENCE_DELETE]
 CREATE TRIGGER IF NOT EXISTS set_null_booking_cross_reference_delete
 AFTER DELETE ON booking

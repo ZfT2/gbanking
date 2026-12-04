@@ -26,7 +26,8 @@ public class StatementsLogicAutoSplitRule extends StatementsLogicDefault<AutoSpl
 						statement.setString(5, item.regexGroup());
 						statement.setObject(6, item.categoryId(), Types.INTEGER);
 						statement.setString(7, item.purpose());
-						statement.setTimestamp(8, TypeConverter.toSqlTimestampNow());
+						statement.setObject(8, item.targetAccountId(), Types.INTEGER);
+						statement.setTimestamp(9, TypeConverter.toSqlTimestampNow());
 					});
 			return rule;
 		} catch (SQLException exception) {

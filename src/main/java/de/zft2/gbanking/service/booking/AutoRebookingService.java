@@ -114,7 +114,7 @@ public class AutoRebookingService extends AbstractDbService {
 			return Result.empty();
 		}
 		return dbController.executeInTransaction(() -> applyRules(
-				() -> dbController.getAutoRebookingCandidates(bookings.stream().map(booking -> booking.getId()).toList()), Mode.NEW_BOOKINGS));
+				() -> dbController.getAutoSplitCandidates(bookings.stream().map(booking -> booking.getId()).toList()), Mode.NEW_BOOKINGS));
 	}
 
 	public Result apply(LocalDate from, LocalDate to, Collection<BankAccount> accounts) {
@@ -130,7 +130,8 @@ public class AutoRebookingService extends AbstractDbService {
 			throw new GBankingException(getText("ALERT_AUTO_REBOOKING_INVALID_SCOPE"));
 		}
 		return dbController.executeInTransaction(() -> applyRules(
-				() -> dbController.getAutoRebookingCandidates(accounts.stream().map(account -> account.getId()).toList(), from, to),
+				() -> splitsOnly ? dbController.getAutoSplitCandidates(accounts.stream().map(account -> account.getId()).toList(), from, to)
+						: dbController.getAutoRebookingCandidates(accounts.stream().map(account -> account.getId()).toList(), from, to),
 				splitsOnly ? Mode.SPLITS : Mode.TRANSFERS));
 	}
 
@@ -139,6 +140,7 @@ public class AutoRebookingService extends AbstractDbService {
 		List<CompiledRule> rules = compileRules(invalidRules);
 		Set<Integer> invalidSplits = new LinkedHashSet<>();
 		List<AutoSplitService.CompiledRule> splits = ServiceRegistry.getService(AutoSplitService.class).compileRules(invalidSplits);
+		Predicate<Booking> reservedForSplit = ServiceRegistry.getService(AutoSplitService.class).matchingActiveRules();
 		List<Integer> failedSplits = new ArrayList<>();
 		Map<Integer, BankAccount> accounts = new HashMap<>();
 		Map<Integer, Boolean> eligibleTargets = new HashMap<>();
@@ -155,7 +157,7 @@ public class AutoRebookingService extends AbstractDbService {
 		}
 		for (Booking booking : candidates.get()) {
 			CancellationSupport.throwIfCancellationRequested();
-			Result result = applyCandidate(booking, rules, splits, accounts, eligibleTargets, mode);
+			Result result = applyCandidate(booking, rules, splits, accounts, eligibleTargets, reservedForSplit, mode);
 			created += result.created();
 			splitBookings += result.splitBookings();
 			conflicts.addAll(result.conflicts());
@@ -180,19 +182,21 @@ public class AutoRebookingService extends AbstractDbService {
 	}
 
 	private Result applyCandidate(Booking booking, List<CompiledRule> rules, List<AutoSplitService.CompiledRule> splits,
-			Map<Integer, BankAccount> accounts, Map<Integer, Boolean> eligibleTargets, Mode mode) {
+			Map<Integer, BankAccount> accounts, Map<Integer, Boolean> eligibleTargets, Predicate<Booking> reservedForSplit, Mode mode) {
 		if (RebookingRules.hasCancellationSignal(booking) || booking.getForeignCurrencyDetails() != null) {
 			return Result.empty();
 		}
 		List<CompiledRule> matches = rules.stream().filter(rule -> rule.matches().test(booking)).toList();
 		List<AutoSplitService.CompiledRule> splitMatches = splits.stream().filter(rule -> rule.matches().test(booking)).toList();
-		if (matches.size() > 1 || splitMatches.size() > 1 || !matches.isEmpty() && !splitMatches.isEmpty()) {
+		boolean splitReserved = reservedForSplit.test(booking);
+		if (matches.size() > 1 || splitMatches.size() > 1 || !matches.isEmpty() && splitReserved) {
 			return new Result(0, List.of(booking.getId()), List.of());
 		}
 		if (mode != Mode.TRANSFERS && !splitMatches.isEmpty()) {
 			return applySplit(booking, splitMatches.get(0));
 		}
-		return mode == Mode.SPLITS || matches.isEmpty() ? Result.empty()
+		return mode == Mode.SPLITS || matches.isEmpty() || splitReserved || booking.getCrossAccountId() != null
+				|| BookingType.isRebooking(booking.getBookingType()) ? Result.empty()
 				: applySingleMatch(booking, matches.get(0).assignment(), accounts, eligibleTargets);
 	}
 
@@ -222,7 +226,7 @@ public class AutoRebookingService extends AbstractDbService {
 		return new Result(1, List.of(), List.of());
 	}
 
-	private static boolean canTransferBetween(BankAccount source, BankAccount target) {
+	static boolean canTransferBetween(BankAccount source, BankAccount target) {
 		if (!isUsableAccount(source) || !isUsableAccount(target) || source.getId() == target.getId()) {
 			return false;
 		}

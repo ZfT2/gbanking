@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -39,6 +40,8 @@ import de.zft2.gbanking.rebooking.RebookingLinkWriter;
 import de.zft2.gbanking.rebooking.RebookingRules;
 import de.zft2.gbanking.service.AbstractDbService;
 import de.zft2.gbanking.service.ServiceRegistry;
+import de.zft2.gbanking.service.booking.AutoSplitService;
+import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.service.importproperties.ImportPropertiesSynchronizationService;
 import de.zft2.gbanking.service.stock.StockSettlementLinkService;
 import de.zft2.gbanking.util.AppPaths;
@@ -74,11 +77,12 @@ final class RebookingService extends AbstractDbService {
 	RebookingAssignmentSummary detectRebookings(LocalDate dateFrom, LocalDate dateTo,
 			Collection<BankAccount> anchorAccounts) {
 		RebookingSearchScope scope = createManualSearchScope(dateFrom, dateTo, anchorAccounts);
-		RebookingAssignmentSummary summary = detectRebookingLinks(scope);
+		RebookingDetectionContext context = detectRebookingCandidates(scope, false);
+		RebookingAssignmentSummary summary = context.isEmpty() ? RebookingAssignmentSummary.empty() : collectDetectedRebookingLinks(context);
 		if (scope == null) {
 			return summary;
 		}
-		Set<Integer> reservedIds = new HashSet<>();
+		Set<Integer> reservedIds = new HashSet<>(context.splitProtectedIds());
 		for (DetectedRebookingPair pair : summary.pairs()) {
 			reservedIds.add(pair.booking().getId());
 			reservedIds.add(pair.crossBooking().getId());
@@ -109,10 +113,17 @@ final class RebookingService extends AbstractDbService {
 			Collection<BankAccount> anchorAccounts) {
 		RebookingDetectionContext detectionContext = detectRebookingCandidates(
 				createManualSearchScope(dateFrom, dateTo, anchorAccounts), true);
-		if (detectionContext.isEmpty()) {
-			return MissingRebookingCreationSummary.empty();
-		}
-		return collectMissingRebookingCreations(detectionContext);
+		MissingRebookingCreationSummary summary = detectionContext.isEmpty()
+				? MissingRebookingCreationSummary.empty() : collectMissingRebookingCreations(detectionContext);
+		Set<Integer> protectedIds = new HashSet<>(detectionContext.splitProtectedIds());
+		protectedIds.retainAll(detectionContext.anchorBookingIds());
+		return withSplitProtectionCounts(summary, protectedIds);
+	}
+
+	private MissingRebookingCreationSummary withSplitProtectionCounts(MissingRebookingCreationSummary summary, Set<Integer> protectedIds) {
+		int splitCount = dbController.getSplitParentIds(protectedIds).size();
+		return new MissingRebookingCreationSummary(summary.candidates(), summary.routeSummaries(),
+				splitCount, protectedIds.size() - splitCount);
 	}
 
 	int createMissingRebookings(MissingRebookingCreationSummary summary) {
@@ -120,15 +131,17 @@ final class RebookingService extends AbstractDbService {
 			return 0;
 		}
 
-		int createdBookings = 0;
-		Set<Integer> processedBookingIds = new HashSet<>();
-		for (MissingRebookingCandidate candidate : summary.candidates()) {
-			if (processedBookingIds.add(candidate.sourceBooking().getId())
-					&& createMissingCounterBooking(candidate)) {
-				createdBookings++;
+		return dbController.executeInTransaction(() -> {
+			int createdBookings = 0;
+			Set<Integer> processedBookingIds = new HashSet<>();
+			for (MissingRebookingCandidate candidate : summary.candidates()) {
+				if (processedBookingIds.add(candidate.sourceBooking().getId())
+						&& createMissingCounterBooking(candidate)) {
+					createdBookings++;
+				}
 			}
-		}
-		return createdBookings;
+			return createdBookings;
+		});
 	}
 
 	int persistDetectedRebookingLinks(RebookingAssignmentSummary summary) {
@@ -136,19 +149,43 @@ final class RebookingService extends AbstractDbService {
 			return 0;
 		}
 
-		int linkedBookings = 0;
-		Set<String> processedPairs = new HashSet<>();
-		for (DetectedRebookingPair pair : summary.pairs()) {
-			Booking booking = pair.booking();
-			Booking crossBooking = pair.crossBooking();
-			if (canPersistRebookingPair(booking, crossBooking)
-					&& processedPairs.add(pairKey(booking, crossBooking))) {
-				linkRebookingPair(booking, crossBooking);
-				linkedBookings++;
+		return dbController.executeInTransaction(() -> {
+			int linkedBookings = 0;
+			Set<String> processedPairs = new HashSet<>();
+			for (DetectedRebookingPair pair : summary.pairs()) {
+				Booking booking = dbController.getByIdFull(Booking.class, pair.booking().getId());
+				Booking crossBooking = dbController.getByIdFull(Booking.class, pair.crossBooking().getId());
+				if (canPersistRebookingPair(booking, crossBooking)
+						&& processedPairs.add(pairKey(booking, crossBooking))) {
+					ensureNotSplitProtected(List.of(booking, crossBooking));
+					if (booking.getAmount().compareTo(pair.booking().getAmount()) != 0
+							|| crossBooking.getAmount().compareTo(pair.crossBooking().getAmount()) != 0
+							|| booking.getAccountId() != pair.booking().getAccountId()
+							|| crossBooking.getAccountId() != pair.crossBooking().getAccountId()
+							|| hasDifferentCounterpart(booking, crossBooking) || hasDifferentCounterpart(crossBooking, booking)) {
+						throw new GBankingException(getText("ALERT_REBOOKING_CREATE_STALE", booking.getId()));
+					}
+					linkRebookingPair(booking, crossBooking);
+					linkedBookings++;
+				}
 			}
+			ensureNotSplitProtected(dbController.getBookingsByIds(
+					summary.stockAssignments().stream().map(assignment -> assignment.bookingId()).toList()));
+			return linkedBookings + ServiceRegistry.getService(StockSettlementLinkService.class)
+					.persistAssignments(summary.stockAssignments());
+		});
+	}
+
+	private static boolean hasDifferentCounterpart(Booking booking, Booking target) {
+		return booking.getCrossBookingId() != null && booking.getCrossBookingId() != target.getId()
+				|| booking.getCrossAccountId() != null && booking.getCrossAccountId() != target.getAccountId();
+	}
+
+	private void ensureNotSplitProtected(Collection<Booking> bookings) {
+		Set<Integer> protectedIds = ServiceRegistry.getService(AutoSplitService.class).protectedBookingIds(bookings);
+		if (!protectedIds.isEmpty()) {
+			throw new GBankingException(withSplitProtectionCounts(MissingRebookingCreationSummary.empty(), protectedIds).splitProtectionText());
 		}
-		return linkedBookings + ServiceRegistry.getService(StockSettlementLinkService.class)
-				.persistAssignments(summary.stockAssignments());
 	}
 
 	int releaseRebookingLinks(Collection<Booking> bookings) {
@@ -183,10 +220,12 @@ final class RebookingService extends AbstractDbService {
 		Map<Integer, Integer> originalCrossAccountIds = new HashMap<>();
 		Map<Integer, String> originalPurposes = new HashMap<>();
 		Set<Integer> anchorBookingIds = new HashSet<>(searchScope.anchorBookingIds());
+		Set<Integer> splitProtectedIds = new HashSet<>();
 		List<BankAccount> accounts = loadAccountsForRebookingCheck(searchScope, anchorBookingIds,
-				originalCrossBookingIds, originalCrossAccountIds, originalPurposes, includeAccountsWithoutBookings);
+				originalCrossBookingIds, originalCrossAccountIds, originalPurposes, includeAccountsWithoutBookings, splitProtectedIds);
 		if (anchorBookingIds.isEmpty() || accounts.size() < 2) {
-			return RebookingDetectionContext.empty();
+			return new RebookingDetectionContext(List.of(), anchorBookingIds, originalCrossBookingIds,
+					originalCrossAccountIds, splitProtectedIds);
 		}
 
 		List<TransferPropertiesFileSnapshot> fileSnapshots = List.of();
@@ -204,7 +243,7 @@ final class RebookingService extends AbstractDbService {
 		restoreOriginalPurposes(accounts, originalPurposes);
 
 		return new RebookingDetectionContext(accounts, anchorBookingIds, originalCrossBookingIds,
-				originalCrossAccountIds);
+				originalCrossAccountIds, splitProtectedIds);
 	}
 
 	private static BiPredicate<BankAccount, BankAccount> createMissingRecipientRoute(Collection<BankAccess> bankAccesses) {
@@ -228,26 +267,22 @@ final class RebookingService extends AbstractDbService {
 	private List<BankAccount> loadAccountsForRebookingCheck(RebookingSearchScope searchScope,
 			Set<Integer> anchorBookingIds, Map<Integer, Integer> originalCrossBookingIds,
 			Map<Integer, Integer> originalCrossAccountIds, Map<Integer, String> originalPurposes,
-			boolean includeAccountsWithoutBookings) {
+			boolean includeAccountsWithoutBookings, Set<Integer> splitProtectedIds) {
 		List<BankAccount> accounts = dbController.getAll(BankAccount.class);
 		if (accounts == null || accounts.isEmpty()) {
 			return List.of();
 		}
 
-		return getAccountsWithCandidateBookings(searchScope, anchorBookingIds, originalCrossBookingIds,
-				originalCrossAccountIds, originalPurposes, includeAccountsWithoutBookings, accounts);
-	}
-
-	private List<BankAccount> getAccountsWithCandidateBookings(RebookingSearchScope searchScope,
-			Set<Integer> anchorBookingIds, Map<Integer, Integer> originalCrossBookingIds,
-			Map<Integer, Integer> originalCrossAccountIds, Map<Integer, String> originalPurposes,
-			boolean includeAccountsWithoutBookings, List<BankAccount> accounts) {
+		Predicate<Booking> splitRules = ServiceRegistry.getService(AutoSplitService.class).matchingActiveRules();
 		List<BankAccount> candidateAccounts = new ArrayList<>();
 		for (BankAccount account : accounts) {
 			prepareAccountForBookingCore(account);
 			List<Booking> bookings = getAccountBookings(account.getId(), searchScope.searchFrom(),
 					searchScope.searchTo());
 			collectAnchorBookings(searchScope, anchorBookingIds, account, bookings);
+			Set<Integer> protectedIds = ServiceRegistry.getService(AutoSplitService.class).protectedBookingIds(bookings, splitRules);
+			splitProtectedIds.addAll(protectedIds);
+			bookings.removeIf(booking -> protectedIds.contains(booking.getId()));
 			if (bookings.isEmpty()) {
 				if (includeAccountsWithoutBookings) {
 					account.setBookings(bookings);
@@ -332,8 +367,17 @@ final class RebookingService extends AbstractDbService {
 
 	private boolean createMissingCounterBooking(MissingRebookingCandidate candidate) {
 		Booking sourceBooking = dbController.getByIdFull(Booking.class, candidate.sourceBooking().getId());
-		return rebookingLinkWriter.linkWithCounterBooking(sourceBooking, candidate.sourceAccount(),
-				candidate.targetAccount()) != null;
+		if (sourceBooking == null || sourceBooking.getAmount().compareTo(candidate.sourceBooking().getAmount()) != 0) {
+			throw new GBankingException(getText("ALERT_REBOOKING_CREATE_STALE", candidate.sourceBooking().getId()));
+		}
+		ensureNotSplitProtected(List.of(sourceBooking));
+		BankAccount sourceAccount = dbController.getById(BankAccount.class, candidate.sourceAccount().getId());
+		BankAccount targetAccount = dbController.getById(BankAccount.class, candidate.targetAccount().getId());
+		if (sourceAccount == null || targetAccount == null || sourceAccount.getBaseCurrency() != targetAccount.getBaseCurrency()
+				|| rebookingLinkWriter.linkWithCounterBooking(sourceBooking, sourceAccount, targetAccount) == null) {
+			throw new GBankingException(getText("ALERT_REBOOKING_CREATE_STALE", sourceBooking.getId()));
+		}
+		return true;
 	}
 
 	private void linkRebookingPair(Booking booking, Booking crossBooking) {
@@ -526,6 +570,8 @@ final class RebookingService extends AbstractDbService {
 	private static boolean canPersistRebookingPair(Booking booking, Booking crossBooking) {
 		return booking != null && crossBooking != null && booking.getId() > 0
 				&& crossBooking.getId() > 0 && booking.getId() != crossBooking.getId()
+				&& booking.getParentBookingId() == null && crossBooking.getParentBookingId() == null
+				&& !booking.isPrenotification() && !crossBooking.isPrenotification()
 				&& booking.getForeignCurrencyDetails() == null
 				&& crossBooking.getForeignCurrencyDetails() == null
 				&& !RebookingRules.isForbiddenSameAccountRebooking(booking.getAccountId(),
@@ -717,10 +763,10 @@ final class RebookingService extends AbstractDbService {
 
 	private record RebookingDetectionContext(List<BankAccount> accounts, Set<Integer> anchorBookingIds,
 			Map<Integer, Integer> originalCrossBookingIds,
-			Map<Integer, Integer> originalCrossAccountIds) {
+			Map<Integer, Integer> originalCrossAccountIds, Set<Integer> splitProtectedIds) {
 
 		static RebookingDetectionContext empty() {
-			return new RebookingDetectionContext(List.of(), Set.of(), Map.of(), Map.of());
+			return new RebookingDetectionContext(List.of(), Set.of(), Map.of(), Map.of(), Set.of());
 		}
 
 		boolean isEmpty() {

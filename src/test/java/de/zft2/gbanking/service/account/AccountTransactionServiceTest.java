@@ -3,6 +3,8 @@ package de.zft2.gbanking.service.account;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -66,6 +68,9 @@ import de.zft2.gbanking.rebooking.RebookingAssignmentSummary;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
 import de.zft2.gbanking.service.Service;
 import de.zft2.gbanking.service.ServiceRegistry;
+import de.zft2.gbanking.service.booking.AutoSplitService;
+import de.zft2.gbanking.service.booking.BookingSplitService;
+import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.service.ServiceStubbingUtil;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
@@ -551,6 +556,83 @@ class AccountTransactionServiceTest {
 		assertEquals(account.getIban(), createdCounterBooking.getRecipient().getIban());
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"rule", "split", "invalid"})
+	void splitProtectionRejectsStaleCreationAndAssignmentPreviewsAndReportsSeparateCounts(String protection) {
+		AccountTransactionService service = new AccountTransactionService();
+		BankAccount source = createAccount("DE12345678901234567890", "Source");
+		BankAccount target = createAccount("DE22222222222222222222", "Target");
+		target.setOfflineAccount(true);
+		dbController.insertOrUpdate(target);
+		Booking parent = createBooking(source, "Loan payment", new BigDecimal("-42.00"), Source.ONLINE);
+		parent.setCrossAccountId(target.getId());
+		parent.setBookingType(BookingType.REBOOKING_OUT);
+		dbController.insertOrUpdate(parent);
+		Booking previewSource = dbController.getByIdFull(Booking.class, parent.getId());
+		MissingRebookingCreationSummary stale = new MissingRebookingCreationSummary(
+				List.of(new de.zft2.gbanking.rebooking.MissingRebookingCandidate(previewSource, source, target)), List.of());
+		AutoSplitRule rule = new AutoSplitRule();
+		rule.getBookingRule().setBankAccountList(List.of(source));
+		rule.setItems(List.of(new Item(AmountType.FIXED, new BigDecimal("invalid".equals(protection) ? "50" : "10"),
+				null, null, null, target.getId()), new Item(AmountType.REMAINDER, null, null, null, null)));
+		AutoSplitService splits = new AutoSplitService();
+		splits.saveRule(rule);
+		if ("split".equals(protection)) {
+			assertEquals(1, splits.apply(parent.getDateBooking(), parent.getDateBooking(), List.of(source)).splitBookings());
+			dbController.delete(rule, null);
+		} else if ("invalid".equals(protection)) {
+			assertEquals(List.of(parent.getId()), splits.apply(parent.getDateBooking(), parent.getDateBooking(), List.of(source)).failedSplits());
+		}
+		GBankingException failure = assertThrows(GBankingException.class, () -> service.createMissingRebookings(stale));
+		MissingRebookingCreationSummary protectedSummary = service.detectMissingRebookings(parent.getDateBooking(),
+				parent.getDateBooking(), List.of(source));
+		assertEquals(0, protectedSummary.candidateCount());
+		assertEquals("split".equals(protection) ? 1 : 0, protectedSummary.splitBookingCount());
+		assertEquals("split".equals(protection) ? 0 : 1, protectedSummary.pendingSplitBookingCount());
+		assertEquals(protectedSummary.splitProtectionText(), failure.getMessage());
+		assertEquals(0, service.detectRebookings(parent.getDateBooking(), parent.getDateBooking(), List.of(source)).pairCount());
+		Booking deposit = dbController.insertOrUpdate(createBooking(target, "Existing full payment", new BigDecimal("42.00"), Source.ONLINE));
+		RebookingAssignmentSummary stalePair = new RebookingAssignmentSummary(List.of(new DetectedRebookingPair(previewSource, deposit)), List.of());
+		assertThrows(GBankingException.class, () -> service.persistDetectedRebookingLinks(stalePair));
+		assertNull(dbController.getById(Booking.class, parent.getId()).getCrossBookingId());
+		assertNull(dbController.getById(Booking.class, deposit.getId()).getCrossBookingId());
+		assertEquals("split".equals(protection) ? 2 : 1, dbController.getAllByParentFull(Booking.class, target.getId()).size());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void splitProtectionCountsSeparateExistingSplitsFromPendingRulesWithinTheSelectedScope(boolean manual) {
+		BankAccount source = createAccount("DE12345678901234567890", "Source");
+		BankAccount other = createAccount("DE22222222222222222222", "Other");
+		AutoSplitRule rule = new AutoSplitRule();
+		rule.getBookingRule().setBankAccountList(List.of(source, other));
+		rule.setItems(List.of(new Item(AmountType.FIXED, BigDecimal.TEN, null, null, null),
+				new Item(AmountType.REMAINDER, null, null, null, null)));
+		AutoSplitService splits = new AutoSplitService();
+		splits.saveRule(rule);
+		Booking parent = dbController.insertOrUpdate(createBooking(source, "Already split", new BigDecimal("-42"), Source.ONLINE));
+		if (manual) {
+			new BookingSplitService().saveSplitBookings(parent, List.of(
+					createBooking(source, "Part", new BigDecimal("-10"), Source.MANUELL_NEW),
+					createBooking(source, "Rest", new BigDecimal("-32"), Source.MANUELL_NEW)), Map.of());
+		} else {
+			assertEquals(1, splits.apply(parent.getDateBooking(), parent.getDateBooking(), List.of(source)).splitBookings());
+		}
+		dbController.insertOrUpdate(createBooking(source, "Pending split", new BigDecimal("-42"), Source.ONLINE));
+		dbController.insertOrUpdate(createBooking(other, "Outside selected account", new BigDecimal("-42"), Source.ONLINE));
+		Booking outside = createBooking(source, "Outside selected date", new BigDecimal("-42"), Source.ONLINE);
+		outside.setDateBooking(parent.getDateBooking().minusDays(1));
+		outside.setDateValue(parent.getDateValue().minusDays(1));
+		dbController.insertOrUpdate(outside);
+
+		MissingRebookingCreationSummary summary = new AccountTransactionService().detectMissingRebookings(
+				parent.getDateBooking(), parent.getDateBooking(), List.of(source));
+
+		assertEquals(0, summary.candidateCount());
+		assertEquals(1, summary.splitBookingCount());
+		assertEquals(1, summary.pendingSplitBookingCount());
+	}
+
 	@Test
 	void persistDetectedRebookingLinksShouldSkipSameAccountPairWithoutCancellation() {
 		AccountTransactionService service = new AccountTransactionService();
@@ -668,7 +750,7 @@ class AccountTransactionServiceTest {
 		if (split) {
 			AutoSplitRule splitRule = new AutoSplitRule();
 			splitRule.setBookingRule(rule.getBookingRule());
-			splitRule.setItems(List.of(new Item(AmountType.FIXED, new BigDecimal("10"), null, null, null),
+			splitRule.setItems(List.of(new Item(AmountType.FIXED, new BigDecimal("10"), null, null, null, target.getId()),
 					new Item(AmountType.REMAINDER, null, null, null, null)));
 			dbController.insertOrUpdate(splitRule);
 		} else {
@@ -676,19 +758,25 @@ class AccountTransactionServiceTest {
 		}
 		AccountTransactionService service = new AccountTransactionService();
 		Booking incoming = createBooking(source, "Savings", new BigDecimal("-42"), Source.ONLINE);
+		if (split) {
+			incoming.setCrossAccountId(target.getId());
+			incoming.setBookingType(BookingType.REBOOKING_OUT);
+		}
 		AccountTransactionRetrievalResult result = service.persistExternalAccountData(source, null, List.of(incoming));
 		assertEquals(1, result.newBookingCount());
 		assertEquals(1, split ? result.autoRebookingResult().splitBookings() : result.autoRebookingResult().created());
-		assertEquals(split ? 1 : 2, dbController.getAll(Booking.class).size());
+		assertEquals(2, dbController.getAll(Booking.class).size());
 		if (split) {
 			assertEquals(2, dbController.getSplitBookings(incoming.getId()).size());
+			assertNull(dbController.getById(Booking.class, incoming.getId()).getCrossBookingId());
+			assertEquals(new BigDecimal("10.00"), dbController.getAllByParentFull(Booking.class, target.getId()).get(0).getAmount());
 		}
 		Booking duplicate = createBooking(source, "Savings", new BigDecimal("-42"), Source.ONLINE);
 		result = service.persistExternalAccountData(source, null, List.of(duplicate));
 		assertEquals(0, result.newBookingCount());
 		assertEquals(0, result.autoRebookingResult().created());
 		assertEquals(0, result.autoRebookingResult().splitBookings());
-		assertEquals(split ? 1 : 2, dbController.getAll(Booking.class).size());
+		assertEquals(2, dbController.getAll(Booking.class).size());
 	}
 
 	private static Booking createBooking(BankAccount account, String purpose, BigDecimal amount, Source source) {

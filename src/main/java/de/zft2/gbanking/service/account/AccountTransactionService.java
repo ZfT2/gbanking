@@ -351,9 +351,9 @@ public class AccountTransactionService extends AbstractDbService {
 		}
 
 		dbController.updateBookingsWithRecipients(recipientBookingMap);
-		linkNewOnlineCounterBookings(newBookingsList, source);
 		AutoRebookingService.Result rules = source.isPrenotification() ? AutoRebookingService.Result.empty()
 				: ServiceRegistry.getService(AutoRebookingService.class).applyToNewBookings(newBookingsList);
+		linkNewOnlineCounterBookings(newBookingsList, source);
 		return new SavedBookings(newBookingsList.size(), rules);
 	}
 
