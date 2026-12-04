@@ -396,10 +396,6 @@ CREATE TABLE stockCouponPeriod (
   CHECK (paymentDate IS NULL OR accrualEnd <= paymentDate),
   CHECK (rateStatus BETWEEN 1 AND 2));
 
-[SQL_SETUP_CREATE_INDEX_STOCK_COUPON_PERIOD_SECURITY]
-CREATE INDEX idx_stockcouponperiod_security
-ON stockCouponPeriod (security_id, accrualStart, accrualEnd);
-
 [SQL_SETUP_CREATE_STOCK_SECURITY_FACTOR]
 CREATE TABLE stockSecurityFactor (
   id INTEGER PRIMARY KEY,
