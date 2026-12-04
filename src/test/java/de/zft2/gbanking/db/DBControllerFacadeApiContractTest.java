@@ -23,6 +23,7 @@ class DBControllerFacadeApiContractTest {
 
 	private static final Set<String> EXPECTED_METHODS = Set.of(
 			"boolean delete(de.zft2.gbanking.db.dao.Dao,de.zft2.gbanking.db.StatementsConfig.StatementType)",
+			"boolean hasImportedStockBatch(int,java.lang.String,java.lang.String)",
 			"boolean insertAccountBookings(java.util.Collection)",
 			"boolean insertBusinessCases(de.zft2.gbanking.db.dao.BankAccount)",
 			"void insertOrUpdatePD(de.zft2.gbanking.db.dao.BankAccess)",

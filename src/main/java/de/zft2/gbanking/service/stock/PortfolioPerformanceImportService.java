@@ -135,7 +135,7 @@ public class PortfolioPerformanceImportService extends AbstractDbService {
 		String contentHash = hash(content, portfolio != null ? portfolio.portfolioId() : 0,
 				importAdditionalAccounts, assignments, importType.name() + ":" + nullToEmpty(csvDefinitionName));
 		StockDataSource source = requireSource();
-		if (isAlreadyImported(source.getId(), contentHash)) {
+		if (dbController.hasImportedStockBatch(source.getId(), "SHA-256", contentHash)) {
 			return new ImportResult(0, 0, 0, 0, 0, 0, true);
 		}
 
@@ -993,12 +993,6 @@ public class PortfolioPerformanceImportService extends AbstractDbService {
 				.filter(source -> SOURCE_CODE.equalsIgnoreCase(source.getSourceCode()))
 				.filter(source -> source.getSourceType() == StockDataSourceType.FILE)
 				.findFirst().orElseThrow(() -> new GBankingException("Die Portfolio-Performance-Datenquelle fehlt"));
-	}
-
-	private boolean isAlreadyImported(int sourceId, String contentHash) {
-		return dbController.getAll(StockImportBatch.class).stream()
-				.anyMatch(batch -> batch.getSourceId() == sourceId && batch.getImportStatus() == StockImportStatus.IMPORTED
-						&& contentHash.equalsIgnoreCase(batch.getContentHash()));
 	}
 
 	private StockImportBatch createBatch(StockDataSource source, Path file, ExportType type, String contentHash) {

@@ -1,3 +1,8 @@
+[SQL_SELECT_IMPORTED_STOCK_BATCH]
+SELECT 1 FROM stockImportBatch
+WHERE source_id = ? AND hashAlgorithm = ? AND contentHash = ? AND importStatus = 3
+LIMIT 1;
+
 [SQL_SELECT_STOCK_SECURITY_LEGS_BY_PORTFOLIO]
 SELECT leg.* FROM stockTransactionSecurityLeg leg
 JOIN stockTransaction tx ON tx.id = leg.transaction_id

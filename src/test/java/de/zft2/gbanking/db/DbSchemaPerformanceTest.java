@@ -79,6 +79,10 @@ class DbSchemaPerformanceTest {
 					"DE00123456780000000000", "DE00123456780000000000");
 			assertPlanUses(connection, "SQL_SELECT_PREFERRED_RECIPIENT_BY_IBAN", "idx_moneytransfer_recipient_usage",
 					"DE00123456780000000000", "DE00123456780000000000");
+			String importPlan = assertPlanUses(connection, "SQL_SELECT_IMPORTED_STOCK_BATCH",
+					"idx_stockimportbatch_completed_hash", 3, "SHA-256", "aBc123");
+			assertTrue(importPlan.contains("(source_id=? AND hashAlgorithm=? AND contentHash=?)"),
+					() -> "Missing full import hash lookup:\n" + importPlan);
 		}
 	}
 

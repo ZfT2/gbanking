@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneId;
 import java.util.List;
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -36,9 +38,11 @@ import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.db.dao.enu.StockDataSourceType;
 import de.zft2.gbanking.db.dao.enu.StockIdentifierType;
+import de.zft2.gbanking.db.dao.enu.StockImportStatus;
 import de.zft2.gbanking.db.dao.enu.StockSecurityType;
 import de.zft2.gbanking.db.dao.enu.StockTransactionStatus;
 import de.zft2.gbanking.db.dao.stock.StockDataSource;
+import de.zft2.gbanking.db.dao.stock.StockImportBatch;
 import de.zft2.gbanking.db.dao.stock.StockPortfolio;
 import de.zft2.gbanking.db.dao.stock.StockPortfolioSettlementAccount;
 import de.zft2.gbanking.db.dao.stock.StockSecurity;
@@ -63,6 +67,37 @@ class PortfolioPerformanceFileServiceTest extends DBControllerIntegrationBaseTes
 
 	@TempDir
 	Path files;
+
+	@ParameterizedTest
+	@CsvSource({
+			"IMPORTED, 3, SHA-256, aBc123, true",
+			"PREVIEW, 3, SHA-256, aBc123, false",
+			"RUNNING, 3, SHA-256, aBc123, false",
+			"FAILED, 3, SHA-256, aBc123, false",
+			"REJECTED, 3, SHA-256, aBc123, false",
+			"IMPORTED, 4, SHA-256, aBc123, false",
+			"IMPORTED, 3, SHA-512, aBc123, false",
+			"IMPORTED, 3, SHA-256, def456, false"
+	})
+	void importedBatchLookupShouldMatchSourceAlgorithmHashAndSuccessfulStatus(StockImportStatus status,
+			int requestedSourceId, String storedAlgorithm, String requestedHash, boolean expected) {
+		createSource();
+		StockImportBatch batch = new StockImportBatch();
+		batch.setSourceId(3);
+		batch.setImporterKey("PORTFOLIO_PERFORMANCE");
+		batch.setFormatType("CSV");
+		batch.setImporterVersion("1");
+		batch.setHashAlgorithm(storedAlgorithm);
+		batch.setContentHash("AbC123");
+		batch.setImportStatus(status);
+		batch.setStartedAt(LocalDateTime.of(2026, Month.JANUARY, 2, 12, 0));
+		if (status != StockImportStatus.PREVIEW && status != StockImportStatus.RUNNING) {
+			batch.setCompletedAt(batch.getStartedAt().plusSeconds(1));
+		}
+		db.insertOrUpdate(batch);
+
+		assertEquals(expected, db.hasImportedStockBatch(requestedSourceId, "SHA-256", requestedHash));
+	}
 
 	@Test
 	void identifierSelectionShouldExportTheLastOpenEndedValueIncludingFutureStarts() throws Exception {

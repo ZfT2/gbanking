@@ -558,6 +558,22 @@ public class DBController extends DbExecutor {
 		}
 	}
 
+	public boolean hasImportedStockBatch(int sourceId, String hashAlgorithm, String contentHash) {
+		return withDbAccess(() -> {
+			try {
+				return jdbc().query(DaoSqlStatements.SQL_SELECT_IMPORTED_STOCK_BATCH,
+						statement -> {
+							statement.setInt(1, sourceId);
+							statement.setString(2, hashAlgorithm);
+							statement.setString(3, contentHash);
+						},
+						resultSet -> resultSet.next());
+			} catch (SQLException | RuntimeException exception) {
+				throw databaseReadFailure(getText(SqlErrors.ERROR_DB_SELECT), exception);
+			}
+		});
+	}
+
 	public Map<Integer, StockSecurityPrice> getLatestStockPricesByPortfolio(int portfolioId) {
 		return withDbAccess(() -> {
 			AbstractDaoMapper<StockSecurityPrice, ?> mapper = StatementsConfig.getMapperForDaoType(StockSecurityPrice.class);
