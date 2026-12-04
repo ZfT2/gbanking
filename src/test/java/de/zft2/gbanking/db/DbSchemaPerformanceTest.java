@@ -83,6 +83,10 @@ class DbSchemaPerformanceTest {
 					"idx_stockimportbatch_completed_hash", 3, "SHA-256", "aBc123");
 			assertTrue(importPlan.contains("(source_id=? AND hashAlgorithm=? AND contentHash=?)"),
 					() -> "Missing full import hash lookup:\n" + importPlan);
+			String cashLegPlan = assertPlanUses(connection, "SQL_SELECT_STOCK_CASH_LEGS_BY_ACCOUNT_AND_DATE_RANGE",
+					"idx_stocktransactioncashleg_account", 1, "2026-09-14", "2026-09-16");
+			assertTrue(cashLegPlan.contains("(account_id=? AND valueAt>? AND valueAt<?)"),
+					() -> "Missing indexed cash-leg date range:\n" + cashLegPlan);
 		}
 	}
 

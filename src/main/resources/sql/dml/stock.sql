@@ -43,7 +43,7 @@ SELECT * FROM rankedPrices WHERE priceRank = 1;
 
 [SQL_SELECT_STOCK_CASH_LEGS_BY_ACCOUNT_AND_DATE_RANGE]
 SELECT * FROM stockTransactionCashLeg
-WHERE account_id = ? AND date(valueAt) BETWEEN ? AND ?
+WHERE account_id = ? AND valueAt >= ? AND valueAt < ?
 ORDER BY id;
 
 [SQL_SELECT_STOCK_CASH_LEGS_BY_BOOKING]

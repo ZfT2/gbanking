@@ -596,7 +596,7 @@ public class DBController extends DbExecutor {
 	public List<StockTransactionCashLeg> getStockCashLegsByAccountAndDateRange(int accountId, LocalDate from, LocalDate to) {
 		return withDbAccess(() -> executeSqlSelectStatementForList(
 				DaoSqlStatements.SQL_SELECT_STOCK_CASH_LEGS_BY_ACCOUNT_AND_DATE_RANGE, StockTransactionCashLeg.class,
-				List.of(accountId, from.toString(), to.toString())));
+				List.of(accountId, from.toString(), to.plusDays(1).toString())));
 	}
 
 	public Map<String, Integer> getAccountsIdsByAccountName() {

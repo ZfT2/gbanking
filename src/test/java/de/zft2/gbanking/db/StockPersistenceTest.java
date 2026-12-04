@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.Month;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,50 @@ import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
 class StockPersistenceTest extends DBControllerIntegrationBaseTest {
+
+	@Test
+	void cashLegDateRangeShouldIncludeWholeDaysForBothTimestampFormats() throws Exception {
+		BankAccount account = createAccount(AccountType.CURRENT_ACCOUNT);
+		StockPortfolio portfolio = createPortfolio(createAccount(AccountType.DEPOT), account);
+		StockTransaction transaction = new StockTransaction();
+		transaction.setPortfolioId(portfolio.getId());
+		transaction.setSourceId(createManualSource().getId());
+		transaction.setTransactionType(StockTransactionType.BUY);
+		transaction.setTransactionStatus(StockTransactionStatus.PENDING);
+		LocalDate from = LocalDate.of(2026, Month.SEPTEMBER, 14);
+		transaction.setTradeAt(from.atStartOfDay());
+		db.insertOrUpdate(transaction);
+		LocalDateTime[] dates = { from.minusDays(1).atTime(LocalTime.MAX), from.atStartOfDay(),
+				from.plusDays(1).atTime(LocalTime.MAX), from.plusDays(2).atStartOfDay(), null };
+		List<Integer> matchingIds = new ArrayList<>();
+		for (int index = 0; index < dates.length; index++) {
+			StockTransactionCashLeg leg = new StockTransactionCashLeg();
+			leg.setTransactionId(transaction.getId());
+			leg.setLegNumber(index + 1);
+			leg.setAccountId(account.getId());
+			leg.setLegRole(StockCashLegRole.TRADE_VALUE);
+			leg.setAmountMinor(-125);
+			leg.setCurrency(Currency.EUR);
+			leg.setValueAt(dates[index]);
+			db.insertOrUpdate(leg);
+			if (index == 1 || index == 2) {
+				matchingIds.add(leg.getId());
+			}
+		}
+		for (String separator : List.of("T", " ")) {
+			try (var statement = DBController.getConnection().prepareStatement(
+					"UPDATE stockTransactionCashLeg SET valueAt = REPLACE(valueAt, 'T', ?) WHERE transaction_id = ?")) {
+				statement.setString(1, separator);
+				statement.setInt(2, transaction.getId());
+				statement.executeUpdate();
+			}
+			assertEquals(matchingIds, db.getStockCashLegsByAccountAndDateRange(account.getId(), from, from.plusDays(1))
+					.stream().map(leg -> leg.getId()).toList());
+			assertEquals(List.of(matchingIds.get(0)), db.getStockCashLegsByAccountAndDateRange(account.getId(), from, from)
+					.stream().map(leg -> leg.getId()).toList());
+			assertEquals(List.of(), db.getStockCashLegsByAccountAndDateRange(portfolio.getAccountId(), from, from.plusDays(1)));
+		}
+	}
 
 	@Test
 	void shouldRoundTripAllProductTypesAndRejectInvalidIds() throws Exception {
