@@ -5,24 +5,29 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccessEnablebanking;
-import de.zft2.gbanking.db.dao.BankAccessPaypal;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Psd2ClientConfiguration;
 import de.zft2.gbanking.db.dao.enu.BankAccessType;
 import de.zft2.gbanking.db.dao.enu.Psd2ClientMode;
+import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
 class DBControllerEnablebankingBankAccessTest extends DBControllerIntegrationBaseTest {
@@ -96,36 +101,130 @@ class DBControllerEnablebankingBankAccessTest extends DBControllerIntegrationBas
 		assertTrue(db.getAll(Psd2ClientConfiguration.class).isEmpty());
 	}
 
-	@Test
-	void changingBankAccessTypeShouldRemoveObsoleteDetailRows() throws Exception {
-		BankAccess access = db.insertOrUpdate(TestDataFactory.createSampleBankAccess("44444444"));
-		assertDetailRowCounts(access.getId(), 1, 0, 0);
+	@ParameterizedTest
+	@CsvSource({ "HBCI,PAYPAL", "HBCI,ENABLEBANKING", "PAYPAL,HBCI",
+			"PAYPAL,ENABLEBANKING", "ENABLEBANKING,HBCI", "ENABLEBANKING,PAYPAL" })
+	void changingBankAccessTypeShouldRemoveObsoleteDetailRows(BankAccessType originalType,
+			BankAccessType targetType) throws Exception {
+		BankAccess original = db.insertOrUpdate(bankAccess(originalType));
+		BankAccess replacement = bankAccess(targetType);
+		replacement.setId(original.getId());
 
-		BankAccessPaypal paypal = new BankAccessPaypal();
-		paypal.setUserId("paypal-user");
-		paypal.setApiUsername("paypal-api-user");
-		paypal.setApiSignature("paypal-signature");
-		access.setAccessType(BankAccessType.PAYPAL);
-		access.setPaypal(paypal);
+		db.insertOrUpdate(replacement);
+
+		assertDetailType(original.getId(), targetType);
+		assertEquals(targetType, db.getBankAccessById(original.getId()).getAccessType());
+	}
+
+	@ParameterizedTest
+	@EnumSource(BankAccessType.class)
+	void shouldRejectMismatchedDetailsAndParentTypeChanges(BankAccessType type) throws Exception {
+		BankAccess access = db.insertOrUpdate(bankAccess(type));
+		String table = detailTable(type);
+		String columns = switch (type) {
+		case HBCI -> "country, blz, userId, tanProcedure, bpdVersion, updVersion";
+		case PAYPAL -> "userId, apiUsername, apiSignature";
+		case ENABLEBANKING -> "psd2ClientConfiguration_id, aspspName, aspspCountry, psuType, sessionId";
+		};
+		String insertSql = "INSERT INTO %s (bankAccess_id, %s) SELECT ?, %s FROM %s WHERE bankAccess_id = ?"
+				.formatted(table, columns, columns, table);
+		try (Statement statement = DBController.getConnection().createStatement();
+				PreparedStatement insert = DBController.getConnection().prepareStatement(insertSql)) {
+			insert.setInt(2, access.getId());
+			for (BankAccessType parentType : BankAccessType.values()) {
+				int parentId = 100 + parentType.getDbStateId();
+				statement.executeUpdate("""
+						INSERT INTO bankAccess (id, bankName, active, accessType, updatedAt)
+						VALUES (%d, 'Synthetic parent', 1, %d, datetime())
+						""".formatted(parentId, parentType.getDbStateId()));
+				insert.setInt(1, parentId);
+				if (parentType == type) {
+					assertEquals(1, insert.executeUpdate());
+				} else {
+					assertThrows(SQLException.class, () -> insert.executeUpdate());
+					assertThrows(SQLException.class, () -> statement.executeUpdate(
+							"UPDATE %s SET bankAccess_id = %d WHERE bankAccess_id = %d"
+									.formatted(table, parentId, access.getId())));
+					assertThrows(SQLException.class, () -> statement.executeUpdate(
+							"UPDATE bankAccess SET accessType = %d WHERE id = %d"
+									.formatted(parentType.getDbStateId(), access.getId())));
+				}
+			}
+		}
+		assertDetailType(access.getId(), type);
+		assertEquals(type, db.getBankAccessById(access.getId()).getAccessType());
+	}
+
+	@ParameterizedTest
+	@EnumSource(BankAccessType.class)
+	void shouldRollBackAccessAndObsoleteDetailsWhenTypeChangeFails(BankAccessType originalType) throws Exception {
+		BankAccess original = db.insertOrUpdate(bankAccess(originalType));
+		BankAccessType targetType = switch (originalType) {
+		case HBCI -> BankAccessType.PAYPAL;
+		case PAYPAL -> BankAccessType.ENABLEBANKING;
+		case ENABLEBANKING -> BankAccessType.HBCI;
+		};
+		BankAccess replacement = bankAccess(targetType);
+		replacement.setId(original.getId());
+		replacement.setBankName("Must be rolled back");
+		switch (targetType) {
+		case HBCI -> replacement.getFints().setUserId(null);
+		case PAYPAL -> replacement.getPaypal().setUserId(null);
+		case ENABLEBANKING -> replacement.getEnablebanking().setSessionId(null);
+		}
+
+		assertThrows(GBankingException.class, () -> db.insertOrUpdate(replacement));
+
+		BankAccess restored = db.getBankAccessById(original.getId());
+		assertEquals(originalType, restored.getAccessType());
+		assertEquals(original.getBankName(), restored.getBankName());
+		assertDetailType(original.getId(), originalType);
+		if (originalType == BankAccessType.HBCI) {
+			assertEquals(original.getFints().getAllowedTwostepMechanisms(),
+					restored.getFints().getAllowedTwostepMechanisms());
+		}
+	}
+
+	@ParameterizedTest
+	@EnumSource(BankAccessType.class)
+	void shouldAllowMatchingDetailUpdatesAndCascadeDeletion(BankAccessType type) throws Exception {
+		BankAccess access = db.insertOrUpdate(bankAccess(type));
+		access.setBankName("Updated bank");
+
 		db.insertOrUpdate(access);
 
-		assertDetailRowCounts(access.getId(), 0, 1, 0);
-		BankAccess paypalAccess = db.getBankAccessById(access.getId());
-		assertEquals(BankAccessType.PAYPAL, paypalAccess.getAccessType());
-		assertEquals("paypal-user", paypalAccess.getPaypal().getUserId());
+		assertEquals("Updated bank", db.getBankAccessById(access.getId()).getBankName());
+		assertDetailType(access.getId(), type);
+		assertTrue(db.delete(access, null));
+		assertDetailRowCounts(access.getId(), 0, 0, 0);
+	}
 
-		Psd2ClientConfiguration configuration = new Psd2ClientConfiguration();
-		configuration.setApplicationId("application-id");
-		db.insertOrUpdate(configuration);
-		BankAccessEnablebanking enablebanking = enablebankingAccess(configuration.getId()).getEnablebanking();
-		access.setAccessType(BankAccessType.ENABLEBANKING);
-		access.setEnablebanking(enablebanking);
-		db.insertOrUpdate(access);
+	private BankAccess bankAccess(BankAccessType type) {
+		if (type == BankAccessType.ENABLEBANKING) {
+			Psd2ClientConfiguration configuration = db.insertOrUpdate(new Psd2ClientConfiguration());
+			return enablebankingAccess(configuration.getId());
+		}
+		BankAccess access = TestDataFactory.createSampleBankAccess("44444444");
+		access.setAccessType(type);
+		if (type == BankAccessType.PAYPAL) {
+			access.getPaypal().setUserId("paypal-user");
+			access.getPaypal().setApiUsername("paypal-api-user");
+			access.getPaypal().setApiSignature("paypal-signature");
+		}
+		return access;
+	}
 
-		assertDetailRowCounts(access.getId(), 0, 0, 1);
-		BankAccess enablebankingAccess = db.getBankAccessById(access.getId());
-		assertEquals(BankAccessType.ENABLEBANKING, enablebankingAccess.getAccessType());
-		assertEquals("session-id", enablebankingAccess.getEnablebanking().getSessionId());
+	private static String detailTable(BankAccessType type) {
+		return switch (type) {
+		case HBCI -> "bankAccessFints";
+		case PAYPAL -> "bankAccessPaypal";
+		case ENABLEBANKING -> "bankAccessEnablebanking";
+		};
+	}
+
+	private void assertDetailType(int bankAccessId, BankAccessType type) throws Exception {
+		assertDetailRowCounts(bankAccessId, type == BankAccessType.HBCI ? 1 : 0,
+				type == BankAccessType.PAYPAL ? 1 : 0, type == BankAccessType.ENABLEBANKING ? 1 : 0);
 	}
 
 	private BankAccess enablebankingAccess(int configurationId) {

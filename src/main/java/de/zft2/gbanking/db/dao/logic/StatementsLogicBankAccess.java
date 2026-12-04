@@ -51,29 +51,33 @@ public class StatementsLogicBankAccess extends StatementsLogicDefault<BankAccess
 
 	@Override
 	public BankAccess insertOrUpdateSingle(BankAccess bankAccess) {
-		BankAccess persistedAccess = super.insertOrUpdateSingle(bankAccess);
 		try {
-			persistAccessDetails(persistedAccess);
+			if (bankAccess.getId() > 0) {
+				deleteObsoleteAccessDetails(bankAccess);
+			}
+			BankAccess persistedAccess = super.insertOrUpdateSingle(bankAccess);
+			switch (persistedAccess.getAccessType()) {
+			case HBCI -> upsertFints(persistedAccess);
+			case PAYPAL -> upsertPaypal(persistedAccess);
+			case ENABLEBANKING -> upsertEnablebanking(persistedAccess);
+			}
+			return persistedAccess;
 		} catch (SQLException exception) {
 			throw new GBankingException("Error persisting bank access details", exception);
 		}
-		return persistedAccess;
 	}
 
-	private void persistAccessDetails(BankAccess bankAccess) throws SQLException {
+	private void deleteObsoleteAccessDetails(BankAccess bankAccess) throws SQLException {
 		switch (bankAccess.getAccessType()) {
 		case HBCI -> {
-			upsertFints(bankAccess);
 			deleteDetail(DaoSqlStatements.SQL_DELETE_BANKACCESS_PAYPAL, bankAccess);
 			deleteDetail(DaoSqlStatements.SQL_DELETE_BANKACCESS_ENABLEBANKING, bankAccess);
 		}
 		case PAYPAL -> {
-			upsertPaypal(bankAccess);
 			deleteDetail(DaoSqlStatements.SQL_DELETE_BANKACCESS_FINTS, bankAccess);
 			deleteDetail(DaoSqlStatements.SQL_DELETE_BANKACCESS_ENABLEBANKING, bankAccess);
 		}
 		case ENABLEBANKING -> {
-			upsertEnablebanking(bankAccess);
 			deleteDetail(DaoSqlStatements.SQL_DELETE_BANKACCESS_FINTS, bankAccess);
 			deleteDetail(DaoSqlStatements.SQL_DELETE_BANKACCESS_PAYPAL, bankAccess);
 		}

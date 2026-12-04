@@ -95,3 +95,63 @@ WHEN NEW.active NOT IN (0, 1)
 BEGIN
   SELECT RAISE(FAIL, "invalid bankAccess active flag");
 END;
+
+[SQL_SETUP_CREATE_TRIGGER_BANKACCESS_FINTS_INSERT]
+CREATE TRIGGER validate_bankaccessfints_insert BEFORE INSERT ON bankAccessFints
+WHEN NOT EXISTS (
+  SELECT 1 FROM bankAccess WHERE id = NEW.bankAccess_id AND accessType = 1)
+BEGIN
+  SELECT RAISE(FAIL, 'bankAccessFints rows require a HBCI parent');
+END;
+
+[SQL_SETUP_CREATE_TRIGGER_BANKACCESS_FINTS_UPDATE]
+CREATE TRIGGER validate_bankaccessfints_update BEFORE UPDATE ON bankAccessFints
+WHEN NOT EXISTS (
+  SELECT 1 FROM bankAccess WHERE id = NEW.bankAccess_id AND accessType = 1)
+BEGIN
+  SELECT RAISE(FAIL, 'bankAccessFints rows require a HBCI parent');
+END;
+
+[SQL_SETUP_CREATE_TRIGGER_BANKACCESS_PAYPAL_INSERT]
+CREATE TRIGGER validate_bankaccesspaypal_insert BEFORE INSERT ON bankAccessPaypal
+WHEN NOT EXISTS (
+  SELECT 1 FROM bankAccess WHERE id = NEW.bankAccess_id AND accessType = 2)
+BEGIN
+  SELECT RAISE(FAIL, 'bankAccessPaypal rows require a PAYPAL parent');
+END;
+
+[SQL_SETUP_CREATE_TRIGGER_BANKACCESS_PAYPAL_UPDATE]
+CREATE TRIGGER validate_bankaccesspaypal_update BEFORE UPDATE ON bankAccessPaypal
+WHEN NOT EXISTS (
+  SELECT 1 FROM bankAccess WHERE id = NEW.bankAccess_id AND accessType = 2)
+BEGIN
+  SELECT RAISE(FAIL, 'bankAccessPaypal rows require a PAYPAL parent');
+END;
+
+[SQL_SETUP_CREATE_TRIGGER_BANKACCESS_ENABLEBANKING_INSERT]
+CREATE TRIGGER validate_bankaccessenablebanking_insert BEFORE INSERT ON bankAccessEnablebanking
+WHEN NOT EXISTS (
+  SELECT 1 FROM bankAccess WHERE id = NEW.bankAccess_id AND accessType = 3)
+BEGIN
+  SELECT RAISE(FAIL, 'bankAccessEnablebanking rows require an ENABLEBANKING parent');
+END;
+
+[SQL_SETUP_CREATE_TRIGGER_BANKACCESS_ENABLEBANKING_UPDATE]
+CREATE TRIGGER validate_bankaccessenablebanking_update BEFORE UPDATE ON bankAccessEnablebanking
+WHEN NOT EXISTS (
+  SELECT 1 FROM bankAccess WHERE id = NEW.bankAccess_id AND accessType = 3)
+BEGIN
+  SELECT RAISE(FAIL, 'bankAccessEnablebanking rows require an ENABLEBANKING parent');
+END;
+
+[SQL_SETUP_CREATE_TRIGGER_BANKACCESS_DETAIL_PARENT_UPDATE]
+CREATE TRIGGER validate_bankaccess_detail_parent_update BEFORE UPDATE OF accessType ON bankAccess
+WHEN (NEW.accessType <> 1 AND EXISTS (
+    SELECT 1 FROM bankAccessFints WHERE bankAccess_id = OLD.id))
+  OR (NEW.accessType <> 2 AND EXISTS (
+    SELECT 1 FROM bankAccessPaypal WHERE bankAccess_id = OLD.id))
+  OR (NEW.accessType <> 3 AND EXISTS (
+    SELECT 1 FROM bankAccessEnablebanking WHERE bankAccess_id = OLD.id))
+BEGIN
+  SELECT RAISE(FAIL, 'obsolete bank access details must be removed before changing the access type');
+END;
