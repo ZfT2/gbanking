@@ -81,32 +81,31 @@ public final class EnablebankingCallbackServer implements AutoCloseable {
 	}
 
 	private void handleCallback(HttpExchange exchange) throws IOException {
-		int status = 400;
-		String response = "Ungültiger Enablebanking-Callback.";
-		try {
-			Map<String, String> query = parseQuery(exchange.getRequestURI().getRawQuery());
-			if (!"GET".equals(exchange.getRequestMethod()) || !exchange.getRemoteAddress().getAddress().isLoopbackAddress()
-					|| !callbackUri.getPath().equals(exchange.getRequestURI().getPath())) {
-				throw new EnablebankingException("Ungültige lokale Callback-Anfrage.");
-			}
-			if (!secureEquals(expectedState, query.get("state"))) {
-				throw new EnablebankingException("Der Sicherheitsstatus des Enablebanking-Callbacks ist ungültig.");
-			}
-			String error = query.get("error");
-			if (error != null) {
-				throw new EnablebankingException("Enablebanking-Autorisierung abgelehnt: " + error);
-			}
-			String code = query.get("code");
-			if (code == null || code.isBlank()) {
-				throw new EnablebankingException("Der Enablebanking-Autorisierungscode fehlt.");
-			}
-			authorizationCode.complete(code);
-			status = 200;
-			response = SUCCESS_PAGE;
-		} catch (EnablebankingException exception) {
-			authorizationCode.completeExceptionally(exception);
+		boolean accepted = acceptCallback(exchange);
+		sendResponse(exchange, accepted ? 200 : 400, accepted ? SUCCESS_PAGE : "Ungültiger Enablebanking-Callback.");
+	}
+
+	private boolean acceptCallback(HttpExchange exchange) {
+		if (!"GET".equals(exchange.getRequestMethod()) || !exchange.getRemoteAddress().getAddress().isLoopbackAddress()
+				|| !callbackUri.getPath().equals(exchange.getRequestURI().getPath())) {
+			return false;
 		}
-		sendResponse(exchange, status, response);
+		Map<String, String> query;
+		try {
+			query = parseQuery(exchange.getRequestURI().getRawQuery());
+		} catch (IllegalArgumentException exception) {
+			return false;
+		}
+		if (!secureEquals(expectedState, query.get("state"))) {
+			return false;
+		}
+		String error = query.get("error");
+		if (error != null) {
+			authorizationCode.completeExceptionally(new EnablebankingException("Enablebanking-Autorisierung abgelehnt: " + error));
+			return false;
+		}
+		String code = query.get("code");
+		return code != null && !code.isBlank() && authorizationCode.complete(code);
 	}
 
 	private void sendResponse(HttpExchange exchange, int status, String response) throws IOException {
@@ -159,7 +158,9 @@ public final class EnablebankingCallbackServer implements AutoCloseable {
 		}
 		for (String pair : rawQuery.split("&")) {
 			String[] parts = pair.split("=", 2);
-			values.put(decode(parts[0]), parts.length == 2 ? decode(parts[1]) : "");
+			if (values.putIfAbsent(decode(parts[0]), parts.length == 2 ? decode(parts[1]) : "") != null) {
+				throw new IllegalArgumentException("Duplicate callback parameter");
+			}
 		}
 		return values;
 	}

@@ -3,8 +3,10 @@ package de.zft2.gbanking.service.stock.quote;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -12,12 +14,23 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -25,6 +38,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+
+import com.sun.net.httpserver.HttpServer;
 
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.service.stock.quote.MarketDataClient.MarketQuote;
@@ -216,11 +231,86 @@ class MarketDataClientTest {
 				() -> fetch(QuoteSource.of(QuoteProvider.EODHD)));
 	}
 
-	@Test
-	void shouldRejectOversizedResponse() throws Exception {
-		stubResponse(200, "x".repeat(10_000_001));
+	@ParameterizedTest
+	@ValueSource(ints = {200, 503})
+	void shouldCancelOversizedResponseBeforeConsumingRemainingChunks(int status) throws Exception {
+		AtomicInteger received = new AtomicInteger();
+		AtomicBoolean cancelled = new AtomicBoolean();
+		stubBody(status, subscriber -> {
+			Flow.Subscription subscription = mock(Flow.Subscription.class);
+			doAnswer(invocation -> {
+				cancelled.set(true);
+				return null;
+			}).when(subscription).cancel();
+			subscriber.onSubscribe(subscription);
+			byte[] chunk = new byte[1_000_000];
+			while (!cancelled.get() && received.get() < 12) {
+				received.incrementAndGet();
+				subscriber.onNext(List.of(ByteBuffer.wrap(received.get() == 11 ? new byte[1] : chunk)));
+			}
+			if (!cancelled.get()) {
+				subscriber.onComplete();
+			}
+		});
 
 		assertMessage("Die Antwort des Kursanbieters ist zu groß", () -> fetch(QuoteSource.of(QuoteProvider.EODHD)));
+		assertTrue(cancelled.get());
+		assertEquals(11, received.get());
+	}
+
+	@Test
+	void shouldAcceptResponseAtExactByteLimit() throws Exception {
+		stubResponse(200, DAILY_LIST + " ".repeat(10_000_000 - DAILY_LIST.length()));
+
+		assertEquals(DAILY_QUOTES, fetch(QuoteSource.of(QuoteProvider.EODHD)));
+	}
+
+	@Test
+	void shouldAbortChunkedHttpResponseWithoutWaitingForItsEnd() throws Exception {
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		CountDownLatch finished = new CountDownLatch(1);
+		server.createContext("/", exchange -> {
+			try {
+				exchange.sendResponseHeaders(200, 0);
+				byte[] chunk = new byte[1_000_000];
+				for (int index = 0; index < 11; index++) {
+					exchange.getResponseBody().write(chunk);
+				}
+				exchange.getResponseBody().flush();
+				finished.await(15, TimeUnit.SECONDS);
+			} catch (IOException exception) {
+				// The client cancels the oversized response before the server completes it.
+			} catch (InterruptedException exception) {
+				Thread.currentThread().interrupt();
+			} finally {
+				exchange.close();
+			}
+		});
+		server.start();
+		URI endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+		MarketDataClient streamingClient = new MarketDataClient(HttpClient.newHttpClient(), endpoint, endpoint, endpoint);
+		try {
+			assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+					assertMessage("Die Antwort des Kursanbieters ist zu groß",
+							() -> streamingClient.fetch(QuoteSource.of(QuoteProvider.EODHD), REQUEST, CONFIGURATION)));
+		} finally {
+			finished.countDown();
+			server.stop(0);
+		}
+	}
+
+	@Test
+	void shouldDecodeUtf8AcrossChunks() throws Exception {
+		String content = "{\"message\":\"Größe €\"}";
+		stubBody(200, subscriber -> {
+			subscriber.onSubscribe(mock(Flow.Subscription.class));
+			for (byte value : content.getBytes(StandardCharsets.UTF_8)) {
+				subscriber.onNext(List.of(ByteBuffer.wrap(new byte[] {value})));
+			}
+			subscriber.onComplete();
+		});
+
+		assertMessage("Der Kursanbieter meldet: Größe €", () -> fetch(QuoteSource.of(QuoteProvider.EODHD)));
 	}
 
 	@Test
@@ -312,9 +402,27 @@ class MarketDataClientTest {
 	}
 
 	private void stubResponse(int status, String body) throws Exception {
+		stubBody(status, subscriber -> {
+			subscriber.onSubscribe(mock(Flow.Subscription.class));
+			subscriber.onNext(List.of(ByteBuffer.wrap(body.getBytes(StandardCharsets.UTF_8))));
+			subscriber.onComplete();
+		});
+	}
+
+	private void stubBody(int status, Consumer<HttpResponse.BodySubscriber<String>> delivery) throws Exception {
 		when(response.statusCode()).thenReturn(status);
-		when(response.body()).thenReturn(body);
-		when(httpClient.<String>send(any(), any())).thenReturn(response);
+		when(httpClient.<String>send(any(), any())).thenAnswer(invocation -> {
+			HttpResponse.BodyHandler<String> handler = invocation.getArgument(1);
+			HttpResponse.BodySubscriber<String> subscriber = handler.apply(mock(HttpResponse.ResponseInfo.class));
+			delivery.accept(subscriber);
+			try {
+				String body = subscriber.getBody().toCompletableFuture().join();
+				when(response.body()).thenReturn(body);
+			} catch (CompletionException exception) {
+				throw new IOException(exception.getCause());
+			}
+			return response;
+		});
 	}
 
 	private HttpRequest sentRequest() throws Exception {

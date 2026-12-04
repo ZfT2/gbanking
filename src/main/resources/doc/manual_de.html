@@ -385,6 +385,7 @@
 					</ul>
 					<p>Mandantenbezogene Einstellungen werden in der Datenbank geführt und mit den Import-Properties synchronisiert. Installationslokale Werte liegen in <code>properties/env.properties</code>; reine Fenster- und Layoutwerte in <code>properties/gui.properties</code>. Beim Umschalten der Kontoauszugsverschlüsselung werden bereits gespeicherte Auszüge entsprechend ver- oder entschlüsselt.</p>
 					<p>Generische Kursfeeds werden einzeln in <code>stockQuoteFeed</code> gespeichert und sind direkt mit ihrer Datenquelle verknüpft. Beim Umbenennen bleiben Feed-ID und Kurszuordnung erhalten. Beim Löschen eines Feeds können Sie dessen Kurse behalten oder löschen; die Datenquelle bleibt für die Kurshistorie erhalten.</p>
+					<p>Antworten von Kursanbietern sind auf 10.000.000 Bytes je Abruf begrenzt. Größere Antworten werden bereits während des Empfangs abgebrochen und als Fehler gemeldet.</p>
 					<p>Fehlt ein angeschlossener chipTAN-USB-Leser in der Auswahl, folgen Sie der <a href="#kartenleser-linux">Kartenleser-Diagnose unter Linux</a>.</p>
 					<p class="back-to-top"><a href="#top">Nach oben</a></p>
 				</section>

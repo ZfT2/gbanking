@@ -8,6 +8,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.time.Duration;
@@ -26,6 +27,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
@@ -41,7 +44,7 @@ final class MarketDataClient {
 	private static final URI EODHD_ENDPOINT = URI.create("https://eodhd.com/api/eod/");
 	private static final URI ALPACA_ENDPOINT = URI.create("https://data.alpaca.markets/v2/stocks/");
 	private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
-	private static final int MAX_RESPONSE_CHARACTERS = 10_000_000;
+	private static final int MAX_RESPONSE_BYTES = 10_000_000;
 	// Configured date formats are parsed once instead of once per quote row.
 	private static final Map<String, DateTimeFormatter> DATE_FORMATTERS = new ConcurrentHashMap<>();
 
@@ -129,19 +132,62 @@ final class MarketDataClient {
 					.header("Accept", "application/json, text/csv;q=0.9, */*;q=0.1");
 			headers.forEach(builder::header);
 			HttpResponse<String> response = httpClient.send(builder.build(),
-					HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+					info -> new LimitedBodySubscriber());
 			if (response.statusCode() < 200 || response.statusCode() >= 300) {
 				throw new GBankingException("Der Kursanbieter antwortete mit HTTP-Status " + response.statusCode());
-			}
-			if (response.body().length() > MAX_RESPONSE_CHARACTERS) {
-				throw new GBankingException("Die Antwort des Kursanbieters ist zu groß");
 			}
 			return response.body();
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
 			throw new GBankingException("Der Kursabruf wurde unterbrochen", exception);
-		} catch (IOException | IllegalArgumentException exception) {
+		} catch (IOException exception) {
+			if (exception.getCause() instanceof GBankingException sizeException) {
+				throw sizeException;
+			}
 			throw new GBankingException("Der Kursanbieter konnte nicht erreicht werden");
+		} catch (IllegalArgumentException exception) {
+			throw new GBankingException("Der Kursanbieter konnte nicht erreicht werden");
+		}
+	}
+
+	private static final class LimitedBodySubscriber implements HttpResponse.BodySubscriber<String> {
+
+		private final HttpResponse.BodySubscriber<String> delegate = HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8);
+		private Flow.Subscription subscription;
+		private int received;
+
+		@Override
+		public CompletionStage<String> getBody() {
+			return delegate.getBody();
+		}
+
+		@Override
+		public void onSubscribe(Flow.Subscription value) {
+			subscription = value;
+			delegate.onSubscribe(value);
+		}
+
+		@Override
+		public void onNext(List<ByteBuffer> buffers) {
+			for (ByteBuffer buffer : buffers) {
+				if (buffer.remaining() > MAX_RESPONSE_BYTES - received) {
+					subscription.cancel();
+					delegate.onError(new GBankingException("Die Antwort des Kursanbieters ist zu groß"));
+					return;
+				}
+				received += buffer.remaining();
+			}
+			delegate.onNext(buffers);
+		}
+
+		@Override
+		public void onError(Throwable exception) {
+			delegate.onError(exception);
+		}
+
+		@Override
+		public void onComplete() {
+			delegate.onComplete();
 		}
 	}
 
