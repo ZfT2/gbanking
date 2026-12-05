@@ -14,7 +14,7 @@ CREATE TABLE recipient (
   source INTEGER NOT NULL,
   note TEXT,
   isDefault REAL NOT NULL DEFAULT 0,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   CHECK (source BETWEEN 1 AND 17),
   CHECK (isDefault IN (0, 1)),
   CHECK(COALESCE(name, iban, bic, accountnumber, blz, bank) IS NOT NULL));
@@ -44,11 +44,9 @@ WHEN (EXISTS (
       OR NEW.bic IS NOT OLD.bic
       OR NEW.accountnumber IS NOT OLD.accountnumber
       OR NEW.blz IS NOT OLD.blz
-      OR (NEW.name IS NOT OLD.name
-        AND NOT gb_equals_ignore_case(NEW.name, OLD.name))
-      OR (NEW.bank IS NOT OLD.bank
-        AND NULLIF(TRIM(OLD.bank), '') IS NOT NULL
-        AND NOT gb_equals_ignore_case(NEW.bank, OLD.bank)))
+      OR NEW.name IS NOT OLD.name COLLATE NOCASE
+      OR (NEW.bank IS NOT OLD.bank COLLATE NOCASE
+        AND NULLIF(TRIM(OLD.bank), '') IS NOT NULL))
 BEGIN
   SELECT RAISE(FAIL, "identity fields of referenced recipients are immutable");
 END;

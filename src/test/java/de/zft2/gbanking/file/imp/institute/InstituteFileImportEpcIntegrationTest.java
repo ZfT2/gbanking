@@ -134,5 +134,10 @@ class InstituteFileImportEpcIntegrationTest extends BaseInstituteFileImportTest 
 		assertEquals(InstituteStatus.ARCHIVED, former.getStateType());
 		assertEquals(fileName, former.getFirstSeenFile());
 		assertEquals(fileName, former.getLastSeenFile());
+		Files.writeString(importDir.resolve("epc_sct_20260908.csv"), content);
+		importer.runImport();
+		Institute unchanged = dbController.getById(Institute.class, active.getId());
+		assertEquals(active.getImportFile(), unchanged.getImportFile());
+		assertEquals("epc_sct_20260908.csv", unchanged.getLastSeenFile());
 	}
 }

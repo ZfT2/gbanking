@@ -20,7 +20,7 @@ SELECT 1 FROM setting WHERE attribute = ?;
 
 [SQL_UPSERT_HIDDEN_SETTING]
 INSERT INTO setting (attribute, value, dataType, editable, visible, comment, updatedAt)
-VALUES (?, ?, ?, 0, 0, ?, datetime())
+VALUES (?, ?, ?, 0, 0, ?, strftime('%Y-%m-%dT%H:%M:%f', 'now'))
 ON CONFLICT(attribute) DO UPDATE SET
     value = excluded.value,
     dataType = excluded.dataType,

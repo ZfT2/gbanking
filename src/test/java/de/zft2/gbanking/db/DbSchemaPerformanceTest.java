@@ -66,11 +66,12 @@ class DbSchemaPerformanceTest {
 		try (Connection connection = openConnection()) {
 			createBaseline(connection);
 
-			String categoryPlan = assertPlanUses(connection, "SQL_FIND_CATEGORY",
+			// Portable indexes narrow the parent scope; Unicode name matching remains application-defined.
+			assertPlanUses(connection, "SQL_FIND_CATEGORY",
 					"idx_category_root_name", "Ärztliches", null);
-			assertTrue(categoryPlan.contains("SEARCH cg USING INDEX idx_category_root_name (<expr>=?)"), categoryPlan);
-			categoryPlan = assertPlanUses(connection, "SQL_FIND_CATEGORY", "idx_category_parent_name", "Ärztliches", 1);
-			assertTrue(categoryPlan.contains("SEARCH cg USING INDEX idx_category_parent_name (parent_id=? AND <expr>=?)"),
+			String categoryPlan = assertPlanUses(connection, "SQL_FIND_CATEGORY",
+					"idx_category_parent_name", "Ärztliches", 1);
+			assertTrue(categoryPlan.contains("SEARCH cg USING INDEX idx_category_parent_name (parent_id=?)"),
 					categoryPlan);
 			assertPlanUses(connection, "SQL_SELECT_ALL_BOOKINGS_FULL_BY_ACCOUNT", "idx_booking_account", 1);
 			assertPlanUses(connection, "SQL_FIND_CROSS_BOOKINGS_FULL", "idx_booking_account_root_amount_date",

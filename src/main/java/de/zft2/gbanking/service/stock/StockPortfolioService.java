@@ -9,6 +9,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -231,7 +232,7 @@ public class StockPortfolioService extends AbstractDbService {
 			SettledTransactions settled = settledTransactions(portfolio.portfolioId());
 			long available = exchangeSourceQuantity(settled, source.getId(), request.date(), false);
 			// A date-only exchange normally follows acquisitions recorded earlier on that day.
-			LocalDateTime effectiveAt = request.date().atTime(LocalTime.MAX);
+			LocalDateTime effectiveAt = request.date().atTime(LocalTime.MAX.truncatedTo(ChronoUnit.MILLIS));
 			if (available != quantity && exchangeSourceQuantity(settled, source.getId(), request.date(), true) == quantity) {
 				// Backfill before same-day reconciliation if the bank has already removed the predecessor.
 				effectiveAt = request.date().atStartOfDay();

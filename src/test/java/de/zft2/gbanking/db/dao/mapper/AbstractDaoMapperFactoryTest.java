@@ -7,7 +7,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -34,7 +33,7 @@ class AbstractDaoMapperFactoryTest {
 
 		ResultSet resultSet = mock(ResultSet.class);
 		when(resultSet.getInt("id")).thenReturn(17);
-		when(resultSet.getDate(SqlFields.DAO_UPDATEDAT)).thenReturn(Date.valueOf(LocalDate.of(2026, Month.JULY, 27)));
+		when(resultSet.getString(SqlFields.DAO_UPDATEDAT)).thenReturn("2026-07-27T00:00:00.000");
 		when(resultSet.getString("name")).thenReturn("Miete");
 		when(resultSet.getString("fullName")).thenReturn("Wohnen:Miete");
 

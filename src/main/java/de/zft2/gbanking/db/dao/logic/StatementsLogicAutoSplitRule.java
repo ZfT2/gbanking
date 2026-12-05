@@ -13,6 +13,7 @@ public class StatementsLogicAutoSplitRule extends StatementsLogicDefault<AutoSpl
 
 	@Override
 	public AutoSplitRule insertOrUpdateSingle(AutoSplitRule rule) {
+		rule.getItems().forEach(item -> item.validateAmount());
 		insertOrUpdate(rule.getBookingRule());
 		super.insertOrUpdateSingle(rule);
 		try {

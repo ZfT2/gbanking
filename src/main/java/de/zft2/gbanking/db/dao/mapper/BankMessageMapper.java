@@ -24,7 +24,7 @@ public class BankMessageMapper extends AbstractDaoMapper<BankMessage, Void> {
 		ps.setString(index++, bankMessage.getType());
 		ps.setString(index++, bankMessage.getFormat());
 		ps.setString(index++, bankMessage.getDescription());
-		ps.setDate(index++, TypeConverter.toSqlDate(bankMessage.getVersionDate()));
+		ps.setString(index++, TypeConverter.toDateString(bankMessage.getVersionDate()));
 		ps.setString(index++, bankMessage.getComments());
 		ps.setString(index++, bankMessage.getMessage());
 		ps.setString(index++, TypeConverter.toDateTimeString(bankMessage.getRetrievedAt()));
@@ -43,7 +43,7 @@ public class BankMessageMapper extends AbstractDaoMapper<BankMessage, Void> {
 		bankMessage.setType(rs.getString("type"));
 		bankMessage.setFormat(rs.getString("format"));
 		bankMessage.setDescription(rs.getString("description"));
-		bankMessage.setVersionDate(TypeConverter.toLocalDate(rs.getDate("versionDate")));
+		bankMessage.setVersionDate(TypeConverter.toDate(rs.getString("versionDate")));
 		bankMessage.setComments(rs.getString("comments"));
 		bankMessage.setMessage(rs.getString("message"));
 		bankMessage.setRetrievedAt(TypeConverter.toLocalDateTime(rs.getString("retrievedAt")));

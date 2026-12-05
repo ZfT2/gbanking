@@ -158,6 +158,33 @@ Please follow these guidelines:
   stay German. Test data (names, notes, amounts in test fixtures) may contain umlauts on purpose —
   they exercise the case-insensitive lookup.
 
+- Persist dates as `uuuu-MM-dd` and local timestamps as
+  `uuuu-MM-dd'T'HH:mm:ss.SSS`, using `TypeConverter` at persistence boundaries.
+  Existing offset-aware timestamps are normalized to UTC and stored with `Z`;
+  local timestamps are not reinterpreted as UTC. Finer precision is rounded to
+  the nearest millisecond, with half-millisecond ties rounded forward, including
+  second/day carry. Application parsing and SQLite checks reject noncanonical
+  formats and invalid calendar values. Display and external file formats remain
+  separate; these rules apply to the initial schema, not a legacy-data migration.
+
+- Keep tables, views, indexes and triggers usable without application-registered
+  SQL functions. Native SQLite checks enforce canonical temporal text
+  and exact monetary views use integer/text operations, never floating point.
+  Scaled financial integers require `typeof(column) = 'integer'` checks because
+  SQLite INTEGER affinity alone also accepts fractional and overflowing values.
+  Temporal checks use `column IS date(...)` or `column IS strftime(...)` round
+  trips; `IS` rejects invalid non-NULL input while preserving optional NULLs.
+  Decimal-text fields use exact `BigDecimal` parsing and numeric validation in
+  Java on reads and writes; SQLite retains type, NULL and structural checks.
+  Valid alternate forms such as `1.00`, `+1` and `1e2` normalize on the next save.
+  External writes can bypass decimal validity, positive-value and bound-order
+  rules; affected application reads reject them rather than substituting values.
+  Category indexes provide trimmed ASCII case-insensitive uniqueness; full
+  Unicode normalization and collision checks belong to Java, including updates
+  and batches. External edits do not receive those additional Unicode checks.
+  Referenced recipient identities remain protected; Unicode-only spelling
+  corrections retain the existing spelling when SQLite NOCASE cannot match it.
+
 ---
 
 # Logging

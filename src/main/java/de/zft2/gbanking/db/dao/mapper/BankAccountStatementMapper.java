@@ -22,9 +22,9 @@ public class BankAccountStatementMapper extends AbstractDaoMapper<BankAccountSta
 		ps.setString(index++, statement.getFileName());
 		ps.setString(index++, statement.getFormat());
 		ps.setString(index++, TypeConverter.toDateTimeString(statement.getRetrievedAt()));
-		ps.setDate(index++, TypeConverter.toSqlDate(statement.getStatementDate()));
-		ps.setDate(index++, TypeConverter.toSqlDate(statement.getStartDate()));
-		ps.setDate(index++, TypeConverter.toSqlDate(statement.getEndDate()));
+		ps.setString(index++, TypeConverter.toDateString(statement.getStatementDate()));
+		ps.setString(index++, TypeConverter.toDateString(statement.getStartDate()));
+		ps.setString(index++, TypeConverter.toDateString(statement.getEndDate()));
 		ps.setInt(index++, statement.getYear());
 		ps.setInt(index++, statement.getNumber());
 		ps.setLong(index++, statement.getSize());
@@ -48,9 +48,9 @@ public class BankAccountStatementMapper extends AbstractDaoMapper<BankAccountSta
 		statement.setFileName(rs.getString("fileName"));
 		statement.setFormat(rs.getString("format"));
 		statement.setRetrievedAt(TypeConverter.toLocalDateTime(rs.getString("retrievedAt")));
-		statement.setStatementDate(TypeConverter.toLocalDate(rs.getDate("statementDate")));
-		statement.setStartDate(TypeConverter.toLocalDate(rs.getDate("startDate")));
-		statement.setEndDate(TypeConverter.toLocalDate(rs.getDate("endDate")));
+		statement.setStatementDate(TypeConverter.toDate(rs.getString("statementDate")));
+		statement.setStartDate(TypeConverter.toDate(rs.getString("startDate")));
+		statement.setEndDate(TypeConverter.toDate(rs.getString("endDate")));
 		statement.setYear(rs.getInt("year"));
 		statement.setNumber(rs.getInt("number"));
 		statement.setSize(rs.getLong("size"));

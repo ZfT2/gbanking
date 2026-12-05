@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -94,7 +95,7 @@ public class StockCorporateActionService extends AbstractDbService {
 			}
 			recordCashComponents(portfolio, action, request, transaction, account);
 			transaction.setCashValueAt(request.operation().isCashOperation() ? request.date().atStartOfDay() : null);
-			transaction.setSettledAt(request.date().atTime(LocalTime.MAX));
+			transaction.setSettledAt(request.date().atTime(LocalTime.MAX.truncatedTo(ChronoUnit.MILLIS)));
 			transaction.setTransactionStatus(StockTransactionStatus.SETTLED);
 			dbController.insertOrUpdate(transaction);
 			associate(portfolio, action, request, transaction.getId(), null, request.bookingId());

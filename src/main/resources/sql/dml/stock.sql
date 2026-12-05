@@ -23,10 +23,7 @@ WITH rankedPrices AS (
   SELECT price.*, source.security_id,
          ROW_NUMBER() OVER (
            PARTITION BY source.security_id
-           -- Normalize timestamp formats without losing fractional seconds.
-           ORDER BY SUBSTR(REPLACE(price.quotedAt, ' ', 'T') || ':00', 1, 19) DESC,
-                    SUBSTR(SUBSTR(price.quotedAt, 21) || '000000000', 1, 9) DESC,
-                    source.priority, price.id DESC) AS priceRank
+           ORDER BY price.quotedAt DESC, source.priority, price.id DESC) AS priceRank
   FROM stockSecurityPriceSource source
   JOIN stockSecurityPrice price ON price.priceSource_id = source.id
   WHERE source.enabled = 1

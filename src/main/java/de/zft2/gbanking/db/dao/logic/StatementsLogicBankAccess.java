@@ -36,6 +36,7 @@ import de.zft2.gbanking.db.dao.enu.ParameterDataType;
 import de.zft2.gbanking.db.dao.mapper.AbstractDaoMapper;
 import de.zft2.gbanking.db.dao.mapper.ParameterDataBankAccessMapper;
 import de.zft2.gbanking.exception.GBankingException;
+import de.zft2.gbanking.util.TypeConverter;
 
 public class StatementsLogicBankAccess extends StatementsLogicDefault<BankAccess> implements StatementsLogic<BankAccess> {
 
@@ -150,13 +151,9 @@ public class StatementsLogicBankAccess extends StatementsLogicDefault<BankAccess
 			statement.setString(5, enablebanking.getPsuType());
 			statement.setString(6, enablebanking.getAuthMethod());
 			statement.setString(7, enablebanking.getSessionId());
-			statement.setString(8, toString(enablebanking.getValidUntil()));
-			statement.setString(9, toString(enablebanking.getRateLimitUntil()));
+			statement.setString(8, TypeConverter.toUtcDateTimeString(enablebanking.getValidUntil()));
+			statement.setString(9, TypeConverter.toUtcDateTimeString(enablebanking.getRateLimitUntil()));
 		});
-	}
-
-	private static String toString(Object value) {
-		return value != null ? value.toString() : null;
 	}
 
 	private void deleteDetail(String sql, BankAccess bankAccess) throws SQLException {

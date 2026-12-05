@@ -2,14 +2,18 @@ package de.zft2.gbanking.util;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.ResolverStyle;
 import java.time.temporal.ChronoField;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.sqlite.SQLiteConfig;
 
 public class TypeConverter {
 
@@ -22,7 +26,16 @@ public class TypeConverter {
 	public static final String DATE_PATTERN_LONG = "dd.MM.yyyy";
 	public static final String TIMESTAMP_PATTERN = "dd.MM.yy HH:mm:ss.SSS";
 
-	public static final String ISO8601_PATTERN = SQLiteConfig.DEFAULT_DATE_STRING_FORMAT;
+	public static final String ISO8601_PATTERN = "yyyy-MM-dd'T'HH:mm:ss.SSS";
+	private static final DateTimeFormatter DATABASE_DATE = new DateTimeFormatterBuilder()
+			.appendValue(ChronoField.YEAR, 4).appendPattern("-MM-dd")
+			.toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+	private static final DateTimeFormatter DATABASE_TIMESTAMP = new DateTimeFormatterBuilder()
+			.append(DATABASE_DATE).appendPattern("'T'HH:mm:ss.SSS")
+			.toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+	private static final DateTimeFormatter DATABASE_UTC_TIMESTAMP = new DateTimeFormatterBuilder()
+			.append(DATABASE_TIMESTAMP).appendLiteral('Z')
+			.toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
 	private static final int YEARS_PER_CENTURY = 100;
 	private static final int SHORT_DATE_BASE_YEAR = 1990;
@@ -57,7 +70,7 @@ public class TypeConverter {
 	}
 
 	public static java.sql.Timestamp toSqlTimestampNow() {
-		return java.sql.Timestamp.valueOf(LocalDateTime.now(ZoneId.systemDefault()));
+		return java.sql.Timestamp.valueOf(roundToMillis(LocalDateTime.now(ZoneId.systemDefault())));
 	}
 
 	public static LocalDate toLocalDateFromDateStrShort(String date) {
@@ -104,11 +117,37 @@ public class TypeConverter {
 	}
 
 	public static String toDateTimeString(LocalDateTime dateTime) {
-		return dateTime != null ? dateTime.toString() : null;
+		return dateTime != null ? DATABASE_TIMESTAMP.format(roundToMillis(dateTime)) : null;
 	}
 
 	public static LocalDateTime toLocalDateTime(String value) {
-		return value != null && !value.isBlank() ? LocalDateTime.parse(value.replace(' ', 'T')) : null;
+		return value != null ? LocalDateTime.parse(value, DATABASE_TIMESTAMP) : null;
+	}
+
+	public static String toDateString(LocalDate date) {
+		return date != null ? DATABASE_DATE.format(date) : null;
+	}
+
+	public static LocalDate toDate(String value) {
+		return value != null ? LocalDate.parse(value, DATABASE_DATE) : null;
+	}
+
+	public static LocalDate toTimestampDate(String value) {
+		LocalDateTime timestamp = toLocalDateTime(value);
+		return timestamp != null ? timestamp.toLocalDate() : null;
+	}
+
+	public static String toUtcDateTimeString(OffsetDateTime value) {
+		return value != null ? DATABASE_UTC_TIMESTAMP.format(
+				roundToMillis(value.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime())) : null;
+	}
+
+	public static OffsetDateTime toOffsetDateTime(String value) {
+		return value != null ? LocalDateTime.parse(value, DATABASE_UTC_TIMESTAMP).atOffset(ZoneOffset.UTC) : null;
+	}
+
+	private static LocalDateTime roundToMillis(LocalDateTime value) {
+		return value.plusNanos(500_000).truncatedTo(ChronoUnit.MILLIS);
 	}
 
 	private static LocalDate toLocalDate(DateTimeFormatter formatter, String date) {

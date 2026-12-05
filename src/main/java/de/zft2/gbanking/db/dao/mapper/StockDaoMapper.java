@@ -5,7 +5,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 
 import de.zft2.gbanking.db.StatementsConfig.ResultType;
 import de.zft2.gbanking.db.StatementsConfig.StatementType;
@@ -31,7 +30,7 @@ public final class StockDaoMapper<T extends StockDao> extends AbstractDaoMapper<
 	}
 
 	public void bind(T dao, StatementType statementType, PreparedStatement statement) throws SQLException {
-		LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+		LocalDateTime now = TypeConverter.toSqlTimestampNow().toLocalDateTime();
 		prepareTimestamps(dao, statementType, now);
 		int index = 1;
 		if (statementType == StatementType.INSERT && shouldBindExplicitId(dao)) {
@@ -96,7 +95,7 @@ public final class StockDaoMapper<T extends StockDao> extends AbstractDaoMapper<
 		} else if (value instanceof LocalDateTime dateTime) {
 			statement.setString(index, TypeConverter.toDateTimeString(dateTime));
 		} else if (value instanceof LocalDate date) {
-			statement.setString(index, date.toString());
+			statement.setString(index, TypeConverter.toDateString(date));
 		} else if (value instanceof byte[] bytes) {
 			statement.setBytes(index, bytes);
 		} else {
@@ -116,7 +115,7 @@ public final class StockDaoMapper<T extends StockDao> extends AbstractDaoMapper<
 		}
 		if (type == LocalDate.class) {
 			String value = resultSet.getString(column);
-			return value != null ? LocalDate.parse(value) : null;
+			return TypeConverter.toDate(value);
 		}
 		if (type == LocalDateTime.class) {
 			return TypeConverter.toLocalDateTime(resultSet.getString(column));

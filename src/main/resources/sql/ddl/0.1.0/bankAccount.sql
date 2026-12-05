@@ -33,10 +33,10 @@ CREATE TABLE bankAccount (
   isSEPAAccount REAL NOT NULL,
   isOfflineAccount REAL NOT NULL,
   accountState INTEGER NOT NULL,
-  closedAt TEXT,
+  closedAt TEXT CHECK (closedAt IS date(closedAt, '+0 days')),
   balanceMinor INTEGER CHECK (balanceMinor IS NULL OR typeof(balanceMinor) = 'integer'),
-  createdAt TEXT NOT NULL,
-  updatedAt TEXT NOT NULL,
+  createdAt TEXT NOT NULL CHECK (createdAt IS strftime('%Y-%m-%dT%H:%M:%f', createdAt, '+0 days')),
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(bankAccess_id) REFERENCES bankAccess(id) ON DELETE SET NULL,
   FOREIGN KEY(parentAccount_id) REFERENCES bankAccount(id) ON DELETE SET NULL,
   CHECK (accountType BETWEEN 1 AND 20),
@@ -45,7 +45,7 @@ CREATE TABLE bankAccount (
   CHECK (accountState BETWEEN 1 AND 3),
   CHECK (isSEPAAccount IN (0, 1)),
   CHECK (isOfflineAccount IN (0, 1)),
-  CHECK (parentAccount_id IS NULL OR parentAccount_id <> id));
+  CHECK (parentAccount_id <> id));
 ;
 
 [SQL_SETUP_CREATE_BANKACCOUNT_IDENTIFIERS]
@@ -63,7 +63,7 @@ CREATE TABLE bankAccountIdentifiers (
 [SQL_SETUP_CREATE_BANKACCOUNT_RETRIEVAL_STATUS]
 CREATE TABLE bankAccountRetrievalStatus (
   bankAccount_id INTEGER PRIMARY KEY,
-  retrievedAt TEXT NOT NULL,
+  retrievedAt TEXT NOT NULL CHECK (retrievedAt IS strftime('%Y-%m-%dT%H:%M:%f', retrievedAt, '+0 days')),
   result INTEGER NOT NULL,
   newBookingCount INTEGER NOT NULL,
   pendingBookingCount INTEGER NOT NULL,
@@ -77,8 +77,7 @@ CREATE TABLE bankAccountRetrievalStatus (
 [SQL_SETUP_CREATE_TRIGGER_BANKACCOUNT_VALIDATE_INSERT]
 CREATE TRIGGER IF NOT EXISTS validate_bankaccount_insert
 BEFORE INSERT ON bankAccount
-WHEN NEW.parentAccount_id = NEW.id
-    OR (NEW.parentAccount_id IS NOT NULL
+WHEN NEW.parentAccount_id IS NOT NULL
       AND EXISTS (
         WITH RECURSIVE ancestors(id) AS (
           SELECT NEW.parentAccount_id
@@ -87,9 +86,7 @@ WHEN NEW.parentAccount_id = NEW.id
           FROM bankAccount account
           JOIN ancestors ON account.id = ancestors.id
           WHERE account.parentAccount_id IS NOT NULL)
-        SELECT 1 FROM ancestors WHERE id = NEW.id))
-    OR NEW.isSEPAAccount NOT IN (0, 1)
-    OR NEW.isOfflineAccount NOT IN (0, 1)
+        SELECT 1 FROM ancestors WHERE id = NEW.id)
 BEGIN
   SELECT RAISE(FAIL, "invalid bankAccount data");
 END;
@@ -109,8 +106,7 @@ END;
 [SQL_SETUP_CREATE_TRIGGER_BANKACCOUNT_VALIDATE_UPDATE]
 CREATE TRIGGER IF NOT EXISTS validate_bankaccount_update
 BEFORE UPDATE ON bankAccount
-WHEN NEW.parentAccount_id = NEW.id
-    OR (NEW.parentAccount_id IS NOT NULL
+WHEN (NEW.parentAccount_id IS NOT NULL
       AND (NEW.parentAccount_id IS NOT OLD.parentAccount_id OR NEW.id IS NOT OLD.id)
       AND EXISTS (
         WITH RECURSIVE ancestors(id) AS (
@@ -121,8 +117,6 @@ WHEN NEW.parentAccount_id = NEW.id
           JOIN ancestors ON account.id = ancestors.id
           WHERE account.parentAccount_id IS NOT NULL)
         SELECT 1 FROM ancestors WHERE id = NEW.id))
-    OR NEW.isSEPAAccount NOT IN (0, 1)
-    OR NEW.isOfflineAccount NOT IN (0, 1)
     OR (NEW.closedAt IS NOT NULL AND EXISTS (
       SELECT 1 FROM stockPortfolio
       WHERE account_id = NEW.id AND openedAt >= NEW.closedAt))

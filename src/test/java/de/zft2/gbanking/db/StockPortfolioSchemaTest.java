@@ -12,6 +12,7 @@ import java.time.LocalDate;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.sqlite.SQLiteConfig;
 
@@ -28,7 +29,54 @@ import de.zft2.gbanking.db.dao.enu.StockTransactionType;
 
 class StockPortfolioSchemaTest {
 
-	private static final String CREATED_AT = "2026-09-14T12:00:00";
+	private static final String CREATED_AT = "2026-09-14T12:00:00.000";
+
+	@ParameterizedTest
+	@ValueSource(strings = { "0.5", "9223372036854775808", "'invalid'" })
+	void scaledFinancialValuesShouldRejectNonIntegers(String value) throws Exception {
+		try (Connection connection = openDatabase(); Statement statement = connection.createStatement()) {
+			insertBankAccount(statement, 1, 16, "Depot");
+			insertBankAccount(statement, 2, 12, "Settlement");
+			insertPortfolio(connection, 1, 1, 1, 2);
+			insertSecurity(statement);
+			insertPendingTransaction(statement, 1, StockTransactionType.BUY, "2026-01-02");
+			insertSecurityLeg(statement, 1, 1, 1L, 1L);
+			insertCashLeg(statement, 1, 1, StockCashLegRole.TRADE_VALUE, -1L);
+
+			assertThrows(SQLException.class, () -> statement.executeUpdate(
+					"UPDATE stockTransactionCashLeg SET amountMinor = " + value));
+			assertThrows(SQLException.class, () -> statement.executeUpdate(
+					"UPDATE stockTransactionSecurityLeg SET quantityE9 = " + value));
+			assertThrows(SQLException.class, () -> statement.executeUpdate(
+					"UPDATE stockTransactionSecurityLeg SET priceE8 = " + value));
+			assertEquals(1, statement.executeUpdate("""
+					UPDATE stockTransactionSecurityLeg
+					SET priceE8 = NULL, priceCurrency = NULL, quotationType = NULL, priceBasis = NULL
+					"""));
+		}
+	}
+
+	@ParameterizedTest
+	@CsvSource({ ", 1, false", "1, , false", ", , true", "2, 3, true", "0.5, 1, false", "1, 0.5, false" })
+	void securityFactorsShouldRequireCompleteIntegerRatios(String numerator, String denominator, boolean valid)
+			throws Exception {
+		try (Connection connection = openDatabase(); Statement statement = connection.createStatement();
+				var insert = connection.prepareStatement("""
+						INSERT INTO stockSecurityFactor
+						    (security_id, source_id, factorType, effectiveAt, factorE12, numerator, denominator, createdAt)
+						VALUES (1, 1, 2, '2026-01-02', 1000000000000, ?, ?, ?)
+						""")) {
+			insertSecurity(statement);
+			insert.setString(1, numerator);
+			insert.setString(2, denominator);
+			insert.setString(3, CREATED_AT);
+			if (valid) {
+				assertEquals(1, insert.executeUpdate());
+			} else {
+				assertThrows(SQLException.class, () -> insert.executeUpdate());
+			}
+		}
+	}
 
 	@Test
 	void settlementCurrencyShouldBeProtectedByCashLegsButNotByTheAssignmentAlone() throws Exception {
@@ -94,12 +142,12 @@ class StockPortfolioSchemaTest {
 			assertThrows(SQLException.class, () -> statement.executeUpdate("""
 					INSERT INTO stockPortfolioSettlementAccount
 					    (id, portfolio_id, account_id, validFrom, validTo, createdAt, updatedAt)
-					VALUES (2, 1, 3, '2026-01-01', NULL, '2026-01-01', '2026-01-01')
+					VALUES (2, 1, 3, '2026-01-01', NULL, '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
 					"""));
 			assertThrows(SQLException.class, () -> statement.executeUpdate("""
 					INSERT INTO stockPortfolioSettlementAccount
 					    (id, portfolio_id, account_id, validFrom, validTo, createdAt, updatedAt)
-					VALUES (2, 1, 4, '2027-01-01', '2028-01-01', '2027-01-01', '2027-01-01')
+					VALUES (2, 1, 4, '2027-01-01', '2028-01-01', '2027-01-01T00:00:00.000', '2027-01-01T00:00:00.000')
 					"""));
 
 			changeSettlementAccount(connection, 1, 1, 2, 3);
@@ -117,6 +165,15 @@ class StockPortfolioSchemaTest {
 				assertEquals("2026-06-01", resultSet.getString("validFrom"));
 				assertNull(resultSet.getString("validTo"));
 			}
+			statement.executeUpdate("UPDATE stockPortfolioSettlementAccount SET validFrom = '9999-12-31' WHERE id = 2");
+			statement.executeUpdate("UPDATE stockPortfolioSettlementAccount SET validTo = '9999-12-31' WHERE id = 1");
+			assertThrows(SQLException.class, () -> statement.executeUpdate(
+					"UPDATE stockPortfolioSettlementAccount SET validFrom = '9999-12-30' WHERE id = 2"));
+			assertThrows(SQLException.class, () -> statement.executeUpdate("""
+					INSERT INTO stockPortfolioSettlementAccount
+					    (portfolio_id, account_id, validFrom, validTo, createdAt, updatedAt)
+					VALUES (1, 4, '9999-12-30', '9999-12-31', '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
+					"""));
 		}
 	}
 
@@ -151,7 +208,7 @@ class StockPortfolioSchemaTest {
 					() -> statement.executeUpdate("UPDATE stockTransactionSecurityLeg SET quantityE9 = 1 WHERE id = 1"));
 			assertThrows(SQLException.class, () -> statement.executeUpdate("""
 					INSERT INTO stockTransactionMetadata (transaction_id, note, tags, updatedAt)
-					VALUES (1, 'Beleg geprueft', 'steuer', '2026-09-14')
+					VALUES (1, 'Beleg geprueft', 'steuer', '2026-09-14T00:00:00.000')
 					"""));
 		}
 	}
@@ -170,12 +227,12 @@ class StockPortfolioSchemaTest {
 			statement.executeUpdate("""
 					INSERT INTO stockPortfolioStatement
 					    (id, portfolio_id, source_id, statementAt, statementStatus, externalReference, createdAt)
-					VALUES (1, 1, 2, '2026-03-31', %d, 'HKKAZ-2026-03-31', '2026-03-31')
+					VALUES (1, 1, 2, '2026-03-31T00:00:00.000', %d, 'HKKAZ-2026-03-31', '2026-03-31T00:00:00.000')
 					""".formatted(StockStatementStatus.DRAFT.getDbStateId()));
 			statement.executeUpdate("""
 					INSERT INTO stockPortfolioStatementPosition
 					    (statement_id, security_id, quantityE9, quantityType, createdAt)
-					VALUES (1, 1, 99000000000, %d, '2026-03-31')
+					VALUES (1, 1, 99000000000, %d, '2026-03-31T00:00:00.000')
 					""".formatted(StockQuantityType.UNITS.getDbStateId()));
 			statement.executeUpdate("UPDATE stockPortfolioStatement SET statementStatus = %d WHERE id = 1"
 					.formatted(StockStatementStatus.FINAL.getDbStateId()));
@@ -187,7 +244,7 @@ class StockPortfolioSchemaTest {
 			assertThrows(SQLException.class, () -> statement.executeUpdate("""
 					INSERT INTO stockTransaction
 					    (portfolio_id, source_id, transactionType, transactionStatus, tradeAt, settledAt, createdAt, updatedAt)
-					VALUES (1, 1, %d, %d, '2026-03-31', '2026-03-31', '2026-03-31', '2026-03-31')
+					VALUES (1, 1, %d, %d, '2026-03-31T00:00:00.000', '2026-03-31T00:00:00.000', '2026-03-31T00:00:00.000', '2026-03-31T00:00:00.000')
 					""".formatted(StockTransactionType.RECONCILIATION_ADJUSTMENT.getDbStateId(),
 							StockTransactionStatus.SETTLED.getDbStateId())));
 		}
@@ -245,10 +302,10 @@ class StockPortfolioSchemaTest {
 					INSERT INTO stockCorporateAction
 					    (id, name, actionType, underlyingSecurity_id, targetSecurity_id, allocationFromE9,
 					     allocationToE9, ratioFromE9, ratioToE9, currency, effectiveDate, createdAt)
-					VALUES (1, 'Capital reduction', 4, 1, 1, 1, 1, 1, 1, 1, '2026-01-02', '2026-01-02')
+					VALUES (1, 'Capital reduction', 4, 1, 1, 1, 1, 1, 1, 1, '2026-01-02', '2026-01-02T00:00:00.000')
 					""");
 			String head = "INSERT INTO stockCorporateActionTransaction (id, action_id, operation, createdAt)"
-					+ " VALUES (%d, 1, 8, '2026-01-02')";
+					+ " VALUES (%d, 1, 8, '2026-01-02T00:00:00.000')";
 			String member = "INSERT INTO stockCorporateActionMember (association_id, transaction_id, role) VALUES (%d, %d, %d)";
 			connection.setAutoCommit(false);
 			statement.executeUpdate(head.formatted(1));
@@ -372,7 +429,7 @@ class StockPortfolioSchemaTest {
 				    (id, portfolio_id, source_id, transactionType, transactionStatus, tradeAt, createdAt, updatedAt)
 				VALUES (%d, 1, 1, %d, %d, '%s', '%s', '%s')
 				""".formatted(id, transactionType.getDbStateId(), StockTransactionStatus.PENDING.getDbStateId(),
-						date, date, date));
+						date + "T00:00:00.000", date + "T00:00:00.000", date + "T00:00:00.000"));
 	}
 
 	private static void settleTransaction(Statement statement, int transactionId, String settledAt) throws SQLException {
@@ -380,7 +437,8 @@ class StockPortfolioSchemaTest {
 				UPDATE stockTransaction
 				SET transactionStatus = %d, settledAt = '%s', updatedAt = '%s'
 				WHERE id = %d
-				""".formatted(StockTransactionStatus.SETTLED.getDbStateId(), settledAt, settledAt, transactionId));
+				""".formatted(StockTransactionStatus.SETTLED.getDbStateId(),
+						settledAt + "T00:00:00.000", settledAt + "T00:00:00.000", transactionId));
 	}
 
 	private static void insertSecurityLeg(Statement statement, int transactionId, int legNumber, long quantityE9,
@@ -400,7 +458,7 @@ class StockPortfolioSchemaTest {
 		statement.executeUpdate("""
 				INSERT INTO stockTransactionCashLeg
 				    (transaction_id, legNumber, account_id, legRole, amountMinor, currency, valueAt, createdAt)
-				VALUES (%d, %d, 2, %d, %d, %d, '2026-01-02', '2026-01-02')
+				VALUES (%d, %d, 2, %d, %d, %d, '2026-01-02T00:00:00.000', '2026-01-02T00:00:00.000')
 				""".formatted(transactionId, legNumber, legRole.getDbStateId(), amountMinor,
 						Currency.EUR.getDbStateId()));
 	}

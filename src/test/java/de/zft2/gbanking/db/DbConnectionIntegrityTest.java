@@ -82,7 +82,7 @@ class DbConnectionIntegrityTest {
 			statement.executeUpdate("""
 					INSERT INTO ruleBooking_bankAccount
 						(ruleBooking_id, account_id, updatedAt)
-					VALUES (2147483647, 2147483647, datetime())
+					VALUES (2147483647, 2147483647, strftime('%Y-%m-%dT%H:%M:%f', 'now'))
 					""");
 		}
 
@@ -108,7 +108,7 @@ class DbConnectionIntegrityTest {
 			statement.executeUpdate("""
 					INSERT INTO ruleBooking_bankAccount
 						(ruleBooking_id, account_id, updatedAt)
-					VALUES (2147483647, 2147483647, datetime())
+					VALUES (2147483647, 2147483647, strftime('%Y-%m-%dT%H:%M:%f', 'now'))
 					""");
 
 			assertThrows(DatabaseIntegrityException.class,
@@ -135,7 +135,7 @@ class DbConnectionIntegrityTest {
 			statement.executeUpdate("""
 					INSERT INTO ruleBooking_bankAccount
 						(ruleBooking_id, account_id, updatedAt)
-					VALUES (2147483647, 2147483647, datetime())
+					VALUES (2147483647, 2147483647, strftime('%Y-%m-%dT%H:%M:%f', 'now'))
 					""");
 		}
 		assertEquals(originalSize, Files.size(databaseFile));
@@ -156,7 +156,7 @@ class DbConnectionIntegrityTest {
 				Statement statement = invalidConnection.createStatement()) {
 			statement.executeUpdate("""
 					INSERT INTO instituteDk (institute_id, importNumber, updatedAt)
-					VALUES (2147483647, 1, datetime())
+					VALUES (2147483647, 1, strftime('%Y-%m-%dT%H:%M:%f', 'now'))
 					""");
 		}
 		String databaseDirectory = tempDirectory.toString();

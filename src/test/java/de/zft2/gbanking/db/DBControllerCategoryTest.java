@@ -85,12 +85,13 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
-	void schemaShouldRejectNameCollisionsOnInsertRenameAndReparent(boolean nested) throws Exception {
+	void shouldRejectAsciiSchemaCollisionsAndUnicodeApplicationCollisions(boolean nested) throws Exception {
 		Integer parentId = nested ? db.insertOrUpdate(new Category("Gesundheit")).getId() : null;
 		Category original = db.insertOrUpdate(new Category("Ärztliches", parentId));
+		db.insertOrUpdate(new Category("Auto", parentId));
 		try (var statement = DBController.getConnection().prepareStatement(
-				"INSERT INTO category(name, parent_id, updatedAt) VALUES (?, ?, datetime())")) {
-			statement.setString(1, "\u2003a\u0308RZTLICHES\t");
+				"INSERT INTO category(name, parent_id, updatedAt) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%f', 'now'))")) {
+			statement.setString(1, " AUTO ");
 			statement.setObject(2, parentId);
 			assertThrows(SQLException.class, () -> statement.executeUpdate());
 		}
@@ -98,6 +99,7 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 		Category renamed = db.insertOrUpdate(new Category("Versicherung", parentId));
 		renamed.setName("A\u0308rztliches");
 		assertThrows(GBankingException.class, () -> db.insertOrUpdate(renamed));
+		assertThrows(GBankingException.class, () -> db.insertAll(Set.of(renamed)));
 		assertEquals("Versicherung", db.getById(Category.class, renamed.getId()).getName());
 
 		Category otherParent = db.insertOrUpdate(new Category("Privat"));
@@ -105,6 +107,7 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 		assertNotEquals(original.getId(), moved.getId());
 		moved.setParentId(parentId);
 		assertThrows(GBankingException.class, () -> db.insertOrUpdate(moved));
+		assertThrows(GBankingException.class, () -> db.insertAll(Set.of(moved)));
 		assertEquals(otherParent.getId(), db.getById(Category.class, moved.getId()).getParentId());
 	}
 
@@ -120,12 +123,7 @@ class DBControllerCategoryTest extends DBControllerIntegrationBaseTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "", " ", "\t", "\u2003" })
-	void schemaShouldRejectBlankNormalizedNames(String name) throws Exception {
-		try (var statement = DBController.getConnection().prepareStatement(
-				"INSERT INTO category(name, updatedAt) VALUES (?, datetime())")) {
-			statement.setString(1, name);
-			assertThrows(SQLException.class, () -> statement.executeUpdate());
-		}
+	void applicationShouldRejectBlankNormalizedNames(String name) {
 		assertThrows(GBankingException.class, () -> db.insertOrUpdate(new Category(name)));
 		assertThrows(GBankingException.class, () -> db.insertAll(Set.of(new Category(name))));
 		assertTrue(db.getAll(Category.class).isEmpty());

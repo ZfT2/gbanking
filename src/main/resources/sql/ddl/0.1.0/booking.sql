@@ -48,8 +48,8 @@ CREATE TABLE booking (
    id INTEGER PRIMARY KEY,
    account_id INTEGER NOT NULL,
    parentBooking_id INTEGER,
-   dateBooking TEXT,
-   dateValue TEXT,
+   dateBooking TEXT CHECK (dateBooking IS date(dateBooking, '+0 days')),
+   dateValue TEXT CHECK (dateValue IS date(dateValue, '+0 days')),
    purpose TEXT,
    amountMinor INTEGER NOT NULL CHECK (typeof(amountMinor) = 'integer'),
    bookingType INTEGER,
@@ -61,7 +61,7 @@ CREATE TABLE booking (
    categoryRule_id INTEGER,
    autoRebookingRule_id INTEGER,
    splitRule_id INTEGER,
-   updatedAt TEXT NOT NULL,
+   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE,
    FOREIGN KEY(parentBooking_id) REFERENCES booking(id) ON DELETE CASCADE,
    FOREIGN KEY(crossAccount_id) REFERENCES bankAccount(id) ON DELETE SET NULL,
@@ -73,9 +73,9 @@ CREATE TABLE booking (
    FOREIGN KEY(autoRebookingRule_id) REFERENCES ruleAutoRebooking(id) ON DELETE SET NULL,
    CHECK (bookingType BETWEEN 1 AND 9),
    CHECK (bookingSource BETWEEN 1 AND 17),
-   CHECK (parentBooking_id IS NULL OR parentBooking_id <> id),
+   CHECK (parentBooking_id <> id),
    CHECK (splitRule_id IS NULL OR parentBooking_id IS NOT NULL),
-   CHECK (crossBooking_id IS NULL OR crossBooking_id <> id));
+   CHECK (crossBooking_id <> id));
 
 ;
 
@@ -90,7 +90,7 @@ CREATE TABLE bookingAdditionalSepa (
    sepa_person_id TEXT,
    sepa_purpose TEXT,
    sepa_typ INTEGER,
-   updatedAt TEXT NOT NULL,
+   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE);
 
 ;
@@ -101,7 +101,7 @@ CREATE TABLE bookingAdditionalNote (
    booking_id INTEGER NOT NULL UNIQUE,
    note TEXT,
    review_required INTEGER NOT NULL DEFAULT 0,
-   updatedAt TEXT NOT NULL,
+   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE,
    CHECK (review_required IN (0, 1)));
 
@@ -121,7 +121,7 @@ CREATE TABLE bookingAdditional (
    add_is_sepa INTEGER,
    add_is_camt INTEGER,
    bankSaldoMinor INTEGER CHECK (bankSaldoMinor IS NULL OR typeof(bankSaldoMinor) = 'integer'),
-   updatedAt TEXT NOT NULL,
+   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE);
 
 ;
@@ -131,7 +131,7 @@ CREATE TABLE bookingAdditionalSource (
    id INTEGER PRIMARY KEY,
    booking_id INTEGER NOT NULL UNIQUE,
    source TEXT NOT NULL,
-   updatedAt TEXT NOT NULL,
+   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE);
 
 ;
@@ -140,11 +140,11 @@ CREATE TABLE bookingAdditionalSource (
 CREATE TABLE bookingAdditionalCreditcard (
    id INTEGER PRIMARY KEY,
    booking_id INTEGER NOT NULL UNIQUE,
-   creditcard_transaction_date TEXT,
+   creditcard_transaction_date TEXT CHECK (creditcard_transaction_date IS date(creditcard_transaction_date, '+0 days')),
    creditcard_type TEXT,
    creditcard_merchant_area TEXT,
    creditcard_merchant_category TEXT,
-   updatedAt TEXT NOT NULL,
+   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE);
 
 ;
@@ -155,11 +155,10 @@ CREATE TABLE bookingAdditionalForeigncurrency (
    booking_id INTEGER NOT NULL UNIQUE,
    foreignAmountMinor INTEGER NOT NULL CHECK (typeof(foreignAmountMinor) = 'integer'),
    foreignCurrency INTEGER NOT NULL,
-   exchangeRateToBaseCurrency TEXT NOT NULL CHECK (gb_decimal_valid(exchangeRateToBaseCurrency)),
-   updatedAt TEXT NOT NULL,
+   exchangeRateToBaseCurrency TEXT NOT NULL CHECK (typeof(exchangeRateToBaseCurrency) = 'text'),
+   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE,
-   CHECK (foreignCurrency BETWEEN 1 AND 40),
-   CHECK (gb_decimal_compare(exchangeRateToBaseCurrency, '0') > 0));
+   CHECK (foreignCurrency BETWEEN 1 AND 40));
 
 ;
 
@@ -169,7 +168,7 @@ CREATE TABLE bookingAdditionalFee (
    booking_id INTEGER NOT NULL UNIQUE,
    amountMinor INTEGER NOT NULL CHECK (typeof(amountMinor) = 'integer'),
    currency INTEGER NOT NULL,
-   updatedAt TEXT NOT NULL,
+   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE,
    CHECK (currency BETWEEN 1 AND 40));
 
@@ -184,7 +183,9 @@ SELECT b.id,
    b.dateValue,
    b.purpose,
    b.amountMinor,
-   gb_money_decimal(b.amountMinor, sourceAccount.baseCurrency) AS amount,
+   CASE WHEN sourceAccount.baseCurrency IN (5, 19, 33, 35, 37) THEN CAST(b.amountMinor AS TEXT)
+     ELSE CASE WHEN b.amountMinor BETWEEN -99 AND -1 THEN '-' ELSE '' END
+       || printf('%lld.%02d', b.amountMinor / 100, abs(b.amountMinor % 100)) END AS amount,
    bse.sepa_customer_ref AS sepaCustomerRef,
    bse.sepa_creditor_id AS sepaCreditorId,
    bse.sepa_end_to_end AS sepaEndToEnd,
@@ -204,15 +205,24 @@ SELECT b.id,
    bad.add_raw_data AS addRawData,
    bad.add_is_sepa AS addIsSepa,
    bad.add_is_camt AS addIsCamt,
-   gb_money_decimal(bad.bankSaldoMinor, sourceAccount.baseCurrency) AS addBankSaldo,
+   CASE WHEN bad.bankSaldoMinor IS NULL THEN NULL
+     WHEN sourceAccount.baseCurrency IN (5, 19, 33, 35, 37) THEN CAST(bad.bankSaldoMinor AS TEXT)
+     ELSE CASE WHEN bad.bankSaldoMinor BETWEEN -99 AND -1 THEN '-' ELSE '' END
+       || printf('%lld.%02d', bad.bankSaldoMinor / 100, abs(bad.bankSaldoMinor % 100)) END AS addBankSaldo,
    bac.creditcard_transaction_date AS creditcardTransactionDate,
    bac.creditcard_type AS creditcardType,
    bac.creditcard_merchant_area AS creditcardMerchantArea,
    bac.creditcard_merchant_category AS creditcardMerchantCategory,
-   gb_money_decimal(baf.foreignAmountMinor, baf.foreignCurrency) AS foreignAmount,
+   CASE WHEN baf.foreignAmountMinor IS NULL THEN NULL
+     WHEN baf.foreignCurrency IN (5, 19, 33, 35, 37) THEN CAST(baf.foreignAmountMinor AS TEXT)
+     ELSE CASE WHEN baf.foreignAmountMinor BETWEEN -99 AND -1 THEN '-' ELSE '' END
+       || printf('%lld.%02d', baf.foreignAmountMinor / 100, abs(baf.foreignAmountMinor % 100)) END AS foreignAmount,
    baf.foreignCurrency,
    baf.exchangeRateToBaseCurrency,
-   gb_money_decimal(bf.amountMinor, bf.currency) AS feeAmount,
+   CASE WHEN bf.amountMinor IS NULL THEN NULL
+     WHEN bf.currency IN (5, 19, 33, 35, 37) THEN CAST(bf.amountMinor AS TEXT)
+     ELSE CASE WHEN bf.amountMinor BETWEEN -99 AND -1 THEN '-' ELSE '' END
+       || printf('%lld.%02d', bf.amountMinor / 100, abs(bf.amountMinor % 100)) END AS feeAmount,
    bf.currency AS feeCurrency,
    b.bookingType,
    b.bookingSource,

@@ -3,7 +3,6 @@ package de.zft2.gbanking.db.dao.mapper;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.OffsetDateTime;
 
 import de.zft2.gbanking.db.SqlFields;
 import de.zft2.gbanking.db.StatementsConfig.ResultType;
@@ -84,13 +83,10 @@ public class BankAccessMapper extends AbstractDaoMapper<BankAccess, Void> {
 		enablebanking.setPsuType(rs.getString("psuType"));
 		enablebanking.setAuthMethod(rs.getString("authMethod"));
 		enablebanking.setSessionId(rs.getString("sessionId"));
-		enablebanking.setValidUntil(parseDateTime(rs.getString("validUntil")));
-		enablebanking.setRateLimitUntil(parseDateTime(rs.getString("rateLimitUntil")));
+		enablebanking.setValidUntil(TypeConverter.toOffsetDateTime(rs.getString("validUntil")));
+		enablebanking.setRateLimitUntil(TypeConverter.toOffsetDateTime(rs.getString("rateLimitUntil")));
 		return enablebanking;
 	}
 
-	private OffsetDateTime parseDateTime(String value) {
-		return value != null ? OffsetDateTime.parse(value) : null;
-	}
 
 }

@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.Month;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,7 +45,7 @@ import de.zft2.gbanking.testdata.TestDataFactory;
 class StockPersistenceTest extends DBControllerIntegrationBaseTest {
 
 	@Test
-	void cashLegDateRangeShouldIncludeWholeDaysForBothTimestampFormats() throws Exception {
+	void cashLegDateRangeShouldIncludeWholeDaysAtMillisecondPrecision() throws Exception {
 		BankAccount account = createAccount(AccountType.CURRENT_ACCOUNT);
 		StockPortfolio portfolio = createPortfolio(createAccount(AccountType.DEPOT), account);
 		StockTransaction transaction = new StockTransaction();
@@ -55,8 +56,9 @@ class StockPersistenceTest extends DBControllerIntegrationBaseTest {
 		LocalDate from = LocalDate.of(2026, Month.SEPTEMBER, 14);
 		transaction.setTradeAt(from.atStartOfDay());
 		db.insertOrUpdate(transaction);
-		LocalDateTime[] dates = { from.minusDays(1).atTime(LocalTime.MAX), from.atStartOfDay(),
-				from.plusDays(1).atTime(LocalTime.MAX), from.plusDays(2).atStartOfDay(), null };
+		LocalTime endOfDay = LocalTime.MAX.truncatedTo(ChronoUnit.MILLIS);
+		LocalDateTime[] dates = { from.minusDays(1).atTime(endOfDay), from.atStartOfDay(),
+				from.plusDays(1).atTime(endOfDay), from.plusDays(2).atStartOfDay(), null };
 		List<Integer> matchingIds = new ArrayList<>();
 		for (int index = 0; index < dates.length; index++) {
 			StockTransactionCashLeg leg = new StockTransactionCashLeg();
@@ -72,18 +74,14 @@ class StockPersistenceTest extends DBControllerIntegrationBaseTest {
 				matchingIds.add(leg.getId());
 			}
 		}
-		for (String separator : List.of("T", " ")) {
-			try (var statement = DBController.getConnection().prepareStatement(
-					"UPDATE stockTransactionCashLeg SET valueAt = REPLACE(valueAt, 'T', ?) WHERE transaction_id = ?")) {
-				statement.setString(1, separator);
-				statement.setInt(2, transaction.getId());
-				statement.executeUpdate();
-			}
-			assertEquals(matchingIds, db.getStockCashLegsByAccountAndDateRange(account.getId(), from, from.plusDays(1))
-					.stream().map(leg -> leg.getId()).toList());
-			assertEquals(List.of(matchingIds.get(0)), db.getStockCashLegsByAccountAndDateRange(account.getId(), from, from)
-					.stream().map(leg -> leg.getId()).toList());
-			assertEquals(List.of(), db.getStockCashLegsByAccountAndDateRange(portfolio.getAccountId(), from, from.plusDays(1)));
+		assertEquals(matchingIds, db.getStockCashLegsByAccountAndDateRange(account.getId(), from, from.plusDays(1))
+				.stream().map(leg -> leg.getId()).toList());
+		assertEquals(List.of(matchingIds.get(0)), db.getStockCashLegsByAccountAndDateRange(account.getId(), from, from)
+				.stream().map(leg -> leg.getId()).toList());
+		assertEquals(List.of(), db.getStockCashLegsByAccountAndDateRange(portfolio.getAccountId(), from, from.plusDays(1)));
+		try (var statement = DBController.getConnection().createStatement()) {
+			assertThrows(java.sql.SQLException.class, () -> statement.executeUpdate(
+					"UPDATE stockTransactionCashLeg SET valueAt = REPLACE(valueAt, 'T', ' ')"));
 		}
 	}
 

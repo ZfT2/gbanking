@@ -18,11 +18,12 @@ public class BookingRuleMapper extends AbstractDaoMapper<BookingRule, Void> {
 
 	@Override
 	public void setParamsFull(BookingRule bookingRule, PreparedStatement ps) throws SQLException {
+		Amounts.requireOrdered(bookingRule.getFilterAmountFrom(), bookingRule.getFilterAmountTo());
 		int index = 1;
 
 		ps.setString(index++, bookingRule.getName());
-		ps.setDate(index++, TypeConverter.toSqlDate(bookingRule.getFilterDateFrom()));
-		ps.setDate(index++, TypeConverter.toSqlDate(bookingRule.getFilterDateTo()));
+		ps.setString(index++, TypeConverter.toDateString(bookingRule.getFilterDateFrom()));
+		ps.setString(index++, TypeConverter.toDateString(bookingRule.getFilterDateTo()));
 		ps.setString(index++, Amounts.decimalText(bookingRule.getFilterAmountFrom()));
 		ps.setString(index++, Amounts.decimalText(bookingRule.getFilterAmountTo()));
 		ps.setString(index++, bookingRule.getFilterRecipientName());
@@ -41,10 +42,11 @@ public class BookingRuleMapper extends AbstractDaoMapper<BookingRule, Void> {
 	@Override
 	public void mapDao(BookingRule bookingRule, ResultType resultType, ResultSet rs) throws SQLException {
 		bookingRule.setName(rs.getString("name"));
-		bookingRule.setFilterDateFrom(TypeConverter.toLocalDateFromSqlDate(rs.getDate("filterDateFrom")));
-		bookingRule.setFilterDateTo(TypeConverter.toLocalDateFromSqlDate(rs.getDate("filterDateTo")));
-		bookingRule.setFilterAmountFrom(rs.getBigDecimal("filterAmountFrom"));
-		bookingRule.setFilterAmountTo(rs.getBigDecimal("filterAmountTo"));
+		bookingRule.setFilterDateFrom(TypeConverter.toDate(rs.getString("filterDateFrom")));
+		bookingRule.setFilterDateTo(TypeConverter.toDate(rs.getString("filterDateTo")));
+		bookingRule.setFilterAmountFrom(Amounts.parseDecimal(rs.getString("filterAmountFrom"), "filterAmountFrom"));
+		bookingRule.setFilterAmountTo(Amounts.parseDecimal(rs.getString("filterAmountTo"), "filterAmountTo"));
+		Amounts.requireOrdered(bookingRule.getFilterAmountFrom(), bookingRule.getFilterAmountTo());
 		bookingRule.setFilterRecipientName(rs.getString("filterRecipientName"));
 		bookingRule.setFilterRecipientIban(rs.getString("filterRecipientIban"));
 		bookingRule.setFilterRecipientAccountNumber(rs.getString("filterRecipientAccountNumber"));
@@ -57,7 +59,7 @@ public class BookingRuleMapper extends AbstractDaoMapper<BookingRule, Void> {
 	public BookingRule mapJoined(ResultSet rows, ResultType resultType) throws SQLException {
 		BookingRule rule = new BookingRule();
 		rule.setId(rows.getInt("ruleBooking_id"));
-		rule.setUpdatedAt(TypeConverter.toLocalDateFromSqlDate(rows.getDate("ruleBookingUpdatedAt")));
+		rule.setUpdatedAt(TypeConverter.toTimestampDate(rows.getString("ruleBookingUpdatedAt")));
 		mapDao(rule, resultType, rows);
 		return rule;
 	}

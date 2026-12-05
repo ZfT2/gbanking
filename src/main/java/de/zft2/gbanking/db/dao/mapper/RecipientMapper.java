@@ -36,7 +36,7 @@ public class RecipientMapper extends AbstractDaoMapper<Recipient, Void> {
 	@Override
 	public <W> void setParamsForUpdateSimpleField(Recipient recipient, Class<W> typeToUpdate, PreparedStatement ps) throws SQLException {
 		ps.setString(1, recipient.getNote());
-		ps.setDate(2, TypeConverter.toSqlDateNow());
+		ps.setTimestamp(2, TypeConverter.toSqlTimestampNow());
 		if (recipient.getId() > 0)
 			ps.setInt(3, recipient.getId());
 	}

@@ -3,6 +3,7 @@ package de.zft2.gbanking.db;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -104,6 +105,11 @@ class DbConnectionHandlerInstituteDatabaseTest {
 		assertNotNull(institute.getFirstSeenFile());
 		assertNotNull(institute.getLastSeenFile());
 		assertNotNull(institute.getValidityUpdatedAt());
+		try (Statement statement = DBController.getConnection().createStatement()) {
+			SQLException exception = assertThrows(SQLException.class, () -> statement.executeUpdate(
+					"UPDATE institute_db.importHistory SET updatedAt = REPLACE(updatedAt, 'T', ' ')"));
+			assertTrue(exception.getMessage().contains("SQLITE_CONSTRAINT_CHECK"), exception.getMessage());
+		}
 	}
 
 	@Test
@@ -213,7 +219,7 @@ class DbConnectionHandlerInstituteDatabaseTest {
 		try (var existingConnection = DriverManager.getConnection("jdbc:sqlite:" + instituteDatabase);
 				var versionUpdate = existingConnection.prepareStatement("UPDATE importHistory SET updatedAt = ?");
 				Statement statement = existingConnection.createStatement()) {
-			versionUpdate.setString(1, updatedAt);
+			versionUpdate.setString(1, updatedAt + "T00:00:00.000");
 			versionUpdate.executeUpdate();
 			statement.executeUpdate("CREATE TABLE bootstrap_marker (id INTEGER PRIMARY KEY)");
 		}

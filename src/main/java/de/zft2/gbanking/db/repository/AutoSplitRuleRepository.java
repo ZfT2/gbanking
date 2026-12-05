@@ -11,6 +11,7 @@ import de.zft2.gbanking.db.DbSession;
 import de.zft2.gbanking.db.StatementsConfig.ResultType;
 import de.zft2.gbanking.db.dao.AutoSplitRule;
 import de.zft2.gbanking.db.dao.Dao;
+import de.zft2.gbanking.util.Amounts;
 
 public final class AutoSplitRuleRepository extends JdbcDaoRepository<AutoSplitRule> {
 
@@ -47,9 +48,12 @@ public final class AutoSplitRuleRepository extends JdbcDaoRepository<AutoSplitRu
 				Integer categoryId = rows.wasNull() ? null : category;
 				int target = rows.getInt("targetAccount_id");
 				Integer targetAccountId = rows.wasNull() ? null : target;
-				items.get(rows.getInt("ruleAutoSplit_id")).add(new AutoSplitRule.Item(
-						AutoSplitRule.AmountType.fromId(rows.getInt("amountType")), rows.getBigDecimal("amountValue"),
-						rows.getString("regexGroup"), categoryId, rows.getString("purpose"), targetAccountId));
+				AutoSplitRule.Item item = new AutoSplitRule.Item(
+						AutoSplitRule.AmountType.fromId(rows.getInt("amountType")),
+						Amounts.parseDecimal(rows.getString("amountValue"), "amountValue"),
+						rows.getString("regexGroup"), categoryId, rows.getString("purpose"), targetAccountId);
+				item.validateAmount();
+				items.get(rows.getInt("ruleAutoSplit_id")).add(item);
 			}
 			return null;
 		});

@@ -21,7 +21,7 @@ CREATE TABLE parameterData (
   id INTEGER PRIMARY KEY,
   pdKey TEXT NOT NULL,
   pdType INTEGER NOT NULL,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   UNIQUE (pdType, pdKey),
   CHECK (TRIM(pdKey) <> ''),
   CHECK (pdType BETWEEN 1 AND 2));
@@ -32,7 +32,7 @@ CREATE TABLE bankAccess_parameterData (
   bankAccess_id INTEGER NOT NULL,
   parameterData_id INTEGER NOT NULL,
   pdValue TEXT,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(bankAccess_id) REFERENCES bankAccess(id) ON DELETE CASCADE,
   FOREIGN KEY(parameterData_id) REFERENCES parameterData(id) ON DELETE CASCADE,
   UNIQUE (bankAccess_id, parameterData_id));

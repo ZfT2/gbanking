@@ -1,6 +1,7 @@
 package de.zft2.gbanking.file.imp.institute;
 
 import static de.zft2.gbanking.util.TextValues.hasText;
+import static de.zft2.gbanking.util.TextValues.trimToNull;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -107,8 +108,8 @@ public class InstituteFileImportEpc extends InstituteFileImport {
 
 		institute.setCountry(csvRecord.get("Country"));
 		institute.setAddress(csvRecord.get("Address"));
-		institute.setReadinessDate(csvRecord.get("Readiness Date"));
-		institute.setSchemeLeavingDate(csvRecord.get("Scheme Leaving Date"));
+		institute.setReadinessDate(trimToNull(csvRecord.get("Readiness Date")));
+		institute.setSchemeLeavingDate(trimToNull(csvRecord.get("Scheme Leaving Date")));
 		institute.setSchemeOptions(csvRecord.get("Scheme Options"));
 
 		return institute;

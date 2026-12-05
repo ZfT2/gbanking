@@ -149,11 +149,15 @@ public class StatementsLogicRecipient extends StatementsLogicDefault<Recipient> 
 			completeMissingBankName(incomingRecipient);
 		}
 		boolean updateRequired = false;
-		if (hasBetterReadability(incomingRecipient.getName(), existingRecipient.getName())) {
+		boolean editableIdentity = isEditable(existingRecipient);
+		if (hasBetterReadability(incomingRecipient.getName(), existingRecipient.getName())
+				&& (editableIdentity || sameNativeSpelling(incomingRecipient.getName(), existingRecipient.getName()))) {
 			existingRecipient.setName(incomingRecipient.getName());
 			updateRequired = true;
 		}
-		if (shouldUseIncomingBank(incomingRecipient.getBank(), existingRecipient.getBank())) {
+		if (shouldUseIncomingBank(incomingRecipient.getBank(), existingRecipient.getBank())
+				&& (editableIdentity || !hasText(existingRecipient.getBank())
+						|| sameNativeSpelling(incomingRecipient.getBank(), existingRecipient.getBank()))) {
 			existingRecipient.setBank(incomingRecipient.getBank());
 			updateRequired = true;
 		}
@@ -162,6 +166,22 @@ public class StatementsLogicRecipient extends StatementsLogicDefault<Recipient> 
 			updateRequired = true;
 		}
 		return updateRequired ? executeInsertUpdateStatement(StatementType.UPDATE, existingRecipient) : existingRecipient;
+	}
+
+	private static boolean sameNativeSpelling(String first, String second) {
+		if (first == null || second == null || first.length() != second.length()) {
+			return Objects.equals(first, second);
+		}
+		for (int index = 0; index < first.length(); index++) {
+			char left = first.charAt(index);
+			char right = second.charAt(index);
+			// SQLite NOCASE folds ASCII letters only.
+			if (left != right && (left > 127 || right > 127
+					|| Character.toLowerCase(left) != Character.toLowerCase(right))) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private Recipient updateUnreferencedRecipient(Recipient existingRecipient, Recipient incomingRecipient) {

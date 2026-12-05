@@ -4,7 +4,7 @@ CREATE TABLE bankAccess (
   bankName TEXT NOT NULL,
   active REAL NOT NULL,
   accessType INTEGER NOT NULL DEFAULT 1,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   CHECK (accessType BETWEEN 1 AND 3),
   CHECK (active IN (0, 1)));
 ;
@@ -61,7 +61,7 @@ CREATE TABLE psd2ClientConfiguration (
   callbackUrl TEXT NOT NULL DEFAULT 'https://127.0.0.1:18443/callback',
   callbackPrivateKeyPkcs8 BLOB,
   callbackCertificate BLOB,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   CHECK (clientMode BETWEEN 1 AND 2));
 ;
 
@@ -74,27 +74,11 @@ CREATE TABLE bankAccessEnablebanking (
   psuType TEXT NOT NULL,
   authMethod TEXT,
   sessionId TEXT NOT NULL,
-  validUntil TEXT,
-  rateLimitUntil TEXT,
+  validUntil TEXT CHECK (validUntil IS strftime('%Y-%m-%dT%H:%M:%fZ', validUntil, '+0 days')),
+  rateLimitUntil TEXT CHECK (rateLimitUntil IS strftime('%Y-%m-%dT%H:%M:%fZ', rateLimitUntil, '+0 days')),
   FOREIGN KEY(bankAccess_id) REFERENCES bankAccess(id) ON DELETE CASCADE,
   FOREIGN KEY(psd2ClientConfiguration_id) REFERENCES psd2ClientConfiguration(id));
 ;
-
-[SQL_SETUP_CREATE_TRIGGER_BANKACCESS_VALIDATE_INSERT]
-CREATE TRIGGER IF NOT EXISTS validate_bankaccess_insert
-BEFORE INSERT ON bankAccess
-WHEN NEW.active NOT IN (0, 1)
-BEGIN
-  SELECT RAISE(FAIL, "invalid bankAccess active flag");
-END;
-
-[SQL_SETUP_CREATE_TRIGGER_BANKACCESS_VALIDATE_UPDATE]
-CREATE TRIGGER IF NOT EXISTS validate_bankaccess_update
-BEFORE UPDATE ON bankAccess
-WHEN NEW.active NOT IN (0, 1)
-BEGIN
-  SELECT RAISE(FAIL, "invalid bankAccess active flag");
-END;
 
 [SQL_SETUP_CREATE_TRIGGER_BANKACCESS_FINTS_INSERT]
 CREATE TRIGGER validate_bankaccessfints_insert BEFORE INSERT ON bankAccessFints

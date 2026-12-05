@@ -42,9 +42,9 @@ class DBControllerBankAccountTest extends DBControllerIntegrationBaseTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-			"INSERT INTO booking (account_id, amountMinor, updatedAt) VALUES (?, 0, datetime())",
-			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amountMinor, updatedAt) VALUES (?, 1, 1, 100, datetime())",
-			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amountMinor, updatedAt) VALUES (?, 1, 2, 100, datetime())",
+			"INSERT INTO booking (account_id, amountMinor, updatedAt) VALUES (?, 0, strftime('%Y-%m-%dT%H:%M:%f', 'now'))",
+			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amountMinor, updatedAt) VALUES (?, 1, 1, 100, strftime('%Y-%m-%dT%H:%M:%f', 'now'))",
+			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amountMinor, updatedAt) VALUES (?, 1, 2, 100, strftime('%Y-%m-%dT%H:%M:%f', 'now'))",
 			"UPDATE bankAccount SET balanceMinor = 1234 WHERE id = ?",
 			"UPDATE bankAccount SET balanceMinor = 0 WHERE id = ?"
 	})

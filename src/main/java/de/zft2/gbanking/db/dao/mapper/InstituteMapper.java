@@ -6,7 +6,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.time.LocalDate;
 
 import de.zft2.gbanking.db.StatementsConfig.ResultType;
 import de.zft2.gbanking.db.StatementsConfig.StatementType;
@@ -37,8 +36,8 @@ public class InstituteMapper extends AbstractDaoMapper<Institute, Void> {
 		ps.setString(index++, institute.getBic());
 		ps.setString(index++, institute.getBankName());
 		ps.setString(index++, institute.getPlace());
-		ps.setString(index++, toIsoDate(institute.getValidFrom()));
-		ps.setString(index++, toIsoDate(institute.getValidTo()));
+		ps.setString(index++, TypeConverter.toDateString(institute.getValidFrom()));
+		ps.setString(index++, TypeConverter.toDateString(institute.getValidTo()));
 		ps.setInt(index++, institute.getStateType().getDbStateId());
 		index = setIntegerNullable(index, institute.getImportFile(), ps);
 		ps.setTimestamp(index++, TypeConverter.toSqlTimestampNow());
@@ -57,17 +56,17 @@ public class InstituteMapper extends AbstractDaoMapper<Institute, Void> {
 		institute.setBic(rs.getString("bic"));
 		institute.setBankName(rs.getString("bankName"));
 		institute.setPlace(rs.getString("place"));
-		institute.setLastChanged(TypeConverter.toLocalDateFromSqlDate(rs.getDate("lastChanged")));
+		institute.setLastChanged(TypeConverter.toDate(rs.getString("lastChanged")));
 		institute.setStateType(InstituteStatus.forInt(rs.getInt("stateType")));
 		institute.setImportFile(getIntegerNullable("importFile", rs));
 		institute.setImportFileName(rs.getString("importFileName"));
-		institute.setValidFrom(getIsoDateNullable("validFrom", rs));
-		institute.setValidTo(getIsoDateNullable("validTo", rs));
+		institute.setValidFrom(TypeConverter.toDate(rs.getString("validFrom")));
+		institute.setValidTo(TypeConverter.toDate(rs.getString("validTo")));
 		institute.setValidFromType(getEnumNullable("validFromType", InstituteValidityDateType.class, rs));
 		institute.setValidToType(getEnumNullable("validToType", InstituteValidityDateType.class, rs));
 		institute.setFirstSeenFile(rs.getString("firstSeenFile"));
 		institute.setLastSeenFile(rs.getString("lastSeenFile"));
-		institute.setValidityUpdatedAt(TypeConverter.toLocalDateFromSqlDate(rs.getDate("validityUpdatedAt")));
+		institute.setValidityUpdatedAt(TypeConverter.toTimestampDate(rs.getString("validityUpdatedAt")));
 
 		institute.setImportNumber(rs.getInt("importNumber"));
 		institute.setDataCenter(rs.getString("dataCenter"));
@@ -120,15 +119,6 @@ public class InstituteMapper extends AbstractDaoMapper<Institute, Void> {
 		institute.setAdditionalBlzSuccession(rs.getString("additionalBlzSuccession"));
 		institute.setAdditionalIbanRule(rs.getString("additionalIbanRule"));
 		institute.setAdditionalIbanRuleVersion(rs.getString("additionalIbanRuleVersion"));
-	}
-
-	private static LocalDate getIsoDateNullable(String field, ResultSet resultSet) throws SQLException {
-		String value = resultSet.getString(field);
-		return value == null ? null : LocalDate.parse(value);
-	}
-
-	private static String toIsoDate(LocalDate value) {
-		return value == null ? null : value.toString();
 	}
 
 	public static boolean hasDkData(Institute institute) {
@@ -238,8 +228,10 @@ public class InstituteMapper extends AbstractDaoMapper<Institute, Void> {
 		ps.setInt(index++, institute.getId());
 		ps.setString(index++, institute.getCountry());
 		ps.setString(index++, institute.getAddress());
-		ps.setString(index++, institute.getReadinessDate());
-		ps.setString(index++, institute.getSchemeLeavingDate());
+		ps.setString(index++, hasText(institute.getReadinessDate())
+				? TypeConverter.toDateString(TypeConverter.toDate(institute.getReadinessDate())) : null);
+		ps.setString(index++, hasText(institute.getSchemeLeavingDate())
+				? TypeConverter.toDateString(TypeConverter.toDate(institute.getSchemeLeavingDate())) : null);
 		ps.setString(index++, institute.getSchemeOptions());
 		ps.setTimestamp(index++, TypeConverter.toSqlTimestampNow());
 

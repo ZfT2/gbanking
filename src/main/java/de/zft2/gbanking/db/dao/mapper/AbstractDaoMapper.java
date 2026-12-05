@@ -137,7 +137,7 @@ public abstract class AbstractDaoMapper<T extends Dao, V> {
 	}
 
 	protected int setDateNullable(int index, LocalDate value, PreparedStatement ps) throws SQLException {
-		return setNullable(index, TypeConverter.toSqlDate(value), Types.DATE, ps);
+		return setNullable(index, TypeConverter.toDateString(value), Types.VARCHAR, ps);
 	}
 
 	protected int setEnumNullable(int index, IdType value, PreparedStatement ps) throws SQLException {
@@ -197,7 +197,7 @@ public abstract class AbstractDaoMapper<T extends Dao, V> {
 	void initDefaultFields(Dao dao, ResultSet rs) throws SQLException {
 		if (!(dao instanceof DaoView))
 			dao.setId(rs.getInt("id"));
-		dao.setUpdatedAt((TypeConverter.toLocalDateFromSqlDate(rs.getDate(SqlFields.DAO_UPDATEDAT))));
+		dao.setUpdatedAt((TypeConverter.toTimestampDate(rs.getString(SqlFields.DAO_UPDATEDAT))));
 	}
 
 }

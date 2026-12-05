@@ -7,7 +7,7 @@ CREATE TABLE ruleAutoRebooking (
   ruleBooking_id INTEGER NOT NULL UNIQUE,
   targetAccount_id INTEGER NOT NULL,
   active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(ruleBooking_id) REFERENCES ruleBooking(id) ON DELETE CASCADE,
   FOREIGN KEY(targetAccount_id) REFERENCES bankAccount(id) ON DELETE CASCADE);
 

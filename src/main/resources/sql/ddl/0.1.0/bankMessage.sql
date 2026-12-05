@@ -8,10 +8,10 @@ CREATE TABLE IF NOT EXISTS bankMessage (
   type TEXT,
   format TEXT,
   description TEXT,
-  versionDate TEXT,
+  versionDate TEXT CHECK (versionDate IS date(versionDate, '+0 days')),
   comments TEXT,
   message TEXT,
-  retrievedAt TEXT,
-  updatedAt TEXT NOT NULL,
+  retrievedAt TEXT CHECK (retrievedAt IS strftime('%Y-%m-%dT%H:%M:%f', retrievedAt, '+0 days')),
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(bankAccess_id) REFERENCES bankAccess(id) ON DELETE CASCADE,
   UNIQUE(bankAccess_id, messageKey));

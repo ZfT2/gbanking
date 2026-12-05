@@ -3,7 +3,6 @@ package de.zft2.gbanking.db.dao.mapper;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.LocalDateTime;
 
 import de.zft2.gbanking.db.StatementsConfig.ResultType;
 import de.zft2.gbanking.db.dao.MoneyTransferProtocol;
@@ -24,8 +23,8 @@ public class MoneyTransferProtocolMapper extends AbstractDaoMapper<MoneyTransfer
 	public void setParamsFull(MoneyTransferProtocol protocol, PreparedStatement ps) throws SQLException {
 		ps.setInt(1, protocol.getMoneyTransferId());
 		ps.setInt(2, protocol.getMoneytransferStatus().getDbStateId());
-		ps.setString(3, format(protocol.getTimeStart()));
-		ps.setString(4, format(protocol.getTimeFinish()));
+		ps.setString(3, TypeConverter.toDateTimeString(protocol.getTimeStart()));
+		ps.setString(4, TypeConverter.toDateTimeString(protocol.getTimeFinish()));
 		ps.setString(5, protocol.getBankOrderId());
 		ps.setString(6, protocol.getHbciJobId());
 		setEnumNullable(7, protocol.getSepaOrderStatus(), ps);
@@ -44,8 +43,8 @@ public class MoneyTransferProtocolMapper extends AbstractDaoMapper<MoneyTransfer
 	public void mapDao(MoneyTransferProtocol protocol, ResultType resultType, ResultSet rs) throws SQLException {
 		protocol.setMoneyTransferId(rs.getInt("moneytransfer_id"));
 		protocol.setMoneytransferStatus(MoneyTransferStatus.forInt(rs.getInt("moneytransferStatus")));
-		protocol.setTimeStart(parse(rs.getString("timeStart")));
-		protocol.setTimeFinish(parse(rs.getString("timeFinish")));
+		protocol.setTimeStart(TypeConverter.toLocalDateTime(rs.getString("timeStart")));
+		protocol.setTimeFinish(TypeConverter.toLocalDateTime(rs.getString("timeFinish")));
 		protocol.setBankOrderId(rs.getString("bankOrderId"));
 		protocol.setHbciJobId(rs.getString("hbciJobId"));
 		protocol.setSepaOrderStatus(getEnumNullable("sepaOrderStatus", SepaOrderStatus.class, rs));
@@ -59,11 +58,4 @@ public class MoneyTransferProtocolMapper extends AbstractDaoMapper<MoneyTransfer
 		protocol.setProtocolText(rs.getString("protocolText"));
 	}
 
-	private String format(LocalDateTime value) {
-		return value != null ? value.toString() : null;
-	}
-
-	private LocalDateTime parse(String value) {
-		return value != null && !value.isBlank() ? LocalDateTime.parse(value) : null;
-	}
 }

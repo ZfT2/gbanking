@@ -130,9 +130,9 @@ class DbMigrationRunnerTest {
 
 			statement.executeUpdate("INSERT INTO bankAccount (id) VALUES (2)");
 			statement.executeUpdate(
-					"INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt) VALUES (1, 2, '01.01.26')");
+					"INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt) VALUES (1, 2, '2026-01-01T00:00:00.000')");
 			assertThrows(SQLException.class, () -> statement.executeUpdate(
-					"INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt) VALUES (99, 2, '01.01.26')"));
+					"INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt) VALUES (99, 2, '2026-01-01T00:00:00.000')"));
 		}
 	}
 
@@ -249,9 +249,9 @@ class DbMigrationRunnerTest {
 		statement.executeUpdate("INSERT INTO bankAccount (id) VALUES (1)");
 		statement.executeUpdate("""
 				INSERT INTO ruleBooking (id, name, filterRecipientIsRegex, filterPurposeIsRegex, joinType, updatedAt)
-				VALUES (1, 'Regel: Test', 0, 0, 1, '01.01.26')
+				VALUES (1, 'Regel: Test', 0, 0, 1, '2026-01-01T00:00:00.000')
 				""");
-		statement.executeUpdate("INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt) VALUES (1, 1, '01.01.26')");
+		statement.executeUpdate("INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt) VALUES (1, 1, '2026-01-01T00:00:00.000')");
 	}
 
 }

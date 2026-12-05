@@ -303,7 +303,7 @@ class DBControllerRecipientTest extends DBControllerIntegrationBaseTest {
 	}
 
 	@Test
-	void recipientWithoutAccountIdentifier_shouldUseUnicodeMatchingFallback() {
+	void referencedRecipientShouldMatchUnicodeButRetainProtectedSpelling() {
 		Recipient upperCaseRecipient = new Recipient("MÜLLER GMBH", null, "TESTDEFFXXX", null, null, "MUSTERBANK", Source.IMPORT);
 		db.insertOrUpdate(upperCaseRecipient);
 		referenceRecipient(upperCaseRecipient);
@@ -313,7 +313,9 @@ class DBControllerRecipientTest extends DBControllerIntegrationBaseTest {
 
 		assertEquals(upperCaseRecipient.getId(), resolvedRecipient.getId());
 		assertEquals(1, db.getAll(Recipient.class).size());
-		assertEquals("Müller GmbH", db.getByIdFull(Recipient.class, upperCaseRecipient.getId()).getName());
+		Recipient stored = db.getByIdFull(Recipient.class, upperCaseRecipient.getId());
+		assertEquals("MÜLLER GMBH", stored.getName());
+		assertEquals("Musterbank", stored.getBank());
 	}
 
 	@Test

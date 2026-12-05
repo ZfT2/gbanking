@@ -33,7 +33,7 @@ import de.zft2.gbanking.testdata.TestDataFactory;
 class DBControllerEnablebankingBankAccessTest extends DBControllerIntegrationBaseTest {
 
 	@Test
-	void shouldPersistEnablebankingConfigurationAccessAndProviderAccountId() {
+	void shouldPersistEnablebankingConfigurationAccessAndProviderAccountId() throws Exception {
 		Psd2ClientConfiguration configuration = new Psd2ClientConfiguration();
 		configuration.setApplicationId("application-id");
 		configuration.setPrivateKeyPkcs8(new byte[] { 1, 2, 3 });
@@ -42,6 +42,8 @@ class DBControllerEnablebankingBankAccessTest extends DBControllerIntegrationBas
 		db.insertOrUpdate(configuration);
 
 		BankAccess access = enablebankingAccess(configuration.getId());
+		access.getEnablebanking().setValidUntil(OffsetDateTime.parse("2026-01-01T00:30:00.1235+02:00"));
+		access.getEnablebanking().setRateLimitUntil(OffsetDateTime.parse("2026-01-01T00:31:00+02:00"));
 		db.insertOrUpdate(access);
 		BankAccount account = TestDataFactory.createSampleAccount(access.getId());
 		account.setProviderAccountId("stable-identification-hash");
@@ -57,6 +59,17 @@ class DBControllerEnablebankingBankAccessTest extends DBControllerIntegrationBas
 		assertNotNull(loadedAccess.getEnablebanking());
 		assertEquals("session-id", loadedAccess.getEnablebanking().getSessionId());
 		assertEquals("stable-identification-hash", loadedAccount.getProviderAccountId());
+		assertEquals(OffsetDateTime.parse("2025-12-31T22:30:00.124Z"), loadedAccess.getEnablebanking().getValidUntil());
+		assertEquals(OffsetDateTime.parse("2025-12-31T22:31:00Z"), loadedAccess.getEnablebanking().getRateLimitUntil());
+		try (Statement statement = DBController.getConnection().createStatement();
+				ResultSet row = statement.executeQuery("SELECT validUntil, rateLimitUntil FROM bankAccessEnablebanking")) {
+			assertTrue(row.next());
+			assertEquals("2025-12-31T22:30:00.124Z", row.getString(1));
+			assertEquals("2025-12-31T22:31:00.000Z", row.getString(2));
+			assertThrows(java.sql.SQLException.class, () -> statement.executeUpdate(
+					"UPDATE bankAccessEnablebanking SET validUntil = '2026-01-01T00:30:00.000+02:00'"));
+			assertEquals(1, statement.executeUpdate("UPDATE bankAccessEnablebanking SET rateLimitUntil = NULL"));
+		}
 	}
 
 	@Test
@@ -135,7 +148,7 @@ class DBControllerEnablebankingBankAccessTest extends DBControllerIntegrationBas
 				int parentId = 100 + parentType.getDbStateId();
 				statement.executeUpdate("""
 						INSERT INTO bankAccess (id, bankName, active, accessType, updatedAt)
-						VALUES (%d, 'Synthetic parent', 1, %d, datetime())
+						VALUES (%d, 'Synthetic parent', 1, %d, strftime('%%Y-%%m-%%dT%%H:%%M:%%f', 'now'))
 						""".formatted(parentId, parentType.getDbStateId()));
 				insert.setInt(1, parentId);
 				if (parentType == type) {

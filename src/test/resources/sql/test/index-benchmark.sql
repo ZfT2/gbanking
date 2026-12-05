@@ -10,7 +10,7 @@ WITH RECURSIVE sequence(n) AS (
 INSERT INTO bankAccess (
     id, bankName, active, accessType, updatedAt
 )
-SELECT 100000 + n, 'Benchmark Bank ' || n, 1, 1, '2026-01-01 00:00:00.000'
+SELECT 100000 + n, 'Benchmark Bank ' || n, 1, 1, '2026-01-01T00:00:00.000'
 FROM sequence;
 
 [SQL_BENCHMARK_SCALE_BANK_ACCESS_FINTS]
@@ -41,7 +41,7 @@ INSERT INTO bankAccount (
 SELECT 110000 + n, 100001 + ((n - 1) % 25), CASE WHEN n = 2 THEN 110001 END,
        'benchmark-provider-' || n, 'Benchmark Account ' || n, 1, 1, 1, 'DEBENCH' || printf('%014d', n),
        'BENCH' || printf('%010d', n), 1, 0, 1, 0,
-       '2026-01-01 00:00:00.000', '2026-01-01 00:00:00.000'
+       '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000'
 FROM sequence;
 
 [SQL_BENCHMARK_SCALE_RECIPIENTS]
@@ -60,7 +60,7 @@ SELECT 200000 + forties.n * 1000 + thousands.n,
        CASE WHEN forties.n * 1000 + thousands.n <= 100
             THEN 'DEBENCHMARKTARGET'
             ELSE 'DEOTHER' || printf('%014d', forties.n * 1000 + thousands.n) END,
-       1, 0, '2026-01-01 00:00:00.000'
+       1, 0, '2026-01-01T00:00:00.000'
 FROM forties CROSS JOIN thousands;
 
 [SQL_BENCHMARK_SCALE_CATEGORY_RULES]
@@ -73,7 +73,7 @@ INSERT INTO ruleBooking (
     id, name, filterRecipientIsRegex, filterPurposeIsRegex, joinType, updatedAt
 )
 SELECT 400000 + n, 'Benchmark Rule ' || n, 0, 0, 1,
-       '2026-01-01 00:00:00.000'
+       '2026-01-01T00:00:00.000'
 FROM sequence;
 
 [SQL_BENCHMARK_SCALE_BOOKINGS]
@@ -93,14 +93,14 @@ INSERT INTO booking (
     bookingType, bookingSource, recipient_id, category_id, updatedAt
 )
 SELECT 1000000 + sequenceNumber, 110001 + ((sequenceNumber - 1) % 75), NULL,
-       strftime('%Y-%m-%d 00:00:00.000', '2019-01-01', printf('+%d days', sequenceNumber % 2500)),
-       strftime('%Y-%m-%d 00:00:00.000', '2019-01-01', printf('+%d days', sequenceNumber % 2500)),
+       strftime('%Y-%m-%d', '2019-01-01', printf('+%d days', sequenceNumber % 2500)),
+       strftime('%Y-%m-%d', '2019-01-01', printf('+%d days', sequenceNumber % 2500)),
        'Benchmark Booking ' || sequenceNumber,
        (sequenceNumber % 10000) + 1, 1,
        CASE WHEN sequenceNumber % 10 = 0 THEN 7 ELSE 1 END,
        200001 + ((sequenceNumber - 1) % 40000),
        CASE WHEN sequenceNumber % 3 = 0 THEN 920021 END,
-       '2026-01-01 00:00:00.000'
+       '2026-01-01T00:00:00.000'
 FROM rows;
 
 [SQL_BENCHMARK_SCALE_SPLIT_BOOKINGS]
@@ -114,9 +114,9 @@ INSERT INTO booking (
     bookingType, bookingSource, recipient_id, updatedAt
 )
 SELECT 1400000 + n, 110001 + ((n - 1) % 75), 1000000 + n,
-       '2026-01-01 00:00:00.000', '2026-01-01 00:00:00.000',
+       '2026-01-01', '2026-01-01',
        'Benchmark Split ' || n, 100, 1, 5,
-       200001 + ((n - 1) % 40000), '2026-01-01 00:00:00.000'
+       200001 + ((n - 1) % 40000), '2026-01-01T00:00:00.000'
 FROM sequence;
 
 [SQL_BENCHMARK_SCALE_CROSS_BOOKINGS]
@@ -130,10 +130,10 @@ INSERT INTO booking (
     bookingType, bookingSource, crossAccount_id, crossBooking_id, updatedAt
 )
 SELECT 1500000 + n, 110001 + ((n - 1) % 75), NULL,
-       '2026-01-01 00:00:00.000', '2026-01-01 00:00:00.000',
+       '2026-01-01', '2026-01-01',
        'Benchmark Cross ' || n, 100, 5, 5,
        110001 + ((n - 1) % 75), 1000000 + n,
-       '2026-01-01 00:00:00.000'
+       '2026-01-01T00:00:00.000'
 FROM sequence;
 
 [SQL_BENCHMARK_SCALE_CATEGORY_RULE_RELATIONS]
@@ -147,7 +147,7 @@ WITH RECURSIVE accounts(n) AS (
     SELECT n + 1 FROM rules WHERE n < 2000
 )
 INSERT INTO ruleBooking_bankAccount (ruleBooking_id, account_id, updatedAt)
-SELECT 400000 + rules.n, 110000 + accounts.n, '2026-01-01 00:00:00.000'
+SELECT 400000 + rules.n, 110000 + accounts.n, '2026-01-01T00:00:00.000'
 FROM accounts CROSS JOIN rules;
 
 [SQL_BENCHMARK_SCALE_MONEY_TRANSFERS]
@@ -171,7 +171,7 @@ SELECT 500000 + sequenceNumber, 110001 + ((sequenceNumber - 1) % 75), 1,
        (1 + (sequenceNumber % 1000)) * 100, 1 + (sequenceNumber % 5),
        CASE WHEN sequenceNumber > 1 AND sequenceNumber % 100 = 0
             THEN 500000 + sequenceNumber - 1 END,
-       '2026-01-01 00:00:00.000'
+       '2026-01-01T00:00:00.000'
 FROM rows;
 
 [SQL_BENCHMARK_SCALE_MONEY_TRANSFER_PROTOCOLS]
@@ -190,8 +190,8 @@ INSERT INTO moneytransferProtocol (
     id, moneytransfer_id, moneytransferStatus, timeStart, protocolText, updatedAt
 )
 SELECT 600000 + sequenceNumber, 500001 + ((sequenceNumber - 1) % 50000),
-       1, strftime('%Y-%m-%d 00:00:00.000', '2020-01-01', printf('+%d seconds', sequenceNumber)),
-       'Benchmark Protocol ' || sequenceNumber, '2026-01-01 00:00:00.000'
+       1, strftime('%Y-%m-%dT00:00:00.000', '2020-01-01', printf('+%d seconds', sequenceNumber)),
+       'Benchmark Protocol ' || sequenceNumber, '2026-01-01T00:00:00.000'
 FROM rows;
 
 [SQL_BENCHMARK_SCALE_PARAMETER_DATA]
@@ -208,7 +208,7 @@ WITH RECURSIVE thousands(n) AS (
 )
 INSERT INTO parameterData (id, pdKey, pdType, updatedAt)
 SELECT 1900000 + sequenceNumber, 'Benchmark.Parameter.' || sequenceNumber,
-       1 + (sequenceNumber % 2), '2026-01-01 00:00:00.000'
+       1 + (sequenceNumber % 2), '2026-01-01T00:00:00.000'
 FROM rows;
 
 [SQL_BENCHMARK_SCALE_PARAMETER_DATA_RELATIONS]
@@ -228,7 +228,7 @@ INSERT INTO bankAccess_parameterData (
 )
 SELECT 2100000 + sequenceNumber, 100001 + ((sequenceNumber - 1) % 25),
        1900000 + sequenceNumber, 'Benchmark Value ' || sequenceNumber,
-       '2026-01-01 00:00:00.000'
+       '2026-01-01T00:00:00.000'
 FROM rows;
 
 [SQL_BENCHMARK_LOOKUP_BOOKING_CROSS]
@@ -306,7 +306,7 @@ INSERT INTO institute_db.institute (
 )
 SELECT ? + sequenceNumber, printf('%08d', sequenceNumber % 5000), NULL,
        'DK Benchmark ' || sequenceNumber, NULL, 1,
-       (SELECT MIN(id) FROM institute_db.importHistory), '2026-01-01 00:00:00.000'
+       (SELECT MIN(id) FROM institute_db.importHistory), '2026-01-01T00:00:00.000'
 FROM rows;
 
 [SQL_BENCHMARK_SCALE_INSTITUTE_DK_DETAILS]
@@ -322,7 +322,7 @@ WITH RECURSIVE thousands(n) AS (
     SELECT tens.n * 1000 + thousands.n FROM tens CROSS JOIN thousands
 )
 INSERT INTO institute_db.instituteDk (institute_id, importNumber, updatedAt)
-SELECT ? + sequenceNumber, sequenceNumber, '2026-01-01 00:00:00.000'
+SELECT ? + sequenceNumber, sequenceNumber, '2026-01-01T00:00:00.000'
 FROM rows;
 
 [SQL_BENCHMARK_SCALE_INSTITUTE_DBB_PARENTS]
@@ -342,7 +342,7 @@ INSERT INTO institute_db.institute (
 )
 SELECT ? + sequenceNumber, printf('%08d', sequenceNumber % 5000), NULL,
        'DBB Benchmark ' || sequenceNumber, NULL, 1,
-       (SELECT MIN(id) FROM institute_db.importHistory), '2026-01-01 00:00:00.000'
+       (SELECT MIN(id) FROM institute_db.importHistory), '2026-01-01T00:00:00.000'
 FROM rows;
 
 [SQL_BENCHMARK_SCALE_INSTITUTE_DBB_DETAILS]
@@ -359,7 +359,7 @@ WITH RECURSIVE thousands(n) AS (
 )
 INSERT INTO institute_db.instituteDbb (institute_id, datasetNumber, updatedAt)
 SELECT ? + sequenceNumber, printf('%06d', sequenceNumber),
-       '2026-01-01 00:00:00.000'
+       '2026-01-01T00:00:00.000'
 FROM rows;
 
 [SQL_BENCHMARK_SELECT_INSTITUTE_DK_PAIR]
@@ -380,16 +380,16 @@ LIMIT 1;
 INSERT INTO institute_db.institute (
     id, blz, bic, bankName, place, stateType, importFile, updatedAt
 )
-SELECT ?, ?, NULL, 'Index Benchmark', NULL, 1, MIN(id), '2026-01-01 00:00:00.000'
+SELECT ?, ?, NULL, 'Index Benchmark', NULL, 1, MIN(id), '2026-01-01T00:00:00.000'
 FROM institute_db.importHistory;
 
 [SQL_BENCHMARK_INSERT_INSTITUTE_DK]
 INSERT INTO institute_db.instituteDk (institute_id, importNumber, updatedAt)
-VALUES (?, ?, '2026-01-01 00:00:00.000');
+VALUES (?, ?, '2026-01-01T00:00:00.000');
 
 [SQL_BENCHMARK_INSERT_INSTITUTE_DBB]
 INSERT INTO institute_db.instituteDbb (institute_id, datasetNumber, updatedAt)
-VALUES (?, ?, '2026-01-01 00:00:00.000');
+VALUES (?, ?, '2026-01-01T00:00:00.000');
 
 [SQL_BENCHMARK_UPDATE_INSTITUTE_DK_IMPORT_NUMBER]
 UPDATE institute_db.instituteDk SET importNumber = ? WHERE institute_id = ?;

@@ -57,7 +57,7 @@ public class BankAccountMapper extends AbstractDaoMapper<BankAccount, Void> {
 		ps.setBoolean(index++, bankAccount.isSEPAAccount());
 		ps.setBoolean(index++, bankAccount.isOfflineAccount());
 		ps.setInt(index++, bankAccount.getAccountState().getDbStateId());
-		ps.setString(index++, bankAccount.getClosedAt() != null ? bankAccount.getClosedAt().toString() : null);
+		ps.setString(index++, TypeConverter.toDateString(bankAccount.getClosedAt()));
 		index = setBigDecimalNullable(index, bankAccount.getBalance(), ps);
 		if (bankAccount.getId() <= 0) {
 			ps.setTimestamp(index++, getCreatedAtTimestamp(bankAccount));
@@ -83,7 +83,7 @@ public class BankAccountMapper extends AbstractDaoMapper<BankAccount, Void> {
 	@Override
 	void setParamsForUpdateSource(BankAccount bankAccount, PreparedStatement ps) throws SQLException {
 		ps.setInt(1, bankAccount.getSource().getDbStateId());
-		ps.setDate(2, TypeConverter.toSqlDateNow());
+		ps.setTimestamp(2, TypeConverter.toSqlTimestampNow());
 		if (bankAccount.getId() > 0)
 			ps.setInt(3, bankAccount.getId());
 	}
@@ -114,11 +114,11 @@ public class BankAccountMapper extends AbstractDaoMapper<BankAccount, Void> {
 		account.setOfflineAccount(rs.getBoolean("isOfflineAccount"));
 		account.setAccountState(AccountState.forInt(rs.getInt("accountState")));
 		String closedAt = rs.getString("closedAt");
-		account.setClosedAt(closedAt != null ? LocalDate.parse(closedAt) : null);
+		account.setClosedAt(TypeConverter.toDate(closedAt));
 
 		long balance = rs.getLong("balanceMinor");
 		account.setBalance(rs.wasNull() ? null : Amounts.fromMinorUnits(balance, account.getBaseCurrency()));
-		account.setCreatedAt(TypeConverter.toLocalDateFromSqlDate(rs.getDate(SqlFields.DAO_CREATEDAT)));
+		account.setCreatedAt(TypeConverter.toTimestampDate(rs.getString(SqlFields.DAO_CREATEDAT)));
 	}
 
 	private Timestamp getCreatedAtTimestamp(BankAccount bankAccount) {

@@ -87,8 +87,6 @@ public class DBControllerTestUtil {
 		String[] triggers = {
 				"block_update_moneytransfer",
 				"block_delete_moneytransfer",
-				"validate_moneytransfer_insert",
-				"validate_moneytransfer_update",
 				"validate_moneytransferforeign_insert",
 				"validate_moneytransferforeign_update",
 				"validate_moneytransfer_foreign_parent_update",
@@ -103,14 +101,10 @@ public class DBControllerTestUtil {
 				"set_null_booking_cross_reference_delete",
 				"prevent_category_cycle_insert",
 				"prevent_category_cycle_update",
-				"validate_bankaccess_insert",
-				"validate_bankaccess_update",
 				"delete_unused_parameterdata_after_bankaccess_parameterdata_delete",
 				"validate_bankaccount_insert",
 				"validate_bankaccount_update",
-				"block_referenced_recipient_identity_update",
-				"institute_db.validate_institute_insert",
-				"institute_db.validate_institute_update"
+				"block_referenced_recipient_identity_update"
 		};
 		for (String trigger : triggers) {
 			stmt.executeUpdate("DROP TRIGGER IF EXISTS " + trigger);
@@ -121,8 +115,6 @@ public class DBControllerTestUtil {
 		String[] triggerKeys = {
 				"SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_BLOCK_UPDATE",
 				"SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_BLOCK_DELETE",
-				"SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_VALIDATE_INSERT",
-				"SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_VALIDATE_UPDATE",
 				"SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_FOREIGN_INSERT",
 				"SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_FOREIGN_UPDATE",
 				"SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_FOREIGN_PARENT_UPDATE",
@@ -137,8 +129,6 @@ public class DBControllerTestUtil {
 				"SQL_SETUP_CREATE_TRIGGER_BOOKING_CROSS_REFERENCE_DELETE",
 				"SQL_SETUP_CREATE_TRIGGER_CATEGORY_PREVENT_CYCLE_INSERT",
 				"SQL_SETUP_CREATE_TRIGGER_CATEGORY_PREVENT_CYCLE_UPDATE",
-				"SQL_SETUP_CREATE_TRIGGER_BANKACCESS_VALIDATE_INSERT",
-				"SQL_SETUP_CREATE_TRIGGER_BANKACCESS_VALIDATE_UPDATE",
 				"SQL_SETUP_CREATE_TRIGGER_BANKACCESS_PARAMETERDATA_DELETE_UNUSED",
 				"SQL_SETUP_CREATE_TRIGGER_BANKACCOUNT_VALIDATE_INSERT",
 				"SQL_SETUP_CREATE_TRIGGER_BANKACCOUNT_VALIDATE_UPDATE",

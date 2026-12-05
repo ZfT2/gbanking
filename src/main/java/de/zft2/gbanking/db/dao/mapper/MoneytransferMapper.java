@@ -37,7 +37,7 @@ public class MoneytransferMapper extends AbstractDaoMapper<MoneyTransfer, Void> 
 		Currency currency = moneytransfer.getOrderType() == OrderType.FOREIGN_TRANSFER
 				? Currency.forCodeOrDefault(moneytransfer.getCurrency(), Currency.EUR) : Currency.EUR;
 		ps.setLong(7, Amounts.toMinorUnits(moneytransfer.getAmount(), currency));
-		ps.setString(8, TypeConverter.toDateStringShort(moneytransfer.getExecutionDate()));
+		ps.setString(8, TypeConverter.toDateString(moneytransfer.getExecutionDate()));
 		ps.setInt(9, moneytransfer.getMoneytransferStatus().getDbStateId());
 		setIntegerNullable(10, moneytransfer.getHistoryorderId(), ps);
 		ps.setTimestamp(11, TypeConverter.toSqlTimestampNow());
@@ -56,7 +56,7 @@ public class MoneytransferMapper extends AbstractDaoMapper<MoneyTransfer, Void> 
 		moneytransfer.setAmount(rs.getBigDecimal(SqlFields.BOOKING_AMOUNT));
 		Currency currency = getEnumNullable("currency", Currency.class, rs);
 		moneytransfer.setCurrency(currency != null ? currency.name() : null);
-		moneytransfer.setExecutionDate(TypeConverter.toLocalDateFromDateStrShort(rs.getString("executionDate")));
+		moneytransfer.setExecutionDate(TypeConverter.toDate(rs.getString("executionDate")));
 		moneytransfer.setMoneytransferStatus(MoneyTransferStatus.forInt(rs.getInt("moneytransferStatus")));
 		moneytransfer.setStandingorder(mapStandingorder(rs));
 		moneytransfer.setBankOrderId(rs.getString("bankOrderId"));
@@ -90,7 +90,7 @@ public class MoneytransferMapper extends AbstractDaoMapper<MoneyTransfer, Void> 
 		standingorder.setMoneyTransferId(rs.getInt("standingorder_moneytransfer_id"));
 		standingorder.setExecutionDay(getIntegerNullable("executionDay", rs));
 		standingorder.setStandingorderMode(getEnumNullable("standingorderMode", StandingorderMode.class, rs));
-		standingorder.setExecutionDateNext(TypeConverter.toLocalDateFromDateStrShort(rs.getString("executionDateNext")));
+		standingorder.setExecutionDateNext(TypeConverter.toDate(rs.getString("executionDateNext")));
 		return standingorder;
 	}
 

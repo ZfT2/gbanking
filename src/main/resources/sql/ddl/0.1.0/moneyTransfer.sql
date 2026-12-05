@@ -18,18 +18,17 @@ CREATE TABLE moneytransfer (
   purposeCode TEXT,
   endToEndId TEXT,
   amountMinor INTEGER NOT NULL CHECK (typeof(amountMinor) = 'integer'),
-  executionDate TEXT,
+  executionDate TEXT CHECK (executionDate IS date(executionDate, '+0 days')),
   moneytransferStatus INTEGER NOT NULL,
   historyorder_id INTEGER,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE,
   FOREIGN KEY(recipient_id) REFERENCES recipient(id),
   FOREIGN KEY(historyorder_id) REFERENCES moneytransfer(id),
   CHECK (moneytransferType BETWEEN 1 AND 6),
   CHECK (moneytransferStatus BETWEEN 1 AND 11),
   CHECK (amountMinor > 0),
-  CHECK (moneytransferType <> 3 OR executionDate IS NOT NULL),
-  CHECK (moneytransferType <> 4 OR executionDate IS NOT NULL));
+  CHECK (moneytransferType NOT IN (3, 4) OR executionDate IS NOT NULL));
 
 ;
 
@@ -64,7 +63,7 @@ CREATE TABLE moneytransferForeign (
   chargeBearer INTEGER,
   regulatoryReporting TEXT,
   endToEndReference TEXT,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(moneytransfer_id) REFERENCES moneytransfer(id) ON DELETE CASCADE,
   CHECK (currency BETWEEN 1 AND 40),
   CHECK (chargeBearer BETWEEN 1 AND 3));
@@ -76,8 +75,8 @@ CREATE TABLE moneytransferProtocol (
   id INTEGER PRIMARY KEY,
   moneytransfer_id INTEGER NOT NULL,
   moneytransferStatus INTEGER NOT NULL,
-  timeStart TEXT NOT NULL,
-  timeFinish TEXT,
+  timeStart TEXT NOT NULL CHECK (timeStart IS strftime('%Y-%m-%dT%H:%M:%f', timeStart, '+0 days')),
+  timeFinish TEXT CHECK (timeFinish IS strftime('%Y-%m-%dT%H:%M:%f', timeFinish, '+0 days')),
   bankOrderId TEXT,
   hbciJobId TEXT,
   sepaOrderStatus INTEGER,
@@ -89,18 +88,18 @@ CREATE TABLE moneytransferProtocol (
   vopResult INTEGER,
   recipientNameCorrected INTEGER NOT NULL DEFAULT 0,
   protocolText TEXT,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(moneytransfer_id) REFERENCES moneytransfer(id) ON DELETE CASCADE,
   CHECK (moneytransferStatus BETWEEN 1 AND 11),
-  CHECK (bankOrderId IS NULL OR length(trim(bankOrderId)) > 0),
-  CHECK (hbciJobId IS NULL OR length(trim(hbciJobId)) > 0),
-  CHECK (sepaOrderStatus IS NULL OR sepaOrderStatus BETWEEN 1 AND 9),
-  CHECK (sepaCancellationCode IS NULL OR sepaCancellationCode BETWEEN 1 AND 4),
+  CHECK (length(trim(bankOrderId)) > 0),
+  CHECK (length(trim(hbciJobId)) > 0),
+  CHECK (sepaOrderStatus BETWEEN 1 AND 9),
+  CHECK (sepaCancellationCode BETWEEN 1 AND 4),
   CHECK (resultStatus BETWEEN 1 AND 14),
   CHECK (pinOk IN (0, 1)),
   CHECK (scaRequired IN (0, 1)),
   CHECK (vopRequired IN (0, 1)),
-  CHECK (vopResult IS NULL OR vopResult BETWEEN 1 AND 4),
+  CHECK (vopResult BETWEEN 1 AND 4),
   CHECK (recipientNameCorrected IN (0, 1)));
 ;
 
@@ -110,8 +109,8 @@ CREATE TABLE moneytransferStandingorder (
   moneytransfer_id INTEGER NOT NULL UNIQUE,
   executionDay INTEGER NOT NULL,
   standingorderMode INTEGER NOT NULL,
-  executionDateNext TEXT,
-  updatedAt TEXT NOT NULL,
+  executionDateNext TEXT CHECK (executionDateNext IS date(executionDateNext, '+0 days')),
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(moneytransfer_id) REFERENCES moneytransfer(id) ON DELETE CASCADE,
   CHECK (executionDay BETWEEN 1 AND 31),
   CHECK (standingorderMode BETWEEN 1 AND 5));
@@ -136,28 +135,6 @@ BEFORE DELETE ON moneytransfer
 WHEN OLD.moneytransferStatus IN (2, 6, 8, 9)
 BEGIN
   SELECT RAISE(FAIL, "deletes on archived moneytransfer datasets are not allowed");
-END;
-
-[SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_VALIDATE_INSERT]
-CREATE TRIGGER IF NOT EXISTS validate_moneytransfer_insert
-BEFORE INSERT ON moneytransfer
-WHEN NEW.amountMinor IS NULL
-    OR NEW.amountMinor <= 0
-    OR NEW.moneytransferType = 3 AND NEW.executionDate IS NULL
-    OR NEW.moneytransferType = 4 AND NEW.executionDate IS NULL
-BEGIN
-  SELECT RAISE(FAIL, "invalid moneytransfer data");
-END;
-
-[SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_VALIDATE_UPDATE]
-CREATE TRIGGER IF NOT EXISTS validate_moneytransfer_update
-BEFORE UPDATE ON moneytransfer
-WHEN NEW.amountMinor IS NULL
-    OR NEW.amountMinor <= 0
-    OR NEW.moneytransferType = 3 AND NEW.executionDate IS NULL
-    OR NEW.moneytransferType = 4 AND NEW.executionDate IS NULL
-BEGIN
-  SELECT RAISE(FAIL, "invalid moneytransfer data");
 END;
 
 [SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_STANDINGORDER_INSERT]

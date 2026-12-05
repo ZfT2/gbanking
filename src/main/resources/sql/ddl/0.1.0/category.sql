@@ -12,16 +12,16 @@ CREATE TABLE category (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
   parent_id INTEGER,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(parent_id) REFERENCES category(id) ON DELETE CASCADE,
-  CHECK (gb_category_name_key(name) <> ''),
-  CHECK (parent_id IS NULL OR parent_id <> id));
+  CHECK (length(trim(name)) > 0),
+  CHECK (parent_id <> id));
 
 [SQL_SETUP_CREATE_UNIQUE_INDEX_CATEGORY_ROOT_NAME]
-CREATE UNIQUE INDEX IF NOT EXISTS idx_category_root_name ON category (gb_category_name_key(name)) WHERE parent_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_category_root_name ON category (trim(name) COLLATE NOCASE) WHERE parent_id IS NULL;
 
 [SQL_SETUP_CREATE_UNIQUE_INDEX_CATEGORY_PARENT_NAME]
-CREATE UNIQUE INDEX IF NOT EXISTS idx_category_parent_name ON category (parent_id, gb_category_name_key(name)) WHERE parent_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_category_parent_name ON category (parent_id, trim(name) COLLATE NOCASE) WHERE parent_id IS NOT NULL;
 
 [SQL_SETUP_CREATE_TRIGGER_CATEGORY_PREVENT_CYCLE_INSERT]
 CREATE TRIGGER IF NOT EXISTS prevent_category_cycle_insert

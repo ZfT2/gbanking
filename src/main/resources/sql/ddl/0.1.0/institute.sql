@@ -18,16 +18,16 @@ CREATE TABLE IF NOT EXISTS institute_db.instituteStatus (
   id INTEGER PRIMARY KEY,
   stateName TEXT NOT NULL UNIQUE,
   description TEXT NOT NULL,
-  updatedAt TEXT NOT NULL);
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')));
 
 ;
 
 [SQL_SETUP_INSERT_INSTITUTE_STATUS]
 INSERT INTO institute_db.instituteStatus (id, stateName, description, updatedAt)
 VALUES
-  (1, 'ACTIVE', 'aktiv', datetime()),
-  (2, 'DUPLICATE', 'Dublette', datetime()),
-  (3, 'ARCHIVED', 'archiviert', datetime())
+  (1, 'ACTIVE', 'aktiv', strftime('%Y-%m-%dT%H:%M:%f', 'now')),
+  (2, 'DUPLICATE', 'Dublette', strftime('%Y-%m-%dT%H:%M:%f', 'now')),
+  (3, 'ARCHIVED', 'archiviert', strftime('%Y-%m-%dT%H:%M:%f', 'now'))
 ON CONFLICT(id) DO UPDATE SET
   stateName = excluded.stateName,
   description = excluded.description,
@@ -41,13 +41,13 @@ WHERE instituteStatus.stateName <> excluded.stateName
 CREATE TABLE IF NOT EXISTS institute_db.importHistory (
   id INTEGER PRIMARY KEY,
   importFileName TEXT NOT NULL,
-  updatedAt TEXT NOT NULL);
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')));
 
 ;
 
 [SQL_SETUP_INSERT_IMPORT_HISTORY_INIT]
 INSERT INTO institute_db.importHistory (importFileName, updatedAt)
-SELECT 'INIT', datetime()
+SELECT 'INIT', strftime('%Y-%m-%dT%H:%M:%f', 'now')
 WHERE NOT EXISTS (SELECT 1 FROM institute_db.importHistory);
 
 ;
@@ -59,15 +59,15 @@ CREATE TABLE IF NOT EXISTS institute_db.institute (
   bic TEXT,
   bankName TEXT NOT NULL,
   place TEXT,
-  validFrom TEXT,
-  validTo TEXT,
+  validFrom TEXT CHECK (validFrom IS date(validFrom, '+0 days')),
+  validTo TEXT CHECK (validTo IS date(validTo, '+0 days')),
   stateType INTEGER NOT NULL,
   importFile INTEGER NOT NULL,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY (stateType) REFERENCES instituteStatus(id),
   FOREIGN KEY (importFile) REFERENCES importHistory(id),
   CHECK (blz IS NOT NULL OR bic IS NOT NULL),
-  CHECK (validTo IS NULL OR validFrom IS NULL OR validFrom <= validTo),
+  CHECK (validFrom <= validTo),
   CHECK (stateType BETWEEN 1 AND 3));
 ;
 
@@ -79,12 +79,12 @@ CREATE TABLE IF NOT EXISTS institute_db.instituteValidity (
   validToType INTEGER,
   firstSeenFile INTEGER NOT NULL,
   lastSeenFile INTEGER NOT NULL,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(institute_id) REFERENCES institute(id) ON DELETE CASCADE,
   FOREIGN KEY(firstSeenFile) REFERENCES importHistory(id),
   FOREIGN KEY(lastSeenFile) REFERENCES importHistory(id),
   CHECK (validFromType IN (1, 2, 4)),
-  CHECK (validToType IS NULL OR validToType IN (1, 3, 4)));
+  CHECK (validToType IN (1, 3, 4)));
 ;
 
 [SQL_SETUP_CREATE_INSTITUTE_DK]
@@ -110,19 +110,19 @@ CREATE TABLE IF NOT EXISTS institute_db.instituteDk (
   rdh10 INTEGER,
   pinUrl TEXT,
   version TEXT,
-  lastChanged TEXT,
-  updatedAt TEXT NOT NULL,
+  lastChanged TEXT CHECK (lastChanged IS date(lastChanged, '+0 days')),
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(institute_id) REFERENCES institute(id) ON DELETE CASCADE,
-  CHECK (rdh1 IS NULL OR rdh1 IN (0, 1)),
-  CHECK (rdh2 IS NULL OR rdh2 IN (0, 1)),
-  CHECK (rdh3 IS NULL OR rdh3 IN (0, 1)),
-  CHECK (rdh4 IS NULL OR rdh4 IN (0, 1)),
-  CHECK (rdh5 IS NULL OR rdh5 IN (0, 1)),
-  CHECK (rdh6 IS NULL OR rdh6 IN (0, 1)),
-  CHECK (rdh7 IS NULL OR rdh7 IN (0, 1)),
-  CHECK (rdh8 IS NULL OR rdh8 IN (0, 1)),
-  CHECK (rdh9 IS NULL OR rdh9 IN (0, 1)),
-  CHECK (rdh10 IS NULL OR rdh10 IN (0, 1)));
+  CHECK (rdh1 IN (0, 1)),
+  CHECK (rdh2 IN (0, 1)),
+  CHECK (rdh3 IN (0, 1)),
+  CHECK (rdh4 IN (0, 1)),
+  CHECK (rdh5 IN (0, 1)),
+  CHECK (rdh6 IN (0, 1)),
+  CHECK (rdh7 IN (0, 1)),
+  CHECK (rdh8 IN (0, 1)),
+  CHECK (rdh9 IN (0, 1)),
+  CHECK (rdh10 IN (0, 1)));
 ;
 
 [SQL_SETUP_CREATE_INSTITUTE_DBB]
@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS institute_db.instituteDbb (
   featureChange CHAR,
   blzDeletion INTEGER,
   blzSuccession TEXT,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(institute_id) REFERENCES institute(id) ON DELETE CASCADE);
 ;
 
@@ -148,10 +148,10 @@ CREATE TABLE IF NOT EXISTS institute_db.instituteEpc (
   institute_id INTEGER NOT NULL UNIQUE,
   country TEXT NOT NULL,
   address TEXT,
-  readinessDate TEXT,
-  schemeLeavingDate TEXT,
+  readinessDate TEXT CHECK (readinessDate IS date(readinessDate, '+0 days')),
+  schemeLeavingDate TEXT CHECK (schemeLeavingDate IS date(schemeLeavingDate, '+0 days')),
   schemeOptions TEXT,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(institute_id) REFERENCES institute(id) ON DELETE CASCADE);
 ;
 
@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS institute_db.instituteDbbReachable (
   serviceCor1 INTEGER NOT NULL,
   serviceB2b INTEGER NOT NULL,
   serviceScc INTEGER NOT NULL,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(institute_id) REFERENCES institute(id) ON DELETE CASCADE,
   CHECK (serviceSct IN (0, 1)),
   CHECK (serviceCor IN (0, 1)),
@@ -184,7 +184,7 @@ CREATE TABLE IF NOT EXISTS institute_db.instituteAdditional (
   blzSuccession TEXT,
   ibanRule TEXT,
   ibanRuleVersion TEXT,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(institute_id) REFERENCES institute(id) ON DELETE CASCADE);
 ;
 
@@ -280,31 +280,6 @@ BEGIN
   );
 END;
 ;
-
---[SQL_SETUP_CREATE_TRIGGER_INSTITUTEDK_VALIDATE_UNIQUE_BLZ_IMPORTNUMBER_UPDATE]
---CREATE TRIGGER IF NOT EXISTS institute_db.instituteDk_unique_blz_importNumber_update
---BEFORE UPDATE OF institute_id, importNumber ON instituteDk
---BEGIN
---  SELECT RAISE(
---    FAIL,
---    'InstituteDk (UPDATE): Duplicate BLZ/importNumber'
---    || ' BLZ=' || iExisting.blz
---    || ', importNumber=' || dk.importNumber
---    || ', existing.id=' || dk.id
---    || ', existing.institute_id=' || dk.institute_id
---    || ', new.id=' || NEW.id
---    || ', new.institute_id=' || NEW.institute_id
---    || ', new.importNumber=' || NEW.importNumber
---  )
---  FROM instituteDk dk
---  JOIN institute iExisting ON iExisting.id = dk.institute_id
---  JOIN institute iNew      ON iNew.id = NEW.institute_id
---  WHERE dk.id <> NEW.id
---    AND iExisting.blz = iNew.blz
---    AND iExisting.stateType IN (1, 2)
---    AND dk.importNumber = NEW.importNumber;
---END;
---;
 
 [SQL_SETUP_CREATE_TRIGGER_INSTITUTEDBB_VALIDATE_UNIQUE_BLZ_DATASETNUMBER_INSERT]
 CREATE TRIGGER IF NOT EXISTS institute_db.instituteDbb_unique_blz_datasetNumber_insert

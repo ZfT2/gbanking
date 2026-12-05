@@ -25,6 +25,7 @@ import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.SepaType;
 import de.zft2.gbanking.db.dao.enu.Source;
+import de.zft2.gbanking.util.Amounts;
 import de.zft2.gbanking.util.TypeConverter;
 
 public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
@@ -49,8 +50,8 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 	private int setCoreParams(Booking booking, PreparedStatement ps, int index) throws SQLException {
 		ps.setInt(index++, booking.getAccountId());
 		index = setIntegerNullable(index, booking.getParentBookingId(), ps);
-		ps.setDate(index++, TypeConverter.toSqlDate(booking.getDateBooking()));
-		ps.setDate(index++, TypeConverter.toSqlDate(booking.getDateValue()));
+		ps.setString(index++, TypeConverter.toDateString(booking.getDateBooking()));
+		ps.setString(index++, TypeConverter.toDateString(booking.getDateValue()));
 		ps.setString(index++, booking.getPurpose());
 		ps.setBigDecimal(index++, booking.getAmount());
 		setEnumNullable(index++, booking.getBookingType(), ps);
@@ -122,7 +123,7 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 		BookingCreditCardDetails details = Objects.requireNonNull(booking.getCreditCardDetails(), "creditCardDetails");
 
 		ps.setInt(index++, booking.getId());
-		ps.setDate(index++, TypeConverter.toSqlDate(details.getTransactionDate()));
+		ps.setString(index++, TypeConverter.toDateString(details.getTransactionDate()));
 		ps.setString(index++, details.getType());
 		ps.setString(index++, details.getMerchantArea());
 		ps.setString(index++, details.getMerchantCategory());
@@ -131,6 +132,7 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 
 	public void setParamsForeignCurrency(Booking booking, PreparedStatement ps) throws SQLException {
 		BookingForeignCurrencyDetails details = Objects.requireNonNull(booking.getForeignCurrencyDetails(), "foreignCurrencyDetails");
+		Amounts.requirePositive(details.getExchangeRateToBaseCurrency(), "exchangeRateToBaseCurrency");
 		ps.setInt(1, booking.getId());
 		setBigDecimalNullable(2, details.getForeignAmount(), ps);
 		ps.setInt(3, details.getForeignCurrency().getDbStateId());
@@ -184,8 +186,8 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 	@Override
 	public int setParamsSpecific(Booking booking, StatementType statementType, int parameterIndex, PreparedStatement ps) throws SQLException {
 		if (statementType == StatementType.SELECT_WITH_PARENT_AND_DATE_RANGE) {
-			ps.setDate(parameterIndex++, TypeConverter.toSqlDate(booking.getDateBooking()));
-			ps.setDate(parameterIndex++, TypeConverter.toSqlDate(booking.getDateValue()));
+			ps.setString(parameterIndex++, TypeConverter.toDateString(booking.getDateBooking()));
+			ps.setString(parameterIndex++, TypeConverter.toDateString(booking.getDateValue()));
 		}
 		return parameterIndex;
 	}
@@ -194,7 +196,7 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 	void setParamsForUpdateSource(Booking booking, PreparedStatement ps) throws SQLException {
 
 		ps.setInt(1, booking.getSource().getDbStateId());
-		ps.setDate(2, TypeConverter.toSqlDateNow());
+		ps.setTimestamp(2, TypeConverter.toSqlTimestampNow());
 		if (booking.getAccountId() > 0)
 			ps.setInt(3, booking.getAccountId());
 		ps.setInt(4, booking.getId());
@@ -206,8 +208,8 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 		booking.setParentBookingId(getIntegerNullable("parentBooking_id", rs));
 		booking.setBookingType(getEnumNullable(SqlFields.BOOKING_BOOKINGTYPE, BookingType.class, rs));
 		booking.setSource(Source.forInt(rs.getInt("bookingSource")));
-		booking.setDateBooking(TypeConverter.toLocalDateFromSqlDate(rs.getDate(SqlFields.BOOKING_DATEBOOKING)));
-		booking.setDateValue(TypeConverter.toLocalDateFromSqlDate(rs.getDate("dateValue")));
+		booking.setDateBooking(TypeConverter.toDate(rs.getString(SqlFields.BOOKING_DATEBOOKING)));
+		booking.setDateValue(TypeConverter.toDate(rs.getString("dateValue")));
 		booking.setPurpose(rs.getString(SqlFields.BOOKING_PURPOSE));
 		booking.setAmount(rs.getBigDecimal(SqlFields.BOOKING_AMOUNT));
 
@@ -247,7 +249,7 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 				recipient.setSource(Source.forInt(rs.getInt("recipientSource")));
 				recipient.setNote(rs.getString("recipientNote"));
 				recipient.setDefault(rs.getBoolean("recipientIsDefault"));
-				recipient.setUpdatedAt(TypeConverter.toLocalDateFromSqlDate(rs.getDate("recipientUpdatedAt")));
+				recipient.setUpdatedAt(TypeConverter.toTimestampDate(rs.getString("recipientUpdatedAt")));
 
 				booking.setRecipient(recipient);
 			}
@@ -256,7 +258,7 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 				Category category = new Category(booking.getCategoryId(), rs.getString("categoryFullName"));
 				category.setName(rs.getString("categoryName"));
 				category.setParentId(getIntegerNullable("categoryParentId", rs));
-				category.setUpdatedAt(TypeConverter.toLocalDateFromSqlDate(rs.getDate("categoryUpdatedAt")));
+				category.setUpdatedAt(TypeConverter.toTimestampDate(rs.getString("categoryUpdatedAt")));
 				booking.setCategory(category);
 			}
 		}
@@ -331,7 +333,7 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 	}
 
 	private BookingCreditCardDetails mapCreditCardDetails(ResultSet rs) throws SQLException {
-		LocalDate transactionDate = TypeConverter.toLocalDateFromSqlDate(rs.getDate("creditcardTransactionDate"));
+		LocalDate transactionDate = TypeConverter.toDate(rs.getString("creditcardTransactionDate"));
 		String type = rs.getString("creditcardType");
 		String merchantArea = rs.getString("creditcardMerchantArea");
 		String merchantCategory = rs.getString("creditcardMerchantCategory");
@@ -351,10 +353,11 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 	private BookingForeignCurrencyDetails mapForeignCurrencyDetails(ResultSet rs) throws SQLException {
 		BigDecimal amount = rs.getBigDecimal("foreignAmount");
 		Currency currency = getEnumNullable("foreignCurrency", Currency.class, rs);
-		BigDecimal exchangeRate = rs.getBigDecimal("exchangeRateToBaseCurrency");
+		BigDecimal exchangeRate = Amounts.parseDecimal(rs.getString("exchangeRateToBaseCurrency"), "exchangeRateToBaseCurrency");
 		if (amount == null && currency == null && exchangeRate == null) {
 			return null;
 		}
+		Amounts.requirePositive(exchangeRate, "exchangeRateToBaseCurrency");
 		BookingForeignCurrencyDetails details = new BookingForeignCurrencyDetails();
 		details.setForeignAmount(amount);
 		details.setForeignCurrency(currency);

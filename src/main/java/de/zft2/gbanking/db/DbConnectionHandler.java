@@ -27,6 +27,7 @@ import de.zft2.gbanking.util.AppPaths;
 import de.zft2.gbanking.util.FileCleanup;
 import de.zft2.gbanking.util.FileMoves;
 import de.zft2.gbanking.util.TextValues;
+import de.zft2.gbanking.util.TypeConverter;
 
 abstract class DbConnectionHandler {
 
@@ -37,7 +38,6 @@ abstract class DbConnectionHandler {
 	private static final String INSTITUTE_DB_FILE_NAME = "institute.db";
 	private static final String MAIN_DB_FILE_NAME = "gbanking.db";
 	private static final String MAIN_DB_ALIAS = "main";
-	private static final String SQL_FUNCTION_EQUALS_IGNORE_CASE = "gb_equals_ignore_case";
 	private static final String SQL_FUNCTION_CATEGORY_NAME_KEY = "gb_category_name_key";
 	private static final int SQLITE_BUSY_TIMEOUT_MILLIS = 5_000;
 	private static final int SQLITE_CACHE_SIZE_KIB = 32 * 1_024;
@@ -306,6 +306,7 @@ abstract class DbConnectionHandler {
 		SQLiteConfig config = new SQLiteConfig();
 		config.enforceForeignKeys(true);
 		config.setDateClass("TEXT");
+		config.setDateStringFormat(TypeConverter.ISO8601_PATTERN);
 		config.setBusyTimeout(SQLITE_BUSY_TIMEOUT_MILLIS);
 		config.setCacheSize(-SQLITE_CACHE_SIZE_KIB);
 		config.setTempStore(TempStore.MEMORY);
@@ -330,8 +331,6 @@ abstract class DbConnectionHandler {
 
 	static void registerSqlFunctions(Connection targetConnection) throws SQLException {
 		SqlDecimalFunctions.register(targetConnection);
-		Function.create(targetConnection, SQL_FUNCTION_EQUALS_IGNORE_CASE,
-				new CaseInsensitiveEqualsFunction(), 2, Function.FLAG_DETERMINISTIC);
 		Function.create(targetConnection, SQL_FUNCTION_CATEGORY_NAME_KEY,
 				new CategoryNameKeyFunction(), 1, Function.FLAG_DETERMINISTIC);
 	}
@@ -341,16 +340,6 @@ abstract class DbConnectionHandler {
 		@Override
 		protected void xFunc() throws SQLException {
 			result(TextValues.normalizedCaseInsensitiveKey(value_text(0)));
-		}
-	}
-
-	private static final class CaseInsensitiveEqualsFunction extends Function {
-
-		@Override
-		protected void xFunc() throws SQLException {
-			String firstValue = value_text(0);
-			String secondValue = value_text(1);
-			result(firstValue != null && secondValue != null && firstValue.equalsIgnoreCase(secondValue) ? 1 : 0);
 		}
 	}
 

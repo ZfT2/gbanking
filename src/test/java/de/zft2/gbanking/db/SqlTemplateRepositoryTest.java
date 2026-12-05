@@ -50,7 +50,7 @@ class SqlTemplateRepositoryTest {
 	void baselineStatements_shouldContainIntegrityConstraintsForFreshSchemas() {
 		List<String> baselineStatements = SqlTemplateRepository.getBaselineStatements();
 
-		assertTrue(baselineStatements.stream().anyMatch(statement -> statement.contains("validate_moneytransfer_insert")));
+		assertTrue(baselineStatements.stream().anyMatch(statement -> statement.contains("CHECK (amountMinor > 0)")));
 		assertTrue(baselineStatements.stream().anyMatch(statement -> statement.contains("set_null_booking_cross_reference_delete")));
 		assertTrue(baselineStatements.stream().anyMatch(statement -> statement.contains("UNIQUE (account_id, businessCase_id)")));
 		assertTrue(baselineStatements.stream().anyMatch(statement -> statement.contains("validate_bankaccount_insert")));
@@ -116,10 +116,10 @@ class SqlTemplateRepositoryTest {
 
 	@Test
 	void getDdl_shouldParseFormattedTriggerBodiesWithInnerSemicolons() {
-		String sql = SqlTemplateRepository.getDdl("SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_VALIDATE_INSERT");
+		String sql = SqlTemplateRepository.getDdl("SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_BLOCK_DELETE");
 
-		assertTrue(sql.contains("CREATE TRIGGER IF NOT EXISTS validate_moneytransfer_insert"));
-		assertTrue(sql.contains("SELECT RAISE(FAIL, \"invalid moneytransfer data\");"));
+		assertTrue(sql.contains("CREATE TRIGGER IF NOT EXISTS block_delete_moneytransfer"));
+		assertTrue(sql.contains("SELECT RAISE(FAIL,"));
 		assertTrue(sql.contains("END"));
 	}
 

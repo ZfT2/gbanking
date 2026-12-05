@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 
+import de.zft2.gbanking.util.Amounts;
+
 public class AutoSplitRule extends Dao {
 
 	public enum AmountType {
@@ -38,6 +40,12 @@ public class AutoSplitRule extends Dao {
 
 		public Item {
 			Objects.requireNonNull(amountType, "amountType");
+		}
+
+		public void validateAmount() {
+			if (amountType == AmountType.FIXED || amountType == AmountType.PERCENTAGE) {
+				Amounts.requirePositive(amountValue, "amountValue");
+			}
 		}
 	}
 

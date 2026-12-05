@@ -27,7 +27,7 @@ public class MoneyTransferStandingorderMapper extends AbstractDaoMapper<MoneyTra
 		ps.setInt(1, standingorder.getMoneyTransferId());
 		setIntegerNullable(2, standingorder.getExecutionDay(), ps);
 		setEnumNullable(3, standingorder.getStandingorderMode(), ps);
-		ps.setString(4, TypeConverter.toDateStringShort(standingorder.getExecutionDateNext()));
+		ps.setString(4, TypeConverter.toDateString(standingorder.getExecutionDateNext()));
 		ps.setTimestamp(5, TypeConverter.toSqlTimestampNow());
 	}
 
@@ -36,6 +36,6 @@ public class MoneyTransferStandingorderMapper extends AbstractDaoMapper<MoneyTra
 		standingorder.setMoneyTransferId(rs.getInt("moneytransfer_id"));
 		standingorder.setExecutionDay(getIntegerNullable("executionDay", rs));
 		standingorder.setStandingorderMode(getEnumNullable("standingorderMode", StandingorderMode.class, rs));
-		standingorder.setExecutionDateNext(TypeConverter.toLocalDateFromDateStrShort(rs.getString("executionDateNext")));
+		standingorder.setExecutionDateNext(TypeConverter.toDate(rs.getString("executionDateNext")));
 	}
 }

@@ -841,9 +841,8 @@ class StockPortfolioServiceTest extends DBControllerIntegrationBaseTest {
 		assertEquals(new BigDecimal("11"), service.getPositions(portfolio.portfolioId()).get(0).unitPrice());
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = { "2026-09-10 00:00:00.000", "2026-09-10T00:00:00", "2026-09-10T00:00:00.000000000" })
-	void positionShouldCompareTimestampFormatsWithoutLosingNanoseconds(String timestamp) throws Exception {
+	@Test
+	void positionShouldRankRoundedQuotesByPriorityAndNewerMilliseconds() throws Exception {
 		PortfolioSummary portfolio = createPortfolio(100, 200, "Depot", "Cash", new BigDecimal("1000"));
 		StockSecurity security = createSecurity("Timestamp AG");
 		StockPortfolioService service = new StockPortfolioService();
@@ -855,13 +854,15 @@ class StockPortfolioServiceTest extends DBControllerIntegrationBaseTest {
 				"INSERT INTO stockSecurityPrice (priceSource_id, quotedAt, priceE8, quoteCurrency, quotationType, priceType, createdAt) "
 						+ "SELECT priceSource_id, ?, priceE8, quoteCurrency, quotationType, priceType, createdAt "
 						+ "FROM stockSecurityPrice WHERE id = ?")) {
-			statement.setString(1, timestamp);
+			statement.setString(1, "2026-09-10T00:00:00.000");
 			statement.setInt(2, imported.getId());
 			assertEquals(1, statement.executeUpdate());
 		}
 		assertEquals(manual.getId(), db.getLatestStockPricesByPortfolio(portfolio.portfolioId()).get(security.getId()).getId());
 
-		StockSecurityPrice newer = createPrice(imported.getPriceSourceId(), TRADE_DATE.atStartOfDay().plusNanos(1), 1_200_000_000L);
+		createPrice(imported.getPriceSourceId(), TRADE_DATE.atStartOfDay().plusNanos(499_999), 1_200_000_000L);
+		assertEquals(manual.getId(), db.getLatestStockPricesByPortfolio(portfolio.portfolioId()).get(security.getId()).getId());
+		StockSecurityPrice newer = createPrice(imported.getPriceSourceId(), TRADE_DATE.atStartOfDay().plusNanos(500_000), 1_200_000_000L);
 		assertEquals(newer.getId(), db.getLatestStockPricesByPortfolio(portfolio.portfolioId()).get(security.getId()).getId());
 	}
 

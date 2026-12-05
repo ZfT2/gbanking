@@ -3,14 +3,20 @@ package de.zft2.gbanking.util;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Month;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TypeConverterTest {
 
@@ -76,6 +82,45 @@ class TypeConverterTest {
 		assertEquals(dateTime, TypeConverter.toLocalDateTime(TypeConverter.toDateTimeString(dateTime)));
 		assertNull(TypeConverter.toLocalDate((java.util.Date) null));
 		assertNull(TypeConverter.toDateTimeString(null));
-		assertNull(TypeConverter.toLocalDateTime(" "));
+		assertNull(TypeConverter.toLocalDateTime((String) null));
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"2026-12-31T23:59:59.999499999, 2026-12-31T23:59:59.999",
+			"2026-12-31T23:59:59.999500000, 2027-01-01T00:00:00.000",
+			"2026-04-10T14:35:12.123500001, 2026-04-10T14:35:12.124",
+			"2026-04-10T14:35, 2026-04-10T14:35:00.000"
+	})
+	void roundsLocalTimestampsToCanonicalMilliseconds(String input, String expected) {
+		assertEquals(expected, TypeConverter.toDateTimeString(LocalDateTime.parse(input)));
+		assertEquals(LocalDateTime.parse(expected), TypeConverter.toLocalDateTime(expected));
+	}
+
+	@Test
+	void normalizesOffsetsWithoutReinterpretingLocalTimes() {
+		OffsetDateTime input = OffsetDateTime.parse("2026-01-01T00:30:00.1235+02:00");
+		String stored = TypeConverter.toUtcDateTimeString(input);
+		assertEquals("2025-12-31T22:30:00.124Z", stored);
+		assertEquals(input.toInstant().plusNanos(500_000), TypeConverter.toOffsetDateTime(stored).toInstant());
+		assertEquals("2026-01-01T00:30:00.124", TypeConverter.toDateTimeString(input.toLocalDateTime()));
+		assertThrows(DateTimeException.class,
+				() -> TypeConverter.toOffsetDateTime("2026-04-10T14:35:00.000+00:00"));
+		assertThrows(DateTimeException.class,
+				() -> TypeConverter.toDateTimeString(LocalDateTime.of(9999, 12, 31, 23, 59, 59, 999_500_000)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"2025-02-29", "2024-02-30", "26-04-10", "2026-04-10T00:00:00.000", ""})
+	void rejectsInvalidOrNoncanonicalStoredDates(String value) {
+		assertThrows(DateTimeException.class, () -> TypeConverter.toDate(value));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {" ", "2026-04-10 14:35:00.000", "2026-04-10T14:35:00",
+			"2026-04-10T14:35:00.0000", "2026-04-10T24:00:00.000", "2025-02-29T14:35:00.000"})
+	void rejectsInvalidOrNoncanonicalStoredTimestamps(String value) {
+		assertThrows(DateTimeException.class, () -> TypeConverter.toLocalDateTime(value));
+		assertThrows(DateTimeException.class, () -> TypeConverter.toOffsetDateTime(value + "Z"));
 	}
 }

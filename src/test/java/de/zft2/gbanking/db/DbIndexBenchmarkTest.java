@@ -293,7 +293,7 @@ class DbIndexBenchmarkTest {
 						statement -> bind(statement, 110075)),
 				benchmarkScenario("idx_booking_account_root_amount_date", "SQL_BENCHMARK_DROP_BOOKING_AMOUNT_DATE",
 						"SQL_BENCHMARK_LOOKUP_BOOKING_AMOUNT_DATE", 100,
-						statement -> bind(statement, 110075, 0.01, "2019-01-01 00:00:00.000")),
+						statement -> bind(statement, 110075, 0.01, "2019-01-01")),
 				dmlScenario("idx_booking_recipient_usage", "SQL_BENCHMARK_DROP_BOOKING_RECIPIENT_USAGE",
 						"SQL_SELECT_PREFERRED_RECIPIENT_BY_IBAN", 5,
 						statement -> bind(statement, "DEBENCHMARKTARGET", "DEBENCHMARKTARGET")),

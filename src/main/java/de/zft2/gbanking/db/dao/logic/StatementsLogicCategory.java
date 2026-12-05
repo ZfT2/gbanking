@@ -65,6 +65,8 @@ public class StatementsLogicCategory extends StatementsLogicDefault<Category> im
 			List<Category> updates) {
 		if (category.getId() > 0) {
 			normalizePersistedCategory(category);
+			persistedCategories.entrySet().removeIf(entry -> entry.getValue().getId() == category.getId());
+			validateUpdate(category, persistedCategories);
 			updates.add(category);
 			persistedCategories.put(categoryKey(category.getParentId(), category.getName()), category);
 			return;
@@ -121,15 +123,28 @@ public class StatementsLogicCategory extends StatementsLogicDefault<Category> im
 		return new CategoryKey(parentId, TextValues.normalizedCaseInsensitiveKey(name));
 	}
 
+	private static void validateUpdate(Category category, Map<CategoryKey, Category> categories) {
+		CategoryKey key = categoryKey(category.getParentId(), category.getName());
+		if (key.normalizedName() == null || key.normalizedName().isEmpty()) {
+			throw new GBankingException("Category name must not be empty");
+		}
+		Category existing = categories.get(key);
+		if (existing != null && existing.getId() != category.getId()) {
+			throw new GBankingException("Category name already exists within this parent");
+		}
+	}
+
 	private record CategoryKey(Integer parentId, String normalizedName) {
 	}
 	
 	private Category insertSubCategory(Category category) {
 		if (category.getId() > 0) {
-			if (category.getName() == null && category.getFullName() != null) {
-				category.setName(category.getFullName());
-			}
+			normalizePersistedCategory(category);
+			validateUpdate(category, loadCategoryIndex());
 			return executeInsertUpdateStatement(StatementType.UPDATE, category);
+		}
+		if (pathValue(category).isEmpty()) {
+			throw new GBankingException("Category name must not be empty");
 		}
 		if (category.getFullName() != null && category.getFullName().contains(":")) {
 			String[] subCategories = category.getFullName().split(":");

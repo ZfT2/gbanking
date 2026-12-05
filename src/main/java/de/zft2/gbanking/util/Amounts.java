@@ -42,6 +42,26 @@ public final class Amounts {
 		return value == null ? null : value.stripTrailingZeros().toPlainString();
 	}
 
+	public static BigDecimal parseDecimal(String value, String field) {
+		try {
+			return value == null ? null : new BigDecimal(value);
+		} catch (NumberFormatException exception) {
+			throw new GBankingException("Ungültiger Dezimalwert für " + field + ".", exception);
+		}
+	}
+
+	public static void requirePositive(BigDecimal value, String field) {
+		if (value == null || value.signum() <= 0) {
+			throw new GBankingException("Für " + field + " ist ein positiver Dezimalwert erforderlich.");
+		}
+	}
+
+	public static void requireOrdered(BigDecimal lower, BigDecimal upper) {
+		if (lower != null && upper != null && lower.compareTo(upper) > 0) {
+			throw new GBankingException("Die untere Betragsgrenze darf die obere Betragsgrenze nicht überschreiten.");
+		}
+	}
+
 	/**
 	 * Compares two amounts. A missing amount is never equal to a present one.
 	 *

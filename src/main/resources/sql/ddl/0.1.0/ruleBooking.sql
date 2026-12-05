@@ -11,10 +11,10 @@ DROP TABLE IF EXISTS ruleBooking;
 CREATE TABLE ruleBooking (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
-  filterDateFrom TEXT,
-  filterDateTo TEXT,
-  filterAmountFrom TEXT CHECK (gb_decimal_valid(filterAmountFrom)),
-  filterAmountTo TEXT CHECK (gb_decimal_valid(filterAmountTo)),
+  filterDateFrom TEXT CHECK (filterDateFrom IS date(filterDateFrom, '+0 days')),
+  filterDateTo TEXT CHECK (filterDateTo IS date(filterDateTo, '+0 days')),
+  filterAmountFrom TEXT CHECK (filterAmountFrom IS NULL OR typeof(filterAmountFrom) = 'text'),
+  filterAmountTo TEXT CHECK (filterAmountTo IS NULL OR typeof(filterAmountTo) = 'text'),
   filterRecipientName TEXT,
   filterRecipientIban TEXT,
   filterRecipientAccountNumber TEXT,
@@ -22,21 +22,19 @@ CREATE TABLE ruleBooking (
   filterPurposeIsRegex REAL NOT NULL,
   joinType INTEGER NOT NULL,
   joinTypePurpose INTEGER NOT NULL DEFAULT 2,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   CHECK (joinType BETWEEN 1 AND 2),
   CHECK (joinTypePurpose BETWEEN 1 AND 2),
   CHECK (filterRecipientIsRegex IN (0, 1)),
   CHECK (filterPurposeIsRegex IN (0, 1)),
-  CHECK (filterDateFrom IS NULL OR filterDateTo IS NULL OR filterDateFrom <= filterDateTo),
-  CHECK (filterAmountFrom IS NULL OR filterAmountTo IS NULL
-    OR gb_decimal_compare(filterAmountFrom, filterAmountTo) <= 0));
+  CHECK (filterDateFrom <= filterDateTo));
 
 [SQL_SETUP_CREATE_RULEBOOKING_ADDITIONAL_PURPOSE]
 CREATE TABLE ruleBookingAdditionalPurpose (
   id INTEGER PRIMARY KEY,
   ruleBooking_id INTEGER NOT NULL,
   filterPurpose TEXT NOT NULL CHECK (length(trim(filterPurpose)) > 0),
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(ruleBooking_id) REFERENCES ruleBooking(id) ON DELETE CASCADE);
 
 [SQL_SETUP_CREATE_INDEX_RULEBOOKING_ADDITIONAL_PURPOSE]
@@ -48,7 +46,7 @@ CREATE TABLE ruleBooking_bankAccount (
   id INTEGER PRIMARY KEY,
   ruleBooking_id INTEGER NOT NULL,
   account_id INTEGER NOT NULL,
-  updatedAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(ruleBooking_id) REFERENCES ruleBooking(id) ON DELETE CASCADE,
   FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE,
   UNIQUE (ruleBooking_id, account_id));

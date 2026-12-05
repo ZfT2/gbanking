@@ -161,7 +161,7 @@ public class DBController extends DbExecutor {
 				int affectedRows = jdbc().update(DaoSqlStatements.SQL_UPSERT_BANKACCOUNT_RETRIEVAL_STATUS,
 						statement -> {
 							statement.setInt(1, retrievalStatus.bankAccountId());
-							statement.setTimestamp(2, Timestamp.valueOf(retrievalStatus.retrievedAt()));
+							statement.setString(2, TypeConverter.toDateTimeString(retrievalStatus.retrievedAt()));
 							statement.setInt(3, retrievalStatus.result().getDbStateId());
 							statement.setInt(4, retrievalStatus.newBookingCount());
 							statement.setInt(5, retrievalStatus.pendingBookingCount());
@@ -248,8 +248,7 @@ public class DBController extends DbExecutor {
 	}
 
 	private static BankAccountRetrievalStatus mapBankAccountRetrievalStatus(ResultSet rs) throws SQLException {
-		Timestamp retrievedAt = rs.getTimestamp("retrievedAt");
-		LocalDateTime retrievedAtValue = retrievedAt != null ? retrievedAt.toLocalDateTime() : null;
+		LocalDateTime retrievedAtValue = TypeConverter.toLocalDateTime(rs.getString("retrievedAt"));
 		return new BankAccountRetrievalStatus(rs.getInt("bankAccount_id"), retrievedAtValue,
 				AccountRetrievalStatus.forInt(rs.getInt("result")), rs.getInt("newBookingCount"), rs.getInt("pendingBookingCount"),
 				rs.getString("lastError"));
@@ -477,7 +476,7 @@ public class DBController extends DbExecutor {
 							statement.setString(1, booking.getRecipient().getIban());
 							statement.setString(2, booking.getRecipient().getAccountNumber());
 							statement.setBigDecimal(3, booking.getAmount().negate());
-							statement.setDate(4, java.sql.Date.valueOf(booking.getDateBooking()));
+							statement.setString(4, TypeConverter.toDateString(booking.getDateBooking()));
 							statement.setInt(5, BookingType.REBOOKING_OUT.getDbStateId());
 							statement.setInt(6, BookingType.REBOOKING_IN.getDbStateId());
 							statement.setInt(7, BookingType.AUTO_REBOOKING_OUT.getDbStateId());
@@ -606,7 +605,7 @@ public class DBController extends DbExecutor {
 			statement.setInt(parameter++, id);
 		}
 		for (LocalDate date : dates) {
-			statement.setDate(parameter++, java.sql.Date.valueOf(date));
+			statement.setString(parameter++, TypeConverter.toDateString(date));
 		}
 	}
 

@@ -13,8 +13,7 @@ import de.zft2.gbanking.util.Amounts;
 final class SqlDecimalFunctions extends Function {
 
 	private enum Operation {
-		MINOR("gb_money_minor", 2), MATCH_MINOR("gb_money_match_minor", 2), DECIMAL("gb_money_decimal", 2),
-		VALID("gb_decimal_valid", 1), COMPARE("gb_decimal_compare", 2);
+		MINOR("gb_money_minor", 2), MATCH_MINOR("gb_money_match_minor", 2), DECIMAL("gb_money_decimal", 2);
 
 		private final String name;
 		private final int arguments;
@@ -42,11 +41,7 @@ final class SqlDecimalFunctions extends Function {
 	protected void xFunc() throws SQLException {
 		String first = value_text(0);
 		if (first == null) {
-			if (operation == Operation.VALID) {
-				result(1);
-			} else {
-				result();
-			}
+			result();
 			return;
 		}
 		try {
@@ -61,15 +56,6 @@ final class SqlDecimalFunctions extends Function {
 				}
 			}
 			case DECIMAL -> result(Amounts.fromMinorUnits(Long.parseLong(first), currency()).toPlainString());
-			case VALID -> result(first.equals(Amounts.decimalText(new BigDecimal(first))) ? 1 : 0);
-			case COMPARE -> {
-				String second = value_text(1);
-				if (second == null) {
-					result();
-				} else {
-					result(new BigDecimal(first).compareTo(new BigDecimal(second)));
-				}
-			}
 			}
 		} catch (NumberFormatException | GBankingException exception) {
 			throw new SQLException("Ungültiger oder nicht exakt darstellbarer Geldwert.", exception);
