@@ -74,6 +74,7 @@ import de.zft2.gbanking.service.HbciSessionRunner;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
 import de.zft2.gbanking.service.stock.StockPortfolioService.PortfolioSummary;
+import de.zft2.gbanking.util.Amounts;
 import de.zft2.gbanking.util.Hashes;
 
 public class StockPortfolioFinTsService extends AbstractDbService {
@@ -763,7 +764,7 @@ public class StockPortfolioFinTsService extends AbstractDbService {
 	}
 
 	private static long toMinor(BigDecimal value, Currency currency) {
-		return toScaled(value, currency.getMinorUnitDigits(), "Ein Geldbetrag");
+		return Amounts.toMinorUnits(value, currency);
 	}
 
 	private static String createSnapshotFingerprint(BankAccount account, Entry entry) {

@@ -19,6 +19,7 @@ class BookingCsvFormatTest {
 		assertEquals(new BigDecimal("1234.56"), BookingCsvFormat.parseAmount("1.234,56"));
 		assertEquals(new BigDecimal("1234.56"), BookingCsvFormat.parseAmount("1,234.56"));
 		assertEquals(new BigDecimal("-12.50"), BookingCsvFormat.parseAmount("-12,5"));
+		assertEquals(new BigDecimal("12.345"), BookingCsvFormat.parseAmount("12,345"));
 		assertNull(BookingCsvFormat.parseAmount(null));
 		assertNull(BookingCsvFormat.parseAmount("   "));
 	}

@@ -3,6 +3,9 @@ package de.zft2.gbanking.util;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
+import de.zft2.gbanking.db.dao.enu.Currency;
+import de.zft2.gbanking.exception.GBankingException;
+
 /**
  * Central helper for the comparison and normalization of monetary amounts.
  *
@@ -17,6 +20,26 @@ public final class Amounts {
 	private static final int CURRENCY_SCALE = 2;
 
 	private Amounts() {
+	}
+
+	public static long toMinorUnits(BigDecimal amount, Currency currency) {
+		if (amount == null || currency == null) {
+			throw new GBankingException("Für einen Geldbetrag fehlen Betrag oder Währung.");
+		}
+		try {
+			return amount.movePointRight(currency.getMinorUnitDigits()).longValueExact();
+		} catch (ArithmeticException exception) {
+			throw new GBankingException("Der Betrag kann in " + currency
+					+ " nicht ohne Genauigkeitsverlust oder Wertebereichsüberschreitung gespeichert werden.", exception);
+		}
+	}
+
+	public static BigDecimal fromMinorUnits(long amount, Currency currency) {
+		return BigDecimal.valueOf(amount, currency.getMinorUnitDigits());
+	}
+
+	public static String decimalText(BigDecimal value) {
+		return value == null ? null : value.stripTrailingZeros().toPlainString();
 	}
 
 	/**

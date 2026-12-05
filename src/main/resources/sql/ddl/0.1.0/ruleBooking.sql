@@ -13,8 +13,8 @@ CREATE TABLE ruleBooking (
   name TEXT NOT NULL UNIQUE,
   filterDateFrom TEXT,
   filterDateTo TEXT,
-  filterAmountFrom REAL,
-  filterAmountTo REAL,
+  filterAmountFrom TEXT CHECK (gb_decimal_valid(filterAmountFrom)),
+  filterAmountTo TEXT CHECK (gb_decimal_valid(filterAmountTo)),
   filterRecipientName TEXT,
   filterRecipientIban TEXT,
   filterRecipientAccountNumber TEXT,
@@ -28,7 +28,8 @@ CREATE TABLE ruleBooking (
   CHECK (filterRecipientIsRegex IN (0, 1)),
   CHECK (filterPurposeIsRegex IN (0, 1)),
   CHECK (filterDateFrom IS NULL OR filterDateTo IS NULL OR filterDateFrom <= filterDateTo),
-  CHECK (filterAmountFrom IS NULL OR filterAmountTo IS NULL OR filterAmountFrom <= filterAmountTo));
+  CHECK (filterAmountFrom IS NULL OR filterAmountTo IS NULL
+    OR gb_decimal_compare(filterAmountFrom, filterAmountTo) <= 0));
 
 [SQL_SETUP_CREATE_RULEBOOKING_ADDITIONAL_PURPOSE]
 CREATE TABLE ruleBookingAdditionalPurpose (

@@ -46,7 +46,7 @@ class DbSchemaPerformanceTest {
 
 			Map<String, String> indexes = readExplicitIndexes(connection);
 			assertTrue(indexes.get("idx_booking_account_root_amount_date")
-					.contains("(account_id, amount, dateBooking)"));
+					.contains("(account_id, amountMinor, dateBooking)"));
 			assertTrue(indexes.get("idx_booking_account")
 					.contains("(account_id, parentBooking_id, id DESC)"));
 			assertTrue(indexes.get("idx_booking_cross_booking")
@@ -73,6 +73,8 @@ class DbSchemaPerformanceTest {
 			assertTrue(categoryPlan.contains("SEARCH cg USING INDEX idx_category_parent_name (parent_id=? AND <expr>=?)"),
 					categoryPlan);
 			assertPlanUses(connection, "SQL_SELECT_ALL_BOOKINGS_FULL_BY_ACCOUNT", "idx_booking_account", 1);
+			assertPlanUses(connection, "SQL_FIND_CROSS_BOOKINGS_FULL", "idx_booking_account_root_amount_date",
+					"DE00123456780000000000", "123456", "12.34", "2026-09-16", 1, 2, 3, 4);
 			assertPlanUses(connection, "SQL_DELETE_BANKACCOUNT_BY_PRIMARY_ID", "idx_booking_account", 1);
 			assertPlanUses(connection, "SQL_DELETE_BOOKING", "idx_booking_cross_booking", 1);
 			assertPlanUses(connection, "SQL_SELECT_ALL_MONEYTRANSFERS_WITH_RECIPIENTS_BY_ACCOUNT_AND_STATE",

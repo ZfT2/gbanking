@@ -9,6 +9,8 @@ import java.time.LocalDate;
 import java.time.Month;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
@@ -26,14 +28,15 @@ import de.zft2.gbanking.testdata.TestDataFactory;
 
 class DBControllerGetByIdIntegrationTest extends DBControllerIntegrationBaseTest {
 
-	@Test
-	void getByIdShouldMapMoneyTransferRecipientAndForeignDetails() throws Exception {
+	@ParameterizedTest
+	@EnumSource(value = Currency.class, names = {"USD", "JPY"})
+	void getByIdShouldMapMoneyTransferRecipientAndForeignDetails(Currency currency) throws Exception {
 		BankAccess bankAccess = db.insertOrUpdate(TestDataFactory.createSampleBankAccess("12345678"));
 		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(bankAccess.getId()));
 		Recipient recipient = db.insertOrUpdate(TestDataFactory.createSampleRecipient01());
 
 		MoneyTransferForeign foreignDetails = new MoneyTransferForeign();
-		foreignDetails.setCurrency(Currency.USD);
+		foreignDetails.setCurrency(currency);
 		foreignDetails.setRecipientCountry("US");
 		foreignDetails.setRecipientAccountNumber("123456789");
 		foreignDetails.setRecipientBankCode("BOFAUS3N");
@@ -45,7 +48,8 @@ class DBControllerGetByIdIntegrationTest extends DBControllerIntegrationBaseTest
 		transfer.setOrderType(OrderType.FOREIGN_TRANSFER);
 		transfer.setRecipientId(recipient.getId());
 		transfer.setPurpose("Foreign transfer");
-		transfer.setAmount(new BigDecimal("123.45"));
+		BigDecimal amount = new BigDecimal(currency == Currency.JPY ? "123" : "123.45");
+		transfer.setAmount(amount);
 		transfer.setMoneytransferStatus(MoneyTransferStatus.NEW);
 		transfer.setForeignTransfer(foreignDetails);
 		db.insertOrUpdate(transfer);
@@ -53,19 +57,19 @@ class DBControllerGetByIdIntegrationTest extends DBControllerIntegrationBaseTest
 		MoneyTransfer storedTransfer = db.getById(MoneyTransfer.class, transfer.getId());
 
 		assertEquals(transfer.getId(), storedTransfer.getId());
-		assertEquals(new BigDecimal("123.45"), storedTransfer.getAmount());
+		assertEquals(amount, storedTransfer.getAmount());
 		assertNotNull(storedTransfer.getRecipient());
 		assertEquals(recipient.getId(), storedTransfer.getRecipient().getId());
 		assertEquals(recipient.getName(), storedTransfer.getRecipient().getName());
 		assertNotNull(storedTransfer.getForeignTransfer());
-		assertEquals(Currency.USD, storedTransfer.getForeignTransfer().getCurrency());
+		assertEquals(currency, storedTransfer.getForeignTransfer().getCurrency());
 		assertEquals("US", storedTransfer.getForeignTransfer().getRecipientCountry());
 		assertEquals("E2E-PRIMARY-ID", storedTransfer.getForeignTransfer().getEndToEndReference());
 		try (var statement = DBController.getConnection().prepareStatement(
 				"SELECT currency, typeof(currency) AS currencyType FROM moneytransferForeign WHERE moneytransfer_id = ?")) {
 			statement.setInt(1, transfer.getId());
 			try (var resultSet = statement.executeQuery()) {
-				assertEquals(Currency.USD.getDbStateId(), resultSet.getInt("currency"));
+				assertEquals(currency.getDbStateId(), resultSet.getInt("currency"));
 				assertEquals("integer", resultSet.getString("currencyType"));
 			}
 		}
@@ -75,6 +79,7 @@ class DBControllerGetByIdIntegrationTest extends DBControllerIntegrationBaseTest
 
 		MoneyTransfer convertedTransfer = db.getById(MoneyTransfer.class, transfer.getId());
 		assertEquals(OrderType.TRANSFER, convertedTransfer.getOrderType());
+		assertEquals(0, amount.compareTo(convertedTransfer.getAmount()));
 		assertNull(convertedTransfer.getForeignTransfer());
 	}
 

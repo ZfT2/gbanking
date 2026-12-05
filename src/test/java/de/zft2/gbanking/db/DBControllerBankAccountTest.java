@@ -42,11 +42,11 @@ class DBControllerBankAccountTest extends DBControllerIntegrationBaseTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-			"INSERT INTO booking (account_id, amount, updatedAt) VALUES (?, 0, datetime())",
-			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amount, updatedAt) VALUES (?, 1, 1, 1, datetime())",
-			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amount, updatedAt) VALUES (?, 1, 2, 1, datetime())",
-			"UPDATE bankAccount SET balance = 12.34 WHERE id = ?",
-			"UPDATE bankAccount SET balance = 0 WHERE id = ?"
+			"INSERT INTO booking (account_id, amountMinor, updatedAt) VALUES (?, 0, datetime())",
+			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amountMinor, updatedAt) VALUES (?, 1, 1, 100, datetime())",
+			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amountMinor, updatedAt) VALUES (?, 1, 2, 100, datetime())",
+			"UPDATE bankAccount SET balanceMinor = 1234 WHERE id = ?",
+			"UPDATE bankAccount SET balanceMinor = 0 WHERE id = ?"
 	})
 	void accountCurrencyShouldBeProtectedWhenFinancialDataExists(String dataSql) throws SQLException {
 		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
@@ -59,7 +59,7 @@ class DBControllerBankAccountTest extends DBControllerIntegrationBaseTest {
 		db.insertOrUpdate(stored);
 
 		try (PreparedStatement statement = DBController.getConnection().prepareStatement(
-				"UPDATE bankAccount SET baseCurrency = ?, balance = NULL WHERE id = ?")) {
+				"UPDATE bankAccount SET baseCurrency = ?, balanceMinor = NULL WHERE id = ?")) {
 			statement.setInt(1, Currency.USD.getDbStateId());
 			statement.setInt(2, account.getId());
 			SQLException exception = assertThrows(SQLException.class, () -> statement.executeUpdate());

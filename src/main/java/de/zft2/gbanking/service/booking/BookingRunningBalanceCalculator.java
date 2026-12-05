@@ -1,7 +1,6 @@
 package de.zft2.gbanking.service.booking;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -39,6 +38,6 @@ public final class BookingRunningBalanceCalculator {
 		BigDecimal balance = balanceByAccount.getOrDefault(booking.getAccountId(), BigDecimal.ZERO)
 				.add(booking.getAmount() != null ? booking.getAmount() : BigDecimal.ZERO);
 		balanceByAccount.put(booking.getAccountId(), balance);
-		booking.setBalance(balance.setScale(2, RoundingMode.HALF_UP));
+		booking.setBalance(balance);
 	}
 }

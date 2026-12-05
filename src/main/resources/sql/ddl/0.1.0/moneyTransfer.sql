@@ -17,7 +17,7 @@ CREATE TABLE moneytransfer (
   purpose TEXT,
   purposeCode TEXT,
   endToEndId TEXT,
-  amount REAL,
+  amountMinor INTEGER NOT NULL CHECK (typeof(amountMinor) = 'integer'),
   executionDate TEXT,
   moneytransferStatus INTEGER NOT NULL,
   historyorder_id INTEGER,
@@ -27,7 +27,7 @@ CREATE TABLE moneytransfer (
   FOREIGN KEY(historyorder_id) REFERENCES moneytransfer(id),
   CHECK (moneytransferType BETWEEN 1 AND 6),
   CHECK (moneytransferStatus BETWEEN 1 AND 11),
-  CHECK (amount IS NOT NULL AND amount > 0),
+  CHECK (amountMinor > 0),
   CHECK (moneytransferType <> 3 OR executionDate IS NOT NULL),
   CHECK (moneytransferType <> 4 OR executionDate IS NOT NULL));
 
@@ -141,8 +141,8 @@ END;
 [SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_VALIDATE_INSERT]
 CREATE TRIGGER IF NOT EXISTS validate_moneytransfer_insert
 BEFORE INSERT ON moneytransfer
-WHEN NEW.amount IS NULL
-    OR NEW.amount <= 0
+WHEN NEW.amountMinor IS NULL
+    OR NEW.amountMinor <= 0
     OR NEW.moneytransferType = 3 AND NEW.executionDate IS NULL
     OR NEW.moneytransferType = 4 AND NEW.executionDate IS NULL
 BEGIN
@@ -152,8 +152,8 @@ END;
 [SQL_SETUP_CREATE_TRIGGER_MONEYTRANSFER_VALIDATE_UPDATE]
 CREATE TRIGGER IF NOT EXISTS validate_moneytransfer_update
 BEFORE UPDATE ON moneytransfer
-WHEN NEW.amount IS NULL
-    OR NEW.amount <= 0
+WHEN NEW.amountMinor IS NULL
+    OR NEW.amountMinor <= 0
     OR NEW.moneytransferType = 3 AND NEW.executionDate IS NULL
     OR NEW.moneytransferType = 4 AND NEW.executionDate IS NULL
 BEGIN

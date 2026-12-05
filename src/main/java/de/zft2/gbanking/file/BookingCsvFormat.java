@@ -125,7 +125,8 @@ public final class BookingCsvFormat {
 		}
 
 		String normalized = normalizeAmount(value.trim());
-		return new BigDecimal(normalized).setScale(2, RoundingMode.HALF_UP);
+		BigDecimal amount = new BigDecimal(normalized);
+		return amount.setScale(Math.max(2, amount.scale()));
 	}
 
 	private static String normalizeAmount(String value) {

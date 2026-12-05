@@ -6,6 +6,7 @@ import java.util.stream.IntStream;
 
 import de.zft2.gbanking.db.DaoSqlStatements;
 import de.zft2.gbanking.db.dao.AutoSplitRule;
+import de.zft2.gbanking.util.Amounts;
 import de.zft2.gbanking.util.TypeConverter;
 
 public class StatementsLogicAutoSplitRule extends StatementsLogicDefault<AutoSplitRule> {
@@ -22,7 +23,7 @@ public class StatementsLogicAutoSplitRule extends StatementsLogicDefault<AutoSpl
 						statement.setInt(1, rule.getId());
 						statement.setInt(2, index + 1);
 						statement.setInt(3, item.amountType().getId());
-						statement.setBigDecimal(4, item.amountValue());
+						statement.setString(4, Amounts.decimalText(item.amountValue()));
 						statement.setString(5, item.regexGroup());
 						statement.setObject(6, item.categoryId(), Types.INTEGER);
 						statement.setString(7, item.purpose());

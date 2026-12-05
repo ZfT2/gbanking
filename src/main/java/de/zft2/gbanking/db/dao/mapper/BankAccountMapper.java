@@ -17,6 +17,7 @@ import de.zft2.gbanking.db.dao.enu.AccountState;
 import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.Source;
+import de.zft2.gbanking.util.Amounts;
 import de.zft2.gbanking.util.TypeConverter;
 
 public class BankAccountMapper extends AbstractDaoMapper<BankAccount, Void> {
@@ -115,7 +116,8 @@ public class BankAccountMapper extends AbstractDaoMapper<BankAccount, Void> {
 		String closedAt = rs.getString("closedAt");
 		account.setClosedAt(closedAt != null ? LocalDate.parse(closedAt) : null);
 
-		account.setBalance(getScaledBigDecimalNullable(SqlFields.BALANCE, rs));
+		long balance = rs.getLong("balanceMinor");
+		account.setBalance(rs.wasNull() ? null : Amounts.fromMinorUnits(balance, account.getBaseCurrency()));
 		account.setCreatedAt(TypeConverter.toLocalDateFromSqlDate(rs.getDate(SqlFields.DAO_CREATEDAT)));
 	}
 

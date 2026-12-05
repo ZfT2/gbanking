@@ -63,9 +63,9 @@ class SqlTemplateRepositoryTest {
 
 		assertTrue(bookingById.contains("WHERE b.id = ?"));
 		assertFalse(bookingById.contains("${"));
-		assertTrue(crossBookings.contains("(ba.iban = ? OR ba.number = ?)"));
-		assertTrue(crossBookings.contains("b.bookingType NOT IN (?, ?, ?, ?)"));
-		assertFalse(crossBookings.contains("b.bookingType NOT IN (5, 6)"));
+		assertTrue(crossBookings.contains("(target.iban = ?1 OR target.number = ?2)"));
+		assertTrue(crossBookings.contains("candidate.bookingType NOT IN (?5, ?6, ?7, ?8)"));
+		assertFalse(crossBookings.contains("candidate.bookingType NOT IN (5, 6)"));
 		assertFalse(crossBookings.contains("LIKE ?"));
 		assertFalse(crossBookings.contains("'REBOOKING_IN'"));
 	}

@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import de.zft2.gbanking.db.StatementsConfig.ResultType;
 import de.zft2.gbanking.db.dao.BookingRule;
 import de.zft2.gbanking.db.dao.BookingRule.JoinType;
+import de.zft2.gbanking.util.Amounts;
 import de.zft2.gbanking.util.TypeConverter;
 
 public class BookingRuleMapper extends AbstractDaoMapper<BookingRule, Void> {
@@ -22,8 +23,8 @@ public class BookingRuleMapper extends AbstractDaoMapper<BookingRule, Void> {
 		ps.setString(index++, bookingRule.getName());
 		ps.setDate(index++, TypeConverter.toSqlDate(bookingRule.getFilterDateFrom()));
 		ps.setDate(index++, TypeConverter.toSqlDate(bookingRule.getFilterDateTo()));
-		ps.setBigDecimal(index++, bookingRule.getFilterAmountFrom());
-		ps.setBigDecimal(index++, bookingRule.getFilterAmountTo());
+		ps.setString(index++, Amounts.decimalText(bookingRule.getFilterAmountFrom()));
+		ps.setString(index++, Amounts.decimalText(bookingRule.getFilterAmountTo()));
 		ps.setString(index++, bookingRule.getFilterRecipientName());
 		ps.setString(index++, bookingRule.getFilterRecipientIban());
 		ps.setString(index++, bookingRule.getFilterRecipientAccountNumber());

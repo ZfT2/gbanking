@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingFee;
@@ -15,6 +17,17 @@ import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.exception.GBankingException;
 
 class BookingCurrencyMapperTest {
+
+	@ParameterizedTest
+	@CsvSource({"EUR, 12.345", "JPY, 12.34"})
+	void rejectsSourceMoneyWithFractionalMinorUnits(Currency currency, BigDecimal amount) {
+		assertThrows(GBankingException.class, () -> BookingCurrencyMapper.mapAmounts(new Booking(), amount,
+				currency.name(), currency, null, null, null));
+		assertThrows(GBankingException.class, () -> BookingCurrencyMapper.createFee(amount, currency.name(), currency));
+		Currency baseCurrency = currency == Currency.JPY ? Currency.EUR : Currency.JPY;
+		assertThrows(GBankingException.class, () -> BookingCurrencyMapper.createForeignCurrencyDetails(
+				BigDecimal.TEN, baseCurrency, amount, currency.name(), null));
+	}
 
 	@Test
 	void mapAmounts_shouldDefaultOnlyMissingAmountCurrencyToAccountCurrency() {

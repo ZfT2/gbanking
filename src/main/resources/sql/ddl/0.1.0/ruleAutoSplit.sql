@@ -12,7 +12,7 @@ CREATE TABLE ruleAutoSplitItem (
   ruleAutoSplit_id INTEGER NOT NULL,
   position INTEGER NOT NULL CHECK (position > 0),
   amountType INTEGER NOT NULL CHECK (amountType BETWEEN 0 AND 3),
-  amountValue REAL,
+  amountValue TEXT CHECK (gb_decimal_valid(amountValue)),
   regexGroup TEXT,
   category_id INTEGER,
   purpose TEXT,
@@ -22,7 +22,8 @@ CREATE TABLE ruleAutoSplitItem (
   FOREIGN KEY(ruleAutoSplit_id) REFERENCES ruleAutoSplit(id) ON DELETE CASCADE,
   FOREIGN KEY(category_id) REFERENCES category(id) ON DELETE SET NULL,
   FOREIGN KEY(targetAccount_id) REFERENCES bankAccount(id),
-  CHECK ((amountType IN (0, 1) AND amountValue IS NOT NULL AND amountValue > 0 AND regexGroup IS NULL)
+  CHECK ((amountType IN (0, 1) AND amountValue IS NOT NULL
+      AND gb_decimal_compare(amountValue, '0') > 0 AND regexGroup IS NULL)
     OR (amountType = 2 AND amountValue IS NULL AND regexGroup IS NOT NULL AND length(trim(regexGroup)) > 0)
     OR (amountType = 3 AND amountValue IS NULL AND regexGroup IS NULL)));
 

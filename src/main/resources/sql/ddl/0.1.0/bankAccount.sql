@@ -34,7 +34,7 @@ CREATE TABLE bankAccount (
   isOfflineAccount REAL NOT NULL,
   accountState INTEGER NOT NULL,
   closedAt TEXT,
-  balance REAL,
+  balanceMinor INTEGER CHECK (balanceMinor IS NULL OR typeof(balanceMinor) = 'integer'),
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,
   FOREIGN KEY(bankAccess_id) REFERENCES bankAccess(id) ON DELETE SET NULL,
@@ -98,7 +98,7 @@ END;
 CREATE TRIGGER IF NOT EXISTS protect_bankaccount_currency
 BEFORE UPDATE OF baseCurrency ON bankAccount
 WHEN NEW.baseCurrency IS NOT OLD.baseCurrency
-    AND (OLD.balance IS NOT NULL
+    AND (OLD.balanceMinor IS NOT NULL
       OR EXISTS (SELECT 1 FROM booking WHERE account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM moneytransfer WHERE account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM stockTransactionCashLeg WHERE account_id = OLD.id))

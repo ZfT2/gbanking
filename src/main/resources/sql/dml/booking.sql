@@ -68,7 +68,7 @@ AND EXISTS (SELECT 1 FROM booking other WHERE other.crossBooking_id = b.id);
 
 [SQL_SELECT_SPLIT_TRANSFERS]
 SELECT b.parentBooking_id, b.id, b.crossAccount_id, target.accountName,
-       linked.id AS crossBooking_id, b.amount, source.baseCurrency
+       linked.id AS crossBooking_id, gb_money_decimal(b.amountMinor, source.baseCurrency) AS amount, source.baseCurrency
 FROM booking parent
 JOIN booking b ON b.account_id = parent.account_id AND b.parentBooking_id = parent.id
 JOIN bankAccount source ON source.id = b.account_id
@@ -79,13 +79,17 @@ WHERE parent.id IN (%s)
 ORDER BY b.parentBooking_id, b.id;
 
 [SQL_FIND_CROSS_BOOKINGS_FULL]
-${SQL_SELECT_ALL_BOOKINGS_FULL_BASE} WHERE (ba.iban = ? OR ba.number = ?)
-AND b.amount = ?
-AND b.dateBooking = ?
-AND b.parentBooking_id IS NULL
-AND b.bookingType NOT IN (?, ?, ?, ?)
-ORDER BY b.id DESC
-LIMIT 1;
+${SQL_SELECT_ALL_BOOKINGS_FULL_BASE} WHERE b.id = (
+    SELECT MAX((
+        SELECT MAX(candidate.id)
+        FROM booking candidate
+        WHERE candidate.account_id = target.id
+        AND candidate.amountMinor = gb_money_match_minor(?3, target.baseCurrency)
+        AND candidate.dateBooking = ?4
+        AND candidate.parentBooking_id IS NULL
+        AND candidate.bookingType NOT IN (?5, ?6, ?7, ?8)))
+    FROM bankAccount target
+    WHERE (target.iban = ?1 OR target.number = ?2));
 
 [SQL_SELECT_ACCOUNT_LAST_BOOKING_DATE]
 SELECT MAX(b.dateBooking) AS lastBookingDate FROM booking b where b.account_id = ? AND b.parentBooking_id IS NULL AND b.bookingSource IN (1, 7, 8, 10, 16, 17);
@@ -96,19 +100,19 @@ FROM bookingFull b
 WHERE b.parentBooking_id IS NULL;
 
 [SQL_INSERT_BOOKING]
-INSERT INTO booking (account_id, parentBooking_id, dateBooking, dateValue, purpose, amount, bookingType, bookingSource, crossAccount_id, recipient_id, crossBooking_id, category_id, categoryRule_id, autoRebookingRule_id, splitRule_id, updatedAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO booking (account_id, parentBooking_id, dateBooking, dateValue, purpose, amountMinor, bookingType, bookingSource, crossAccount_id, recipient_id, crossBooking_id, category_id, categoryRule_id, autoRebookingRule_id, splitRule_id, updatedAt)
+VALUES (?1, ?2, ?3, ?4, ?5, gb_money_minor(?6, (SELECT baseCurrency FROM bankAccount WHERE id = ?1)), ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16);
 
 [SQL_INSERT_BOOKING_BATCH]
-INSERT INTO booking (id, account_id, parentBooking_id, dateBooking, dateValue, purpose, amount, bookingType, bookingSource, crossAccount_id, recipient_id, crossBooking_id, category_id, categoryRule_id, autoRebookingRule_id, splitRule_id, updatedAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO booking (id, account_id, parentBooking_id, dateBooking, dateValue, purpose, amountMinor, bookingType, bookingSource, crossAccount_id, recipient_id, crossBooking_id, category_id, categoryRule_id, autoRebookingRule_id, splitRule_id, updatedAt)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, gb_money_minor(?7, (SELECT baseCurrency FROM bankAccount WHERE id = ?2)), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17);
 
 [SQL_SELECT_MAX_BOOKING_ID]
 SELECT COALESCE(MAX(id), 0) FROM booking;
 
 [SQL_UPDATE_BOOKING]
 UPDATE booking
-SET account_id = ?, parentBooking_id = ?, dateBooking = ?, dateValue = ?, purpose = ?, amount = ?, bookingType = ?, bookingSource = ?, crossAccount_id = ?, recipient_id = ?, crossBooking_id = ?, category_id = ?, categoryRule_id = ?, autoRebookingRule_id = ?, splitRule_id = ?, updatedAt = ?
+SET account_id = ?1, parentBooking_id = ?2, dateBooking = ?3, dateValue = ?4, purpose = ?5, amountMinor = gb_money_minor(?6, (SELECT baseCurrency FROM bankAccount WHERE id = ?1)), bookingType = ?7, bookingSource = ?8, crossAccount_id = ?9, recipient_id = ?10, crossBooking_id = ?11, category_id = ?12, categoryRule_id = ?13, autoRebookingRule_id = ?14, splitRule_id = ?15, updatedAt = ?16
 WHERE id = ?;
 
 [SQL_INSERT_BOOKING_ADDITIONAL_SEPA]
@@ -133,8 +137,9 @@ ON CONFLICT(booking_id) DO UPDATE SET
     updatedAt = excluded.updatedAt;
 
 [SQL_INSERT_BOOKING_ADDITIONAL]
-INSERT INTO bookingAdditional (booking_id, add_instref, add_gvcode, add_text, add_primanota, add_key, add_is_storno, add_raw_data, add_is_sepa, add_is_camt, add_bank_saldo, updatedAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO bookingAdditional (booking_id, add_instref, add_gvcode, add_text, add_primanota, add_key, add_is_storno, add_raw_data, add_is_sepa, add_is_camt, bankSaldoMinor, updatedAt)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+    gb_money_minor(?11, (SELECT account.baseCurrency FROM booking b JOIN bankAccount account ON account.id = b.account_id WHERE b.id = ?1)), ?12)
 ON CONFLICT(booking_id) DO UPDATE SET
     add_instref = excluded.add_instref,
     add_gvcode = excluded.add_gvcode,
@@ -145,7 +150,7 @@ ON CONFLICT(booking_id) DO UPDATE SET
     add_raw_data = excluded.add_raw_data,
     add_is_sepa = excluded.add_is_sepa,
     add_is_camt = excluded.add_is_camt,
-    add_bank_saldo = excluded.add_bank_saldo,
+    bankSaldoMinor = excluded.bankSaldoMinor,
     updatedAt = excluded.updatedAt;
 
 [SQL_INSERT_BOOKING_ADDITIONAL_SOURCE]
@@ -166,19 +171,19 @@ ON CONFLICT(booking_id) DO UPDATE SET
     updatedAt = excluded.updatedAt;
 
 [SQL_INSERT_BOOKING_ADDITIONAL_FOREIGNCURRENCY]
-INSERT INTO bookingAdditionalForeigncurrency (booking_id, foreignAmount, foreignCurrency, exchangeRateToBaseCurrency, updatedAt)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO bookingAdditionalForeigncurrency (booking_id, foreignAmountMinor, foreignCurrency, exchangeRateToBaseCurrency, updatedAt)
+VALUES (?1, gb_money_minor(?2, ?3), ?3, ?4, ?5)
 ON CONFLICT(booking_id) DO UPDATE SET
-    foreignAmount = excluded.foreignAmount,
+    foreignAmountMinor = excluded.foreignAmountMinor,
     foreignCurrency = excluded.foreignCurrency,
     exchangeRateToBaseCurrency = excluded.exchangeRateToBaseCurrency,
     updatedAt = excluded.updatedAt;
 
 [SQL_INSERT_BOOKING_FEE]
-INSERT INTO bookingAdditionalFee (booking_id, amount, currency, updatedAt)
-VALUES (?, ?, ?, ?)
+INSERT INTO bookingAdditionalFee (booking_id, amountMinor, currency, updatedAt)
+VALUES (?1, gb_money_minor(?2, ?3), ?3, ?4)
 ON CONFLICT(booking_id) DO UPDATE SET
-    amount = excluded.amount,
+    amountMinor = excluded.amountMinor,
     currency = excluded.currency,
     updatedAt = excluded.updatedAt;
 

@@ -36,7 +36,7 @@ WITH RECURSIVE sequence(n) AS (
 )
 INSERT INTO bankAccount (
     id, bankAccess_id, parentAccount_id, providerAccountId, accountName, baseCurrency, accountType, accountSource,
-    iban, number, isSEPAAccount, isOfflineAccount, accountState, balance, createdAt, updatedAt
+    iban, number, isSEPAAccount, isOfflineAccount, accountState, balanceMinor, createdAt, updatedAt
 )
 SELECT 110000 + n, 100001 + ((n - 1) % 25), CASE WHEN n = 2 THEN 110001 END,
        'benchmark-provider-' || n, 'Benchmark Account ' || n, 1, 1, 1, 'DEBENCH' || printf('%014d', n),
@@ -89,14 +89,14 @@ WITH RECURSIVE thousands(n) AS (
     SELECT hundreds.n * 1000 + thousands.n FROM hundreds CROSS JOIN thousands
 )
 INSERT INTO booking (
-    id, account_id, parentBooking_id, dateBooking, dateValue, purpose, amount,
+    id, account_id, parentBooking_id, dateBooking, dateValue, purpose, amountMinor,
     bookingType, bookingSource, recipient_id, category_id, updatedAt
 )
 SELECT 1000000 + sequenceNumber, 110001 + ((sequenceNumber - 1) % 75), NULL,
        strftime('%Y-%m-%d 00:00:00.000', '2019-01-01', printf('+%d days', sequenceNumber % 2500)),
        strftime('%Y-%m-%d 00:00:00.000', '2019-01-01', printf('+%d days', sequenceNumber % 2500)),
        'Benchmark Booking ' || sequenceNumber,
-       ROUND(((sequenceNumber % 10000) + 1) / 100.0, 2), 1,
+       (sequenceNumber % 10000) + 1, 1,
        CASE WHEN sequenceNumber % 10 = 0 THEN 7 ELSE 1 END,
        200001 + ((sequenceNumber - 1) % 40000),
        CASE WHEN sequenceNumber % 3 = 0 THEN 920021 END,
@@ -110,12 +110,12 @@ WITH RECURSIVE sequence(n) AS (
     SELECT n + 1 FROM sequence WHERE n < 6000
 )
 INSERT INTO booking (
-    id, account_id, parentBooking_id, dateBooking, dateValue, purpose, amount,
+    id, account_id, parentBooking_id, dateBooking, dateValue, purpose, amountMinor,
     bookingType, bookingSource, recipient_id, updatedAt
 )
 SELECT 1400000 + n, 110001 + ((n - 1) % 75), 1000000 + n,
        '2026-01-01 00:00:00.000', '2026-01-01 00:00:00.000',
-       'Benchmark Split ' || n, 1.00, 1, 5,
+       'Benchmark Split ' || n, 100, 1, 5,
        200001 + ((n - 1) % 40000), '2026-01-01 00:00:00.000'
 FROM sequence;
 
@@ -126,12 +126,12 @@ WITH RECURSIVE sequence(n) AS (
     SELECT n + 1 FROM sequence WHERE n < 3000
 )
 INSERT INTO booking (
-    id, account_id, parentBooking_id, dateBooking, dateValue, purpose, amount,
+    id, account_id, parentBooking_id, dateBooking, dateValue, purpose, amountMinor,
     bookingType, bookingSource, crossAccount_id, crossBooking_id, updatedAt
 )
 SELECT 1500000 + n, 110001 + ((n - 1) % 75), NULL,
        '2026-01-01 00:00:00.000', '2026-01-01 00:00:00.000',
-       'Benchmark Cross ' || n, 1.00, 5, 5,
+       'Benchmark Cross ' || n, 100, 5, 5,
        110001 + ((n - 1) % 75), 1000000 + n,
        '2026-01-01 00:00:00.000'
 FROM sequence;
@@ -163,12 +163,12 @@ WITH RECURSIVE thousands(n) AS (
     SELECT fifties.n * 1000 + thousands.n FROM fifties CROSS JOIN thousands
 )
 INSERT INTO moneytransfer (
-    id, account_id, moneytransferType, recipient_id, purpose, amount,
+    id, account_id, moneytransferType, recipient_id, purpose, amountMinor,
     moneytransferStatus, historyorder_id, updatedAt
 )
 SELECT 500000 + sequenceNumber, 110001 + ((sequenceNumber - 1) % 75), 1,
        200001 + ((sequenceNumber - 1) % 40000), 'Benchmark Transfer ' || sequenceNumber,
-       1.00 + (sequenceNumber % 1000), 1 + (sequenceNumber % 5),
+       (1 + (sequenceNumber % 1000)) * 100, 1 + (sequenceNumber % 5),
        CASE WHEN sequenceNumber > 1 AND sequenceNumber % 100 = 0
             THEN 500000 + sequenceNumber - 1 END,
        '2026-01-01 00:00:00.000'

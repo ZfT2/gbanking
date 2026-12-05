@@ -1041,9 +1041,9 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 	private void assertBookingDetailsStoredInSubTables(int bookingId) throws SQLException {
 		String sql = """
 				SELECT bse.sepa_customer_ref, bse.updatedAt AS sepaUpdatedAt,
-					bad.add_instref, bad.add_bank_saldo, bad.updatedAt AS additionalUpdatedAt,
-					baf.foreignAmount, baf.foreignCurrency, baf.exchangeRateToBaseCurrency,
-					baf.updatedAt AS foreignUpdatedAt, bfe.amount AS feeAmount, bfe.currency AS feeCurrency,
+					bad.add_instref, bad.bankSaldoMinor, bad.updatedAt AS additionalUpdatedAt,
+					baf.foreignAmountMinor, baf.foreignCurrency, baf.exchangeRateToBaseCurrency,
+					baf.updatedAt AS foreignUpdatedAt, bfe.amountMinor AS feeAmountMinor, bfe.currency AS feeCurrency,
 					bfe.updatedAt AS feeUpdatedAt, bac.updatedAt AS creditcardUpdatedAt,
 					bno.note, bno.review_required, bno.updatedAt AS noteUpdatedAt
 				FROM bookingAdditionalSepa bse
@@ -1060,11 +1060,11 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 				assertTrue(rs.next());
 				assertEquals("Customer-Updated", rs.getString("sepa_customer_ref"));
 				assertEquals("INST-2", rs.getString("add_instref"));
-				assertEquals(new BigDecimal("3456.78"), rs.getBigDecimal("add_bank_saldo"));
-				assertEquals(new BigDecimal("-182.52"), rs.getBigDecimal("foreignAmount"));
+				assertEquals(345678, rs.getLong("bankSaldoMinor"));
+				assertEquals(-18252, rs.getLong("foreignAmountMinor"));
 				assertEquals(Currency.PLN.getDbStateId(), rs.getInt("foreignCurrency"));
 				assertEquals(0, new BigDecimal("0.214880561").compareTo(rs.getBigDecimal("exchangeRateToBaseCurrency")));
-				assertEquals(new BigDecimal("1.23"), rs.getBigDecimal("feeAmount"));
+				assertEquals(123, rs.getLong("feeAmountMinor"));
 				assertEquals(Currency.EUR.getDbStateId(), rs.getInt("feeCurrency"));
 				assertEquals("Beleg anfordern", rs.getString("note"));
 				assertTrue(rs.getBoolean("review_required"));

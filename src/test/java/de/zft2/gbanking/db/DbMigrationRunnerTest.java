@@ -242,6 +242,7 @@ class DbMigrationRunnerTest {
 	}
 
 	private static void createFreshBookingRuleBankAccountSchema(Statement statement) throws SQLException {
+		DbConnectionHandler.registerSqlFunctions(statement.getConnection());
 		statement.executeUpdate("CREATE TABLE bankAccount (id INTEGER PRIMARY KEY)");
 		statement.executeUpdate(SqlTemplateRepository.getDdl("SQL_SETUP_CREATE_RULEBOOKING"));
 		statement.executeUpdate(SqlTemplateRepository.getDdl("SQL_SETUP_CREATE_RULEBOOKING_BANKACCOUNT"));

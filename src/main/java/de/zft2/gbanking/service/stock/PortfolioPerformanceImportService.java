@@ -80,6 +80,7 @@ import de.zft2.gbanking.service.stock.PortfolioPerformanceData.Portfolio;
 import de.zft2.gbanking.service.stock.PortfolioPerformanceData.Security;
 import de.zft2.gbanking.service.stock.PortfolioPerformanceData.Transaction;
 import de.zft2.gbanking.service.stock.StockPortfolioService.PortfolioSummary;
+import de.zft2.gbanking.util.Amounts;
 import de.zft2.gbanking.util.Hashes;
 
 public class PortfolioPerformanceImportService extends AbstractDbService {
@@ -873,7 +874,7 @@ public class PortfolioPerformanceImportService extends AbstractDbService {
 			leg.setAccountId(portfolio.settlementAccountId());
 			leg.setBookingId(booking != null ? booking.getId() : null);
 			leg.setLegRole(value.role());
-			leg.setAmountMinor(StockNumericValues.toMinorUnits(value.amount(), data.bookingCurrency()));
+			leg.setAmountMinor(Amounts.toMinorUnits(value.amount(), data.bookingCurrency()));
 			leg.setCurrency(data.bookingCurrency());
 			leg.setValueAt(data.date());
 			dbController.insertOrUpdate(leg);

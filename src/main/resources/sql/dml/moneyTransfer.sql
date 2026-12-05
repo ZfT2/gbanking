@@ -1,5 +1,6 @@
 [SQL_SELECT_ALL_MONEYTRANSFERS_BASE]
-SELECT m.id, m.account_id, m.moneytransferType, m.recipient_id, m.purpose, m.purposeCode, m.endToEndId, m.amount, mf.currency,
+SELECT m.id, m.account_id, m.moneytransferType, m.recipient_id, m.purpose, m.purposeCode, m.endToEndId,
+    gb_money_decimal(m.amountMinor, COALESCE(mf.currency, 1)) AS amount, mf.currency,
     m.executionDate, ms.executionDay, m.moneytransferStatus, ms.standingorderMode, ms.executionDateNext,
     ms.id AS standingorder_id, ms.moneytransfer_id AS standingorder_moneytransfer_id, mp.bankOrderId, mps.sepaOrderStatus,
     m.historyorder_id, m.updatedAt,
@@ -43,12 +44,12 @@ SELECT id FROM moneytransfer WHERE id = ? AND account_id = ?;
 SELECT moneytransferStatus, moneytransferType FROM moneytransfer WHERE id = ?;
 
 [SQL_INSERT_MONEYTRANSFER]
-INSERT INTO moneytransfer (account_id, moneytransferType, recipient_id, purpose, purposeCode, endToEndId, amount, executionDate, moneytransferStatus, historyorder_id, updatedAt)
+INSERT INTO moneytransfer (account_id, moneytransferType, recipient_id, purpose, purposeCode, endToEndId, amountMinor, executionDate, moneytransferStatus, historyorder_id, updatedAt)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);;
 
 [SQL_UPDATE_MONEYTRANSFER]
 UPDATE moneytransfer
-SET account_id = ?, moneytransferType = ?, recipient_id = ?, purpose = ?, purposeCode = ?, endToEndId = ?, amount = ?, executionDate = ?, moneytransferStatus = ?, historyorder_id = ?, updatedAt = ?
+SET account_id = ?, moneytransferType = ?, recipient_id = ?, purpose = ?, purposeCode = ?, endToEndId = ?, amountMinor = ?, executionDate = ?, moneytransferStatus = ?, historyorder_id = ?, updatedAt = ?
 WHERE id = ?;
 
 [SQL_INSERT_MONEYTRANSFER_PROTOCOL]

@@ -4,10 +4,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.BookingAdditionalDetails;
 import de.zft2.gbanking.db.dao.BookingFee;
 import de.zft2.gbanking.db.dao.BookingForeignCurrencyDetails;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.exception.GBankingException;
+import de.zft2.gbanking.util.Amounts;
 
 public final class BookingCurrencyMapper {
 
@@ -31,7 +33,7 @@ public final class BookingCurrencyMapper {
 			throw missingBaseAmount(amountCurrency, effectiveBaseCurrency);
 		}
 
-		booking.setAmount(baseAmount.setScale(2, RoundingMode.HALF_UP));
+		booking.setAmount(Amounts.fromMinorUnits(Amounts.toMinorUnits(baseAmount, effectiveBaseCurrency), effectiveBaseCurrency));
 		booking.setForeignCurrencyDetails(createForeignCurrencyDetails(baseAmount, effectiveBaseCurrency,
 				foreignAmount, foreignCurrencyCode, suppliedExchangeRate));
 	}
@@ -50,6 +52,7 @@ public final class BookingCurrencyMapper {
 			return null;
 		}
 
+		Amounts.toMinorUnits(foreignAmount, foreignCurrency);
 		BigDecimal normalizedForeignAmount = normalizeSign(baseAmount, foreignAmount);
 		BigDecimal rate = normalizedRate(baseAmount, normalizedForeignAmount, suppliedExchangeRate);
 		BookingForeignCurrencyDetails details = new BookingForeignCurrencyDetails();
@@ -71,6 +74,7 @@ public final class BookingCurrencyMapper {
 		fee.setAmount(amount);
 		Currency effectiveCurrency = currency != null ? currency : baseCurrency;
 		fee.setCurrency(effectiveCurrency != null ? effectiveCurrency : Currency.EUR);
+		Amounts.toMinorUnits(amount, fee.getCurrency());
 		return fee;
 	}
 
@@ -78,15 +82,27 @@ public final class BookingCurrencyMapper {
 		if (booking == null || booking.getAmount() == null) {
 			throw new GBankingException("Eine Buchung enthält keinen Betrag in der Kontowährung.");
 		}
+		Currency effectiveBaseCurrency = baseCurrency != null ? baseCurrency : Currency.EUR;
+		Amounts.toMinorUnits(booking.getAmount(), effectiveBaseCurrency);
+		BookingAdditionalDetails details = booking.getAdditionalDetails();
+		if (details != null && details.getBankSaldo() != null) {
+			Amounts.toMinorUnits(details.getBankSaldo(), effectiveBaseCurrency);
+		}
 		BookingForeignCurrencyDetails foreign = booking.getForeignCurrencyDetails();
 		if (foreign != null && (foreign.getForeignAmount() == null || foreign.getForeignCurrency() == null
 				|| foreign.getExchangeRateToBaseCurrency() == null || foreign.getExchangeRateToBaseCurrency().signum() <= 0
 				|| foreign.getForeignCurrency() == baseCurrency)) {
 			throw new GBankingException("Die Fremdwährungsdaten einer Buchung sind ungültig oder unvollständig.");
 		}
+		if (foreign != null) {
+			Amounts.toMinorUnits(foreign.getForeignAmount(), foreign.getForeignCurrency());
+		}
 		BookingFee fee = booking.getFee();
 		if (fee != null && (fee.getAmount() == null || fee.getCurrency() == null)) {
 			throw new GBankingException("Die Gebührenangaben einer Buchung sind unvollständig.");
+		}
+		if (fee != null) {
+			Amounts.toMinorUnits(fee.getAmount(), fee.getCurrency());
 		}
 	}
 

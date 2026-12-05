@@ -329,6 +329,7 @@ abstract class DbConnectionHandler {
 	}
 
 	static void registerSqlFunctions(Connection targetConnection) throws SQLException {
+		SqlDecimalFunctions.register(targetConnection);
 		Function.create(targetConnection, SQL_FUNCTION_EQUALS_IGNORE_CASE,
 				new CaseInsensitiveEqualsFunction(), 2, Function.FLAG_DETERMINISTIC);
 		Function.create(targetConnection, SQL_FUNCTION_CATEGORY_NAME_KEY,

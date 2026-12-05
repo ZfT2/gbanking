@@ -354,7 +354,9 @@ class AutoSplitRuleInputPanelTest {
 		List<Node> reference = row(types.get(types.size() - 1));
 		GridPane grid = (GridPane) types.get(0).getParent();
 		List<Node> headers = grid.getChildren().stream().filter(node -> Integer.valueOf(0).equals(GridPane.getRowIndex(node))).toList();
-		assertEquals(List.of("", "Typ", "Wert", "Kategorie", "Verwendungszweck", "Gegenkonto (Umbuchung)"),
+		assertEquals(List.of("", BaseMessages.getTextStatic("UI_AUTO_SPLIT_COLUMN_TYPE"),
+				BaseMessages.getTextStatic("UI_LABEL_SETTING_VALUE"), BaseMessages.getTextStatic("UI_LABEL_CATEGORY"),
+				BaseMessages.getTextStatic("UI_LABEL_PURPOSE"), BaseMessages.getTextStatic("UI_AUTO_SPLIT_COLUMN_TARGET")),
 				headers.stream().map(node -> ((Label) node).getText()).toList());
 		assertTrue(((Region) reference.get(2)).getWidth() < 180);
 		assertTrue(((Region) reference.get(5)).getWidth() >= 260);

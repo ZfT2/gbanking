@@ -4,7 +4,6 @@ import static de.zft2.gbanking.util.TextValues.firstWithText;
 import static de.zft2.gbanking.util.TextValues.hasText;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -546,13 +545,14 @@ public class AccountTransactionService extends AbstractDbService {
 	void reconcileAccountBalance(BankAccount bankAccount, BigDecimal accountBalance) {
 		List<Booking> bookings = getAccountBookings(bankAccount.getId());
 		BigDecimal bookingBalance = calculateBookingBalance(bookings);
-		BigDecimal difference = Amounts.normalizeAmount(accountBalance).subtract(bookingBalance);
-		if (isZero(difference)) {
+		Amounts.toMinorUnits(accountBalance, bankAccount.getBaseCurrency());
+		BigDecimal difference = accountBalance.subtract(bookingBalance);
+		if (difference.signum() == 0) {
 			return;
 		}
 
 		Optional<Booking> lastAdjustment = findLastAutomaticAdjustment(bookings);
-		if (lastAdjustment.isPresent() && Amounts.sameRoundedAmount(difference.negate(), lastAdjustment.get().getAmount())) {
+		if (lastAdjustment.isPresent() && Amounts.sameAmount(difference.negate(), lastAdjustment.get().getAmount())) {
 			dbController.delete(lastAdjustment.get(), null);
 			log.info("Removed automatic adjustment booking {} for bank account id {}", lastAdjustment.get().getId(), bankAccount.getId());
 			return;
@@ -575,8 +575,7 @@ public class AccountTransactionService extends AbstractDbService {
 				.filter(booking -> !booking.isPrenotification())
 				.map(Booking::getAmount)
 				.filter(Objects::nonNull)
-				.reduce(BigDecimal.ZERO, BigDecimal::add)
-				.setScale(2, RoundingMode.HALF_UP);
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
 	}
 
 	private Optional<Booking> findLastAutomaticAdjustment(List<Booking> bookings) {
@@ -596,10 +595,6 @@ public class AccountTransactionService extends AbstractDbService {
 		booking.setSource(Source.AUTO_ADJUSTING);
 		booking.setUpdatedAt(LocalDate.now(ZoneId.systemDefault()));
 		return booking;
-	}
-
-	private boolean isZero(BigDecimal amount) {
-		return Amounts.sameRoundedAmount(amount, BigDecimal.ZERO);
 	}
 
 	private List<UmsLine> readBookedUms(HBCIJob<GVRKUms> umsatzJob) {

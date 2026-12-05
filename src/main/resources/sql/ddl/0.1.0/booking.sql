@@ -51,7 +51,7 @@ CREATE TABLE booking (
    dateBooking TEXT,
    dateValue TEXT,
    purpose TEXT,
-   amount REAL NOT NULL,
+   amountMinor INTEGER NOT NULL CHECK (typeof(amountMinor) = 'integer'),
    bookingType INTEGER,
    bookingSource INTEGER,
    crossAccount_id INTEGER,
@@ -120,7 +120,7 @@ CREATE TABLE bookingAdditional (
    add_raw_data TEXT,
    add_is_sepa INTEGER,
    add_is_camt INTEGER,
-   add_bank_saldo REAL,
+   bankSaldoMinor INTEGER CHECK (bankSaldoMinor IS NULL OR typeof(bankSaldoMinor) = 'integer'),
    updatedAt TEXT NOT NULL,
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE);
 
@@ -153,13 +153,13 @@ CREATE TABLE bookingAdditionalCreditcard (
 CREATE TABLE bookingAdditionalForeigncurrency (
    id INTEGER PRIMARY KEY,
    booking_id INTEGER NOT NULL UNIQUE,
-   foreignAmount REAL NOT NULL,
+   foreignAmountMinor INTEGER NOT NULL CHECK (typeof(foreignAmountMinor) = 'integer'),
    foreignCurrency INTEGER NOT NULL,
-   exchangeRateToBaseCurrency REAL NOT NULL,
+   exchangeRateToBaseCurrency TEXT NOT NULL CHECK (gb_decimal_valid(exchangeRateToBaseCurrency)),
    updatedAt TEXT NOT NULL,
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE,
    CHECK (foreignCurrency BETWEEN 1 AND 40),
-   CHECK (exchangeRateToBaseCurrency > 0));
+   CHECK (gb_decimal_compare(exchangeRateToBaseCurrency, '0') > 0));
 
 ;
 
@@ -167,7 +167,7 @@ CREATE TABLE bookingAdditionalForeigncurrency (
 CREATE TABLE bookingAdditionalFee (
    id INTEGER PRIMARY KEY,
    booking_id INTEGER NOT NULL UNIQUE,
-   amount REAL NOT NULL,
+   amountMinor INTEGER NOT NULL CHECK (typeof(amountMinor) = 'integer'),
    currency INTEGER NOT NULL,
    updatedAt TEXT NOT NULL,
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE,
@@ -183,7 +183,8 @@ SELECT b.id,
    b.dateBooking,
    b.dateValue,
    b.purpose,
-   b.amount,
+   b.amountMinor,
+   gb_money_decimal(b.amountMinor, sourceAccount.baseCurrency) AS amount,
    bse.sepa_customer_ref AS sepaCustomerRef,
    bse.sepa_creditor_id AS sepaCreditorId,
    bse.sepa_end_to_end AS sepaEndToEnd,
@@ -203,15 +204,15 @@ SELECT b.id,
    bad.add_raw_data AS addRawData,
    bad.add_is_sepa AS addIsSepa,
    bad.add_is_camt AS addIsCamt,
-   bad.add_bank_saldo AS addBankSaldo,
+   gb_money_decimal(bad.bankSaldoMinor, sourceAccount.baseCurrency) AS addBankSaldo,
    bac.creditcard_transaction_date AS creditcardTransactionDate,
    bac.creditcard_type AS creditcardType,
    bac.creditcard_merchant_area AS creditcardMerchantArea,
    bac.creditcard_merchant_category AS creditcardMerchantCategory,
-   baf.foreignAmount,
+   gb_money_decimal(baf.foreignAmountMinor, baf.foreignCurrency) AS foreignAmount,
    baf.foreignCurrency,
    baf.exchangeRateToBaseCurrency,
-   bf.amount AS feeAmount,
+   gb_money_decimal(bf.amountMinor, bf.currency) AS feeAmount,
    bf.currency AS feeCurrency,
    b.bookingType,
    b.bookingSource,
@@ -225,6 +226,7 @@ SELECT b.id,
    b.splitRule_id,
    MAX(b.updatedAt, COALESCE(bse.updatedAt, b.updatedAt), COALESCE(bno.updatedAt, b.updatedAt), COALESCE(bso.updatedAt, b.updatedAt), COALESCE(bad.updatedAt, b.updatedAt), COALESCE(bac.updatedAt, b.updatedAt), COALESCE(baf.updatedAt, b.updatedAt), COALESCE(bf.updatedAt, b.updatedAt)) AS updatedAt
 FROM booking b
+JOIN bankAccount sourceAccount ON sourceAccount.id = b.account_id
 LEFT JOIN bookingAdditionalSepa bse ON bse.booking_id = b.id
 LEFT JOIN bookingAdditionalNote bno ON bno.booking_id = b.id
 LEFT JOIN bookingAdditionalSource bso ON bso.booking_id = b.id
@@ -243,7 +245,7 @@ CREATE INDEX IF NOT EXISTS idx_booking_account ON booking (account_id, parentBoo
 
 [SQL_SETUP_CREATE_INDEX_BOOKING_ACCOUNT_ROOT_AMOUNT_DATE]
 CREATE INDEX IF NOT EXISTS idx_booking_account_root_amount_date
-ON booking (account_id, amount, dateBooking)
+ON booking (account_id, amountMinor, dateBooking)
 WHERE parentBooking_id IS NULL;
 ;
 
@@ -267,7 +269,7 @@ WHEN OLD.bookingSource IN (1, 2, 3, 4, 10, 11, 12, 13)
       OR NEW.dateBooking IS NOT OLD.dateBooking
       OR NEW.dateValue IS NOT OLD.dateValue
       OR NEW.purpose IS NOT OLD.purpose
-      OR NEW.amount IS NOT OLD.amount
+      OR NEW.amountMinor IS NOT OLD.amountMinor
       OR (NEW.recipient_id IS NOT OLD.recipient_id AND OLD.recipient_id IS NOT NULL)
       OR (NEW.bookingType IS NOT OLD.bookingType AND OLD.bookingSource NOT IN (1, 10))
       OR (NEW.crossAccount_id IS NOT OLD.crossAccount_id AND OLD.bookingSource NOT IN (1, 10))

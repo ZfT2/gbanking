@@ -143,7 +143,7 @@ class AutoSplitServiceTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"retrieval", "access", "currency", "closed"})
-	void reusesOnlineTargetEligibilityAndRejectsChangedTargetsWithoutPartialWrites(String change) {
+	void reusesOnlineTargetEligibilityAndRejectsChangedRoutesWithoutPartialWrites(String change) {
 		BankAccess access = db.insertOrUpdate(TestDataFactory.createSampleBankAccess("50010517"));
 		BankAccount source = account();
 		BankAccount target = account();
@@ -162,7 +162,11 @@ class AutoSplitServiceTest {
 			access.setActive(false);
 			db.insertOrUpdate(access);
 		}
-		case "currency" -> target.setCurrency("USD");
+		case "currency" -> {
+			source = account();
+			source.setCurrency("USD");
+			db.insertOrUpdate(source);
+		}
 		case "closed" -> target.setClosedAt(DATE);
 		default -> throw new IllegalArgumentException(change);
 		}
@@ -442,7 +446,7 @@ class AutoSplitServiceTest {
 		Booking original = db.getById(Booking.class, parent.getId());
 		try (Statement statement = DBController.getConnection().createStatement()) {
 			statement.execute("CREATE TRIGGER test_fail_split BEFORE INSERT ON booking "
-					+ "WHEN NEW.parentBooking_id IS NOT NULL AND NEW.amount = 90 "
+					+ "WHEN NEW.parentBooking_id IS NOT NULL AND NEW.amountMinor = 9000 "
 					+ "BEGIN SELECT RAISE(ABORT, 'split failure'); END");
 			List<Booking> bookings = List.of(parent);
 			try {

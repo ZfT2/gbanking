@@ -7,22 +7,22 @@ WHERE (ba.iban = ? OR ba.number = ?);
 SELECT ba.id, ba.bankAccess_id, ba.parentAccount_id, ba.providerAccountId, ba.accountName, ba.baseCurrency,
   ba.accountType, ba.accountSource, ba.iban, ba.bic, ba.number, ba.subNumber, ba.bankName, ba.blz,
   ba.hbciAccountType, ba.accountLimit, ba.customerId, ba.ownerName, ba.ownerName2, ba.country,
-  ba.creditorId, ba.isSepaAccount, ba.isOfflineAccount, ba.accountState, ba.closedAt, ba.balance, ba.createdAt, ba.updatedAt
+  ba.creditorId, ba.isSepaAccount, ba.isOfflineAccount, ba.accountState, ba.closedAt, ba.balanceMinor, ba.createdAt, ba.updatedAt
 FROM bankAccount ba
 ORDER BY ba.bankAccess_id, ba.id;
 
 [SQL_SELECT_ALL_ONLINE_BANKACCOUNTS]
-SELECT ba.id, ba.bankAccess_id, ba.parentAccount_id, ba.providerAccountId, ba.accountName, ba.baseCurrency, ba.accountType, ba.accountSource, ba.iban, ba.bic, ba.number, ba.subNumber, ba.bankName, ba.blz, ba.hbciAccountType, ba.accountLimit, ba.customerId, ba.ownerName, ba.ownerName2, ba.country, ba.creditorId, ba.isSepaAccount, ba.isOfflineAccount, ba.accountState, ba.closedAt, ba.balance, ba.createdAt, ba.updatedAt
+SELECT ba.id, ba.bankAccess_id, ba.parentAccount_id, ba.providerAccountId, ba.accountName, ba.baseCurrency, ba.accountType, ba.accountSource, ba.iban, ba.bic, ba.number, ba.subNumber, ba.bankName, ba.blz, ba.hbciAccountType, ba.accountLimit, ba.customerId, ba.ownerName, ba.ownerName2, ba.country, ba.creditorId, ba.isSepaAccount, ba.isOfflineAccount, ba.accountState, ba.closedAt, ba.balanceMinor, ba.createdAt, ba.updatedAt
 FROM bankAccount ba, bankAccess bc
 WHERE bc.id = ba.bankAccess_id;
 
 [SQL_INSERT_BANKACCOUNT]
-INSERT INTO bankAccount (bankAccess_id, parentAccount_id, providerAccountId, accountName, baseCurrency, accountType, accountSource, iban, bic, number, subNumber, bankName, blz, hbciAccountType, accountLimit, customerId, ownerName, ownerName2, country, creditorId, isSEPAAccount, isOfflineAccount, accountState, closedAt, balance, createdAt, updatedAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO bankAccount (bankAccess_id, parentAccount_id, providerAccountId, accountName, baseCurrency, accountType, accountSource, iban, bic, number, subNumber, bankName, blz, hbciAccountType, accountLimit, customerId, ownerName, ownerName2, country, creditorId, isSEPAAccount, isOfflineAccount, accountState, closedAt, balanceMinor, createdAt, updatedAt)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, gb_money_minor(?25, ?5), ?26, ?27);
 
 [SQL_UPDATE_BANKACCOUNT]
 UPDATE bankAccount 
-SET bankAccess_id = ?, parentAccount_id = ?, providerAccountId = ?, accountName = ?, baseCurrency = ?, accountType = ?, accountSource = ?, iban = ?, bic = ?, number = ?, subNumber = ?, bankName = ?, blz = ?, hbciAccountType = ?, accountLimit = ?, customerId = ?, ownerName = ?, ownerName2 = ?, country = ?, creditorId = ?, isSEPAAccount = ?, isOfflineAccount = ?, accountState = ?, closedAt = ?, balance = ?, updatedAt = ?
+SET bankAccess_id = ?1, parentAccount_id = ?2, providerAccountId = ?3, accountName = ?4, baseCurrency = ?5, accountType = ?6, accountSource = ?7, iban = ?8, bic = ?9, number = ?10, subNumber = ?11, bankName = ?12, blz = ?13, hbciAccountType = ?14, accountLimit = ?15, customerId = ?16, ownerName = ?17, ownerName2 = ?18, country = ?19, creditorId = ?20, isSEPAAccount = ?21, isOfflineAccount = ?22, accountState = ?23, closedAt = ?24, balanceMinor = gb_money_minor(?25, ?5), updatedAt = ?26
 WHERE id = ?;
 
 [SQL_UPDATE_BANKACCOUNT_SOURCE]

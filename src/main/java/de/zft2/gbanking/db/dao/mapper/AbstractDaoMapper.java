@@ -1,7 +1,6 @@
 package de.zft2.gbanking.db.dao.mapper;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -22,6 +21,7 @@ import de.zft2.gbanking.db.dao.Dao;
 import de.zft2.gbanking.db.dao.DaoView;
 import de.zft2.gbanking.db.enu.IdType;
 import de.zft2.gbanking.exception.GBankingException;
+import de.zft2.gbanking.util.Amounts;
 import de.zft2.gbanking.util.TypeConverter;
 
 public abstract class AbstractDaoMapper<T extends Dao, V> {
@@ -129,9 +129,9 @@ public abstract class AbstractDaoMapper<T extends Dao, V> {
 
 	protected int setBigDecimalNullable(int index, BigDecimal value, PreparedStatement ps) throws SQLException {
 		if (value == null) {
-			ps.setNull(index, Types.NUMERIC);
+			ps.setNull(index, Types.VARCHAR);
 		} else {
-			ps.setBigDecimal(index, value);
+			ps.setString(index, Amounts.decimalText(value));
 		}
 		return index + 1;
 	}
@@ -172,11 +172,6 @@ public abstract class AbstractDaoMapper<T extends Dao, V> {
 	protected <E extends Enum<E> & IdType> E getEnumNullable(final String field, Class<E> targetEnum, ResultSet rs) throws SQLException {
 		Integer value = getIntegerNullable(field, rs);
 		return value != null ? IdType.forId(targetEnum, value) : null;
-	}
-
-	protected BigDecimal getScaledBigDecimalNullable(String field, ResultSet rs) throws SQLException {
-		BigDecimal value = rs.getBigDecimal(field);
-		return value != null ? value.setScale(2, RoundingMode.HALF_UP) : null;
 	}
 
 	// Primitive JDBC getters return 0/false for SQL NULL, so the null state has to be read via wasNull().

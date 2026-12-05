@@ -66,7 +66,7 @@ class DbExecuterErrorHandlingTest extends DBControllerIntegrationBaseTest {
 
 		try (MockedStatic<StatementsConfig> statements = Mockito.mockStatic(StatementsConfig.class)) {
 			statements.when(() -> StatementsConfig.getSqlStatement(acc01.getClass(), StatementType.SELECT_ID))
-					.thenReturn("select balance from bankAccount where id = ?");
+					.thenReturn("select balanceMinor from bankAccount where id = ?");
 
 			assertFalse(db.getSingleResultField(acc01, StatementType.SELECT_ID, Boolean.class));
 		}

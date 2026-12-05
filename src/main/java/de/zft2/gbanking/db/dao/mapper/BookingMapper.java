@@ -209,7 +209,7 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 		booking.setDateBooking(TypeConverter.toLocalDateFromSqlDate(rs.getDate(SqlFields.BOOKING_DATEBOOKING)));
 		booking.setDateValue(TypeConverter.toLocalDateFromSqlDate(rs.getDate("dateValue")));
 		booking.setPurpose(rs.getString(SqlFields.BOOKING_PURPOSE));
-		booking.setAmount(getScaledBigDecimalNullable(SqlFields.BOOKING_AMOUNT, rs));
+		booking.setAmount(rs.getBigDecimal(SqlFields.BOOKING_AMOUNT));
 
 		if (resultType == ResultType.FULL) {
 			booking.setAccountName(rs.getString("accountName"));
@@ -309,7 +309,7 @@ public class BookingMapper extends AbstractDaoMapper<Booking, Void> {
 		String rawData = rs.getString("addRawData");
 		Boolean sepa = getBooleanNullable("addIsSepa", rs);
 		Boolean camt = getBooleanNullable("addIsCamt", rs);
-		BigDecimal bankSaldo = getScaledBigDecimalNullable("addBankSaldo", rs);
+		BigDecimal bankSaldo = rs.getBigDecimal("addBankSaldo");
 		if (!hasText(instref) && !hasText(gvcode) && !hasText(text) && !hasText(primanota) && !hasText(key)
 				&& storno == null && !hasText(rawData)
 				&& sepa == null && camt == null && bankSaldo == null) {

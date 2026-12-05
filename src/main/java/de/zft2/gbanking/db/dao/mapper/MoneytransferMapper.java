@@ -17,6 +17,7 @@ import de.zft2.gbanking.db.dao.enu.OrderType;
 import de.zft2.gbanking.db.dao.enu.SepaOrderStatus;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.db.dao.enu.StandingorderMode;
+import de.zft2.gbanking.util.Amounts;
 import de.zft2.gbanking.util.TypeConverter;
 
 public class MoneytransferMapper extends AbstractDaoMapper<MoneyTransfer, Void> {
@@ -33,7 +34,9 @@ public class MoneytransferMapper extends AbstractDaoMapper<MoneyTransfer, Void> 
 		ps.setString(4, moneytransfer.getPurpose());
 		ps.setString(5, moneytransfer.getPurposeCode());
 		ps.setString(6, moneytransfer.getEndToEndId());
-		ps.setBigDecimal(7, moneytransfer.getAmount());
+		Currency currency = moneytransfer.getOrderType() == OrderType.FOREIGN_TRANSFER
+				? Currency.forCodeOrDefault(moneytransfer.getCurrency(), Currency.EUR) : Currency.EUR;
+		ps.setLong(7, Amounts.toMinorUnits(moneytransfer.getAmount(), currency));
 		ps.setString(8, TypeConverter.toDateStringShort(moneytransfer.getExecutionDate()));
 		ps.setInt(9, moneytransfer.getMoneytransferStatus().getDbStateId());
 		setIntegerNullable(10, moneytransfer.getHistoryorderId(), ps);
