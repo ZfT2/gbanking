@@ -334,6 +334,7 @@ class AccountTransactionServiceAdditionalTest {
 		@SuppressWarnings("unchecked")
 		HBCIJob<GVRKUms> umsatzJob = mock(HBCIJob.class);
 		GVRSaldoReq saldoResult = createSaldoResult(new BigDecimal("1242.50"));
+		saldoResult.getEntries()[0].ready.timestamp = toUtilDate(LocalDate.of(2026, 12, 1));
 		GVRKUms umsatzResult = mock(GVRKUms.class);
 
 		when(hbciSupport.initBankAccess(bankAccount, pin)).thenReturn(bankAccess);
@@ -364,6 +365,11 @@ class AccountTransactionServiceAdditionalTest {
 			assertEquals(Currency.EUR, bankAccount.getBaseCurrency());
 			assertEquals(BookingType.DEPOSIT, pendingBooking.getBookingType());
 			assertEquals(0, new BigDecimal("1242.50").compareTo(dbController.getById(BankAccount.class, bankAccount.getId()).getBalance()));
+			var snapshot = dbController.getBankAccountBalanceSnapshots(bankAccount.getId()).get(0);
+			assertEquals(124250, snapshot.amountMinor());
+			assertEquals("FINTS", snapshot.source());
+			assertEquals("READY", snapshot.balanceType());
+			assertEquals(LocalDate.of(2026, 12, 1), snapshot.bankDate());
 			assertEquals(1, dbController.getAll(Recipient.class).size());
 			BankAccountRetrievalStatus retrievalStatus = dbController.getBankAccountRetrievalStatus(bankAccount.getId());
 			assertEquals(AccountRetrievalStatus.SUCCESS, retrievalStatus.result());

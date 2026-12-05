@@ -185,6 +185,12 @@ Please follow these guidelines:
   are not original IDs. Add references idempotently, including on unambiguous
   repeat matches, without changing duplicate decisions or copying references
   to synthetic split/counterbookings. Never impose cross-booking uniqueness.
+  Selected bank-reported balances are retained in `bankAccountBalanceSnapshot`
+  in account-currency minor units, with source, balance type, nullable original
+  bank date and the latest local retrieval timestamp. Coalesce only consecutive
+  identical observations per account, never the whole history; preserve A/B/A.
+  Persist snapshots atomically with retrieval data, without changing reconciliation.
+  Do not fabricate bank dates, backfill from account balances or expire snapshots.
   Category indexes provide trimmed ASCII case-insensitive uniqueness; full
   Unicode normalization and collision checks belong to Java, including updates
   and batches. External edits do not receive those additional Unicode checks.

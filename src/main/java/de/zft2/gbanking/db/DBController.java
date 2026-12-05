@@ -27,6 +27,7 @@ import org.apache.logging.log4j.Logger;
 import de.zft2.gbanking.db.StatementsConfig.ResultType;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.BankAccountBalanceSnapshot;
 import de.zft2.gbanking.db.dao.BankAccountIdentifier;
 import de.zft2.gbanking.db.dao.BankAccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.Booking;
@@ -176,6 +177,50 @@ public class DBController extends DbExecutor {
 				throw new GBankingException("Error saving bank account retrieval status", exception);
 			}
 		});
+	}
+
+	public List<BankAccountBalanceSnapshot> getBankAccountBalanceSnapshots(int accountId) {
+		return withDbAccess(() -> {
+			try {
+				return jdbc().query(DaoSqlStatements.dml("SQL_SELECT_BANKACCOUNT_BALANCE_SNAPSHOTS"),
+						statement -> statement.setInt(1, accountId), rows -> {
+							List<BankAccountBalanceSnapshot> snapshots = new ArrayList<>();
+							while (rows.next()) {
+								snapshots.add(new BankAccountBalanceSnapshot(rows.getInt("account_id"), rows.getLong("amountMinor"),
+										rows.getString("balanceType"), rows.getString("source"),
+										TypeConverter.toDate(rows.getString("bankDate")),
+										TypeConverter.toLocalDateTime(rows.getString("retrievedAt"))));
+							}
+							return snapshots;
+						});
+			} catch (SQLException | RuntimeException exception) {
+				throw databaseReadFailure("Error reading bank balance snapshots", exception);
+			}
+		});
+	}
+
+	public void recordBankAccountBalanceSnapshot(BankAccountBalanceSnapshot snapshot) {
+		withDbTransaction(() -> {
+			try {
+				int refreshed = jdbc().update(DaoSqlStatements.dml("SQL_REFRESH_BANKACCOUNT_BALANCE_SNAPSHOT"),
+						statement -> setBalanceSnapshotParams(snapshot, statement));
+				if (refreshed == 0 && jdbc().update(DaoSqlStatements.dml("SQL_INSERT_BANKACCOUNT_BALANCE_SNAPSHOT"),
+						statement -> setBalanceSnapshotParams(snapshot, statement)) != 1) {
+					throw new GBankingException("Bank balance snapshot was not saved");
+				}
+			} catch (SQLException exception) {
+				throw new GBankingException("Error saving bank balance snapshot", exception);
+			}
+		});
+	}
+
+	private void setBalanceSnapshotParams(BankAccountBalanceSnapshot snapshot, PreparedStatement statement) throws SQLException {
+		statement.setInt(1, snapshot.accountId());
+		statement.setLong(2, snapshot.amountMinor());
+		statement.setString(3, snapshot.balanceType());
+		statement.setString(4, snapshot.source());
+		statement.setString(5, TypeConverter.toDateString(snapshot.bankDate()));
+		statement.setString(6, TypeConverter.toDateTimeString(snapshot.retrievedAt()));
 	}
 
 	public List<BankAccountIdentifier> getBankAccountIdentifiers(int bankAccountId) {

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -18,6 +19,21 @@ class PaypalSoapClientTest {
 	private static final URI ENDPOINT = URI.create("https://example.test/2.0/");
 
 	@Test
+	void balanceDateShouldUseBalanceTimestampRatherThanResponseTimestamp() throws InterruptedException {
+		PaypalSoapClient client = client(new AtomicReference<>(), """
+				<Envelope xmlns="http://schemas.xmlsoap.org/soap/envelope/" xmlns:p="urn:ebay:api:PayPalAPI">
+				 <Body><p:GetBalanceResponse><p:Ack>Success</p:Ack>
+				  <p:Timestamp>2026-12-05T12:00:00Z</p:Timestamp>
+				  <p:BalanceTimeStamp>2026-12-01T23:30:00-03:00</p:BalanceTimeStamp>
+				  <p:Balance currencyID="EUR">12.34</p:Balance>
+				 </p:GetBalanceResponse></Body>
+				</Envelope>
+				""");
+		assertEquals(LocalDate.of(2026, 12, 1),
+				client.getBalances("user", new char[0], "signature").get(0).bankDate());
+	}
+
+	@Test
 	void getBalances_shouldReadAllCurrencyHoldingsAndEscapeCredentials() throws InterruptedException {
 		AtomicReference<String> request = new AtomicReference<>();
 		PaypalSoapClient client = client(request, """
@@ -25,6 +41,7 @@ class PaypalSoapClientTest {
 				 xmlns:ebl="urn:ebay:apis:eBLBaseComponents" xmlns:ns="urn:ebay:api:PayPalAPI">
 				 <SOAP-ENV:Body><ns:GetBalanceResponse>
 				  <ebl:Ack>Success</ebl:Ack>
+				  <ebl:Timestamp>2026-12-05T12:00:00Z</ebl:Timestamp>
 				  <ns:Balance currencyID="EUR">12.34</ns:Balance>
 				  <ns:BalanceHoldings currencyID="USD">5.67</ns:BalanceHoldings>
 				  <ns:BalanceHoldings currencyID="EUR">12.34</ns:BalanceHoldings>

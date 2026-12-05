@@ -34,9 +34,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -46,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -104,7 +107,7 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 
 	@BeforeEach
 	void stubPersistence() {
-		when(accountTransactionService.persistExternalAccountData(any(), any(), any(), any(), any()))
+		when(accountTransactionService.persistExternalAccountSnapshot(any(), any(), any(), any(), any()))
 				.thenReturn(AccountTransactionRetrievalResult.success(1, 0));
 	}
 
@@ -214,8 +217,9 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 		assertEquals(LocalDate.of(2026, Month.AUGUST, 21), mapped.booked().get(0).getDateBooking());
 	}
 
-	@Test
-	void retrieveShouldContinueValidSessionFromLastBookingDateAfterDeclinedReauthorization() {
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void retrieveShouldContinueValidSessionFromLastBookingDateAfterDeclinedReauthorization(boolean datedBalance) {
 		BankAccess access = createAccess();
 		access.getEnablebanking().setRateLimitUntil(OffsetDateTime.now(ZoneOffset.UTC).minusHours(1));
 		dbController.insertOrUpdate(access);
@@ -235,13 +239,20 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 				List.of(transaction("BOOK", "CRDT", "10.50", "booked"), outdated), "next-page"));
 		when(client.getTransactions(remote.uid(), from, null, "next-page")).thenReturn(new EnablebankingTransactionPage(
 				List.of(transaction("PDNG", "DBIT", "2.00", "pending"), withoutDate), " "));
+		Map<String, Object> selectedBalance = new HashMap<>(balance("ITBD", Map.of("amount", "90.00", "currency", "EUR")));
+		if (datedBalance) {
+			selectedBalance.put("reference_date", "2026-08-19");
+		}
 		when(client.getBalances(remote.uid())).thenReturn(List.of(balance("OTHR", Map.of("amount", "1.00")),
-				balance("CLBD", Map.of()), balance("ITBD", Map.of("amount", "90.00", "currency", "EUR"))));
+				balance("CLBD", Map.of()), selectedBalance));
 
 		AccountTransactionRetrievalResult result = withMockedUi(() -> service.retrieve(account));
 
 		assertEquals(AccountTransactionRetrievalResult.success(1, 0), result);
-		verify(accountTransactionService).persistExternalAccountData(eq(account), eq(Optional.of(new BigDecimal("90.00"))),
+		verify(accountTransactionService).persistExternalAccountSnapshot(eq(account), argThat(balance -> balance.isPresent()
+				&& balance.get().accountId() == account.getId() && balance.get().amountMinor() == 9000
+				&& "ITBD".equals(balance.get().balanceType()) && "ENABLEBANKING".equals(balance.get().source())
+				&& Objects.equals(datedBalance ? LocalDate.of(2026, 8, 19) : null, balance.get().bankDate())),
 				argThat(bookings -> bookings.size() == 1), argThat(pending -> pending.orElseThrow().bookings().size() == 1
 						&& from.equals(pending.orElseThrow().fromInclusive())), eq("Enablebanking"));
 		verify(dialog).updateCurrentAction(getText("UI_DIALOG_ENABLEBANKING_STATUS_REAUTHORIZATION_SKIPPED"));
@@ -271,7 +282,7 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 
 		assertEquals(AccountTransactionRetrievalResult.success(1, 0), result);
 		assertEquals(NEW_SESSION_ID, dbController.getBankAccessById(access.getId()).getEnablebanking().getSessionId());
-		verify(accountTransactionService).persistExternalAccountData(eq(account), eq(Optional.empty()),
+		verify(accountTransactionService).persistExternalAccountSnapshot(eq(account), eq(Optional.empty()),
 				argThat(bookings -> bookings.size() == 1), eq(Optional.of(new PendingBookingSnapshot(List.of(), null))),
 				eq("Enablebanking"));
 		verify(accountTransactionService, never()).getLastOnlineBookingDate(any());
@@ -347,7 +358,7 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 		assertEquals(NEW_SESSION_ID, dbController.getBankAccessById(access.getId()).getEnablebanking().getSessionId());
 		verify(client, never()).getSession(any());
 		verify(authorizationService).authorize(any(), any(), any(), any());
-		verify(accountTransactionService, times(2)).persistExternalAccountData(any(), any(), any(), any(), any());
+		verify(accountTransactionService, times(2)).persistExternalAccountSnapshot(any(), any(), any(), any(), any());
 		verify(dialog).markFinished(true);
 	}
 

@@ -15,9 +15,11 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.BankAccountBalanceSnapshot;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingAdditionalDetails;
 import de.zft2.gbanking.db.dao.enu.Currency;
@@ -57,11 +59,13 @@ public class PaypalAccountTransactionService extends AbstractDbService {
 			}
 
 			PaypalBalance balance = getBalance(bankAccess, apiPassword, bankAccount.getBaseCurrency());
+			BankAccountBalanceSnapshot snapshot = BankAccountBalanceSnapshot.of(bankAccount, balance.amount(), "BALANCE", "PAYPAL", balance.bankDate());
 			Instant end = Instant.now();
 			Instant start = resolveStart(bankAccount, end);
 			List<PaypalTransaction> transactions = retrieveAll(bankAccess, apiPassword, start, end);
 			List<Booking> bookings = mapBookings(bankAccess, apiPassword, bankAccount, distinct(transactions));
-			return accountTransactionService.persistExternalAccountData(bankAccount, balance.amount(), bookings);
+			return accountTransactionService.persistExternalAccountSnapshot(bankAccount, Optional.of(snapshot),
+					bookings, Optional.empty(), "PayPal");
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
 			return persist(bankAccount, AccountTransactionRetrievalResult.cancelled(

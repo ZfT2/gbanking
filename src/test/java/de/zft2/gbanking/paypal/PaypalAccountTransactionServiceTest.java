@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -179,13 +180,16 @@ class PaypalAccountTransactionServiceTest implements BaseMessages {
 	void retrieve_shouldPersistTheBaseCurrencyBalanceAndTheDistinctBookings() throws InterruptedException {
 		BankAccount account = paypalAccount(true);
 		when(client.getBalances(API_USER, password, SIGNATURE)).thenReturn(List.of(new PaypalBalance("BGN", BigDecimal.ONE),
-				new PaypalBalance("USD", new BigDecimal("5.67")), new PaypalBalance(" eur ", new BigDecimal("12.34"))));
+				new PaypalBalance("USD", new BigDecimal("5.67")), new PaypalBalance(" eur ", new BigDecimal("12.34"), LocalDate.of(2026, 12, 1))));
 		PaypalTransaction payment = transaction("EUR123", "-10.00", "EUR");
 		when(searchTransactions()).thenReturn(List.of(payment, transaction("USD123", "-10.00", "USD"), payment));
 		when(client.getTransactionDetails(API_USER, password, SIGNATURE, "USD123"))
 				.thenReturn(new PaypalTransactionDetails(new BigDecimal("-8.75"), "EUR", new BigDecimal("0.875")));
 		AccountTransactionRetrievalResult success = AccountTransactionRetrievalResult.success(2, 0);
-		when(accountTransactionService.persistExternalAccountData(eq(account), eq(new BigDecimal("12.34")), anyList()))
+		when(accountTransactionService.persistExternalAccountSnapshot(eq(account), argThat(balance -> balance.isPresent()
+				&& balance.get().amountMinor() == 1234 && balance.get().accountId() == account.getId()
+				&& "PAYPAL".equals(balance.get().source()) && "BALANCE".equals(balance.get().balanceType())
+				&& LocalDate.of(2026, 12, 1).equals(balance.get().bankDate())), anyList(), any(), eq("PayPal")))
 				.thenReturn(success);
 
 		assertSame(success, service.retrieve(account, password));
@@ -271,7 +275,7 @@ class PaypalAccountTransactionServiceTest implements BaseMessages {
 		stubEuroBalance();
 		IllegalStateException storageFailure = new IllegalStateException("Storage failed");
 		IllegalStateException statusFailure = new IllegalStateException("Status failed");
-		when(accountTransactionService.persistExternalAccountData(any(BankAccount.class), any(BigDecimal.class), anyList()))
+		when(accountTransactionService.persistExternalAccountSnapshot(any(), any(), anyList(), any(), any()))
 				.thenThrow(storageFailure);
 		doThrow(statusFailure).when(accountTransactionService).persistExternalRetrievalStatus(any(), any());
 
@@ -313,10 +317,9 @@ class PaypalAccountTransactionServiceTest implements BaseMessages {
 	}
 
 	private List<Booking> persistedBookings() {
-		@SuppressWarnings("unchecked")
-		ArgumentCaptor<List<Booking>> bookings = ArgumentCaptor.forClass(List.class);
-		verify(accountTransactionService).persistExternalAccountData(any(BankAccount.class), any(BigDecimal.class),
-				bookings.capture());
+		ArgumentCaptor<List<Booking>> bookings = ArgumentCaptor.captor();
+		verify(accountTransactionService).persistExternalAccountSnapshot(any(BankAccount.class), any(),
+				bookings.capture(), any(), eq("PayPal"));
 		return bookings.getValue();
 	}
 

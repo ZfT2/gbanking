@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -28,6 +29,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.BankAccountBalanceSnapshot;
 import de.zft2.gbanking.db.dao.BankAccountIdentifier;
 import de.zft2.gbanking.db.dao.BankAccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.Booking;
@@ -41,7 +43,38 @@ import de.zft2.gbanking.testdata.TestDataFactory;
 class DBControllerBankAccountTest extends DBControllerIntegrationBaseTest {
 
 	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void balanceSnapshotsShouldOnlyCoalesceConsecutiveIdenticalObservations(boolean dated) {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		BankAccount other = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		LocalDate bankDate = dated ? LocalDate.of(2026, 12, 1) : null;
+		LocalDateTime firstTime = LocalDateTime.of(2026, 12, 5, 10, 0);
+		BankAccountBalanceSnapshot first = new BankAccountBalanceSnapshot(account.getId(), 10000, "READY", "FINTS", bankDate, firstTime);
+		db.recordBankAccountBalanceSnapshot(first);
+		BankAccountBalanceSnapshot repeated = new BankAccountBalanceSnapshot(account.getId(), 10000, "READY", "FINTS",
+				bankDate, firstTime.plusHours(1));
+		db.recordBankAccountBalanceSnapshot(repeated);
+		assertEquals(List.of(repeated), db.getBankAccountBalanceSnapshots(account.getId()));
+		db.recordBankAccountBalanceSnapshot(new BankAccountBalanceSnapshot(other.getId(), 10000, "READY", "FINTS", bankDate, firstTime));
+		db.recordBankAccountBalanceSnapshot(new BankAccountBalanceSnapshot(account.getId(), 12000, "READY", "FINTS", bankDate, firstTime.plusHours(2)));
+		db.recordBankAccountBalanceSnapshot(first);
+		assertEquals(List.of(10000L, 12000L, 10000L), db.getBankAccountBalanceSnapshots(account.getId()).stream()
+				.map(snapshot -> snapshot.amountMinor()).toList());
+		db.recordBankAccountBalanceSnapshot(new BankAccountBalanceSnapshot(account.getId(), 10000, "ITBD", "ENABLEBANKING", bankDate, firstTime));
+		db.recordBankAccountBalanceSnapshot(new BankAccountBalanceSnapshot(account.getId(), 10000, "ITBD", "FINTS", bankDate, firstTime));
+		db.recordBankAccountBalanceSnapshot(new BankAccountBalanceSnapshot(account.getId(), 10000, "ITBD", "FINTS",
+				dated ? null : firstTime.toLocalDate(), firstTime));
+		assertEquals(6, db.getBankAccountBalanceSnapshots(account.getId()).size());
+		assertEquals(1, db.getBankAccountBalanceSnapshots(other.getId()).size());
+		assertThrows(GBankingException.class, () -> BankAccountBalanceSnapshot.of(account, new BigDecimal("0.001"), "READY", "FINTS", null));
+		assertTrue(db.delete(account, null));
+		assertTrue(db.getBankAccountBalanceSnapshots(account.getId()).isEmpty());
+		assertEquals(1, db.getBankAccountBalanceSnapshots(other.getId()).size());
+	}
+
+	@ParameterizedTest
 	@ValueSource(strings = {
+			"INSERT INTO bankAccountBalanceSnapshot (account_id, amountMinor, balanceType, source, retrievedAt) VALUES (?, 0, 'READY', 'FINTS', '2026-12-05T10:00:00.000')",
 			"INSERT INTO booking (account_id, amountMinor, updatedAt) VALUES (?, 0, strftime('%Y-%m-%dT%H:%M:%f', 'now'))",
 			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amountMinor, updatedAt) VALUES (?, 1, 1, 100, strftime('%Y-%m-%dT%H:%M:%f', 'now'))",
 			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amountMinor, updatedAt) VALUES (?, 1, 2, 100, strftime('%Y-%m-%dT%H:%M:%f', 'now'))",

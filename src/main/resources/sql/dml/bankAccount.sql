@@ -33,6 +33,19 @@ SELECT bankAccount_id, retrievedAt, result, newBookingCount, pendingBookingCount
 FROM bankAccountRetrievalStatus
 WHERE bankAccount_id = ?;
 
+[SQL_SELECT_BANKACCOUNT_BALANCE_SNAPSHOTS]
+SELECT account_id, amountMinor, balanceType, source, bankDate, retrievedAt
+FROM bankAccountBalanceSnapshot WHERE account_id = ? ORDER BY id;
+
+[SQL_REFRESH_BANKACCOUNT_BALANCE_SNAPSHOT]
+UPDATE bankAccountBalanceSnapshot SET retrievedAt = ?6
+WHERE id = (SELECT MAX(id) FROM bankAccountBalanceSnapshot WHERE account_id = ?1)
+  AND amountMinor = ?2 AND balanceType = ?3 AND source = ?4 AND bankDate IS ?5;
+
+[SQL_INSERT_BANKACCOUNT_BALANCE_SNAPSHOT]
+INSERT INTO bankAccountBalanceSnapshot (account_id, amountMinor, balanceType, source, bankDate, retrievedAt)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6);
+
 [SQL_UPSERT_BANKACCOUNT_RETRIEVAL_STATUS]
 INSERT INTO bankAccountRetrievalStatus (bankAccount_id, retrievedAt, result, newBookingCount, pendingBookingCount, lastError)
 VALUES (?, ?, ?, ?, ?, ?)

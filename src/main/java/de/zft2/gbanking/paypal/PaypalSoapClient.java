@@ -5,6 +5,8 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.text.MessageFormat;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,12 +44,14 @@ public class PaypalSoapClient {
 
 	public List<PaypalBalance> getBalances(String apiUsername, char[] apiPassword, String apiSignature) throws InterruptedException {
 		Document response = execute("GetBalance", "<ns:ReturnAllCurrencies>1</ns:ReturnAllCurrencies>", apiUsername, apiPassword, apiSignature);
+		String timestamp = firstText(response, "BalanceTimeStamp");
+		LocalDate bankDate = timestamp.isBlank() ? null : OffsetDateTime.parse(timestamp).toLocalDate();
 		Map<String, PaypalBalance> balances = new LinkedHashMap<>();
 		for (Element balance : elements(response, "Balance")) {
-			addBalance(balances, balance);
+			addBalance(balances, balance, bankDate);
 		}
 		for (Element holding : elements(response, "BalanceHoldings")) {
-			addBalance(balances, holding);
+			addBalance(balances, holding, bankDate);
 		}
 		return List.copyOf(balances.values());
 	}
@@ -148,10 +152,10 @@ public class PaypalSoapClient {
 		return "10002".equals(errorCode) || normalized.contains("AUTHENTICATION") || normalized.contains("SECURITY HEADER");
 	}
 
-	private void addBalance(Map<String, PaypalBalance> balances, Element element) {
+	private void addBalance(Map<String, PaypalBalance> balances, Element element, LocalDate bankDate) {
 		String currency = currency(element);
 		if (currency != null && !currency.isBlank()) {
-			balances.put(currency, new PaypalBalance(currency, new BigDecimal(text(element))));
+			balances.put(currency, new PaypalBalance(currency, new BigDecimal(text(element)), bankDate));
 		}
 	}
 

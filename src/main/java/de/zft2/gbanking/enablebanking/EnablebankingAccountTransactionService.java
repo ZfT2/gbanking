@@ -29,6 +29,7 @@ import org.apache.logging.log4j.Logger;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccessEnablebanking;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.BankAccountBalanceSnapshot;
 import de.zft2.gbanking.db.dao.BankAccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingAdditionalDetails;
@@ -221,11 +222,11 @@ public class EnablebankingAccountTransactionService extends AbstractDbService {
 		updateStatus(statusDialog, 0.7d, "UI_DIALOG_ENABLEBANKING_STATUS_PROCESSING");
 		MappedTransactions mapped = mapTransactions(bankAccount, retrieval.transactions(), retrieval.from());
 		updateStatus(statusDialog, 0.8d, "UI_DIALOG_ENABLEBANKING_STATUS_BALANCE");
-		Optional<BigDecimal> balance = resolveBookedBalance(client.getBalances(accountUid), bankAccount.getBaseCurrency());
+		Optional<BankAccountBalanceSnapshot> balance = resolveBookedBalance(client.getBalances(accountUid), bankAccount);
 		accessData.setRateLimitUntil(null);
 		dbController.insertOrUpdate(bankAccess);
 		updateStatus(statusDialog, 0.9d, "UI_DIALOG_ENABLEBANKING_STATUS_SAVING");
-		AccountTransactionRetrievalResult result = accountTransactionService.persistExternalAccountData(bankAccount, balance, mapped.booked(),
+		AccountTransactionRetrievalResult result = accountTransactionService.persistExternalAccountSnapshot(bankAccount, balance, mapped.booked(),
 				Optional.of(new PendingBookingSnapshot(mapped.pending(), retrieval.from())), "Enablebanking");
 		statusDialog.appendMessages(getText("UI_DIALOG_ENABLEBANKING_STATUS_ACCOUNT_RESULT", bankAccount.getAccountName(),
 				result.newBookingCount(), result.pendingBookingCount()));
@@ -517,24 +518,28 @@ public class EnablebankingAccountTransactionService extends AbstractDbService {
 		return firstText(transaction, "remittance_information_unstructured", "additional_information", "entry_reference");
 	}
 
-	private Optional<BigDecimal> resolveBookedBalance(List<Map<String, Object>> balances, Currency baseCurrency) {
+	private Optional<BankAccountBalanceSnapshot> resolveBookedBalance(List<Map<String, Object>> balances, BankAccount account) {
 		Map<String, Integer> priorities = Map.of("CLBD", 1, "CLOSINGBOOKED", 1,
 				"ITBD", 2, "INTERIMBOOKED", 2, "PRCD", 3, "PREVIOUSLYCLOSEDBOOKED", 3,
 				"XPCD", 4, "EXPECTED", 4);
-		Map<String, Object> amount = balances.stream()
+		Map<String, Object> selected = balances.stream()
 				.filter(balance -> priorities.containsKey(upper(string(balance.get("balance_type")))))
 				.sorted(Comparator.comparingInt(balance -> priorities.get(upper(string(balance.get("balance_type"))))))
-				.map(balance -> object(balance.get("balance_amount")))
-				.filter(balanceAmount -> nestedAmount(balanceAmount) != null)
+				.filter(balance -> nestedAmount(object(balance.get("balance_amount"))) != null)
 				.findFirst().orElse(null);
-		if (amount == null) {
+		if (selected == null) {
 			return Optional.empty();
 		}
+		Map<String, Object> amount = object(selected.get("balance_amount"));
+		Currency baseCurrency = account.getBaseCurrency();
 		Currency balanceCurrency = Currency.forCodeOrDefault(firstText(amount, CURRENCY, CURRENCY_CODE), baseCurrency);
 		if (balanceCurrency != baseCurrency) {
 			throw new EnablebankingException("Der Kontosaldo wurde nicht in der Kontowährung " + baseCurrency + " geliefert.");
 		}
-		return Optional.ofNullable(nestedAmount(amount));
+		String bankDate = string(selected.get("reference_date"));
+		return Optional.of(BankAccountBalanceSnapshot.of(account, nestedAmount(amount),
+				string(selected.get("balance_type")), "ENABLEBANKING",
+				bankDate == null || bankDate.isBlank() ? null : LocalDate.parse(bankDate)));
 	}
 
 	private String stableReference(Map<String, Object> transaction, Booking booking) {

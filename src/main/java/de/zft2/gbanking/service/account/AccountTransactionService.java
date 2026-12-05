@@ -37,11 +37,13 @@ import org.kapott.hbci.manager.HBCIHandler;
 import org.kapott.hbci.passport.HBCIPassport;
 import org.kapott.hbci.status.HBCIExecStatus;
 import org.kapott.hbci.structures.Konto;
+import org.kapott.hbci.structures.Saldo;
 import org.kapott.hbci.structures.Value;
 
 import de.zft2.gbanking.db.StatementsConfig;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.BankAccountBalanceSnapshot;
 import de.zft2.gbanking.db.dao.BankAccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.Recipient;
@@ -212,12 +214,13 @@ public class AccountTransactionService extends AbstractDbService {
 			return AccountTransactionRetrievalResult.failure(errorMessage);
 		}
 
-		Optional<BigDecimal> accountBalance = readSaldo(saldoJob, bankAccount.getBaseCurrency());
+		Optional<BankAccountBalanceSnapshot> snapshot = readSaldo(saldoJob, bankAccount);
+		Optional<BigDecimal> accountBalance = snapshot.map(value -> Amounts.fromMinorUnits(value.amountMinor(), bankAccount.getBaseCurrency()));
 		List<UmsLine> bookedUms = readBookedUms(umsatzJob);
 		Optional<List<UmsLine>> prenotificationResult = readPrenotifications(umsatzJob, vormerkpostenJob);
 		return persistAccountData(bankAccount, accountBalance,
 				() -> mapHbciBookings(bankAccount, bookedUms, Source.ONLINE_NEW),
-				() -> mapHbciPrenotifications(bankAccount, prenotificationResult), "HBCI");
+				() -> mapHbciPrenotifications(bankAccount, prenotificationResult), "HBCI", snapshot);
 	}
 
 	public AccountTransactionRetrievalResult persistExternalAccountData(BankAccount bankAccount, BigDecimal accountBalance,
@@ -227,14 +230,26 @@ public class AccountTransactionService extends AbstractDbService {
 
 	public AccountTransactionRetrievalResult persistExternalAccountData(BankAccount bankAccount, Optional<BigDecimal> accountBalance,
 			List<Booking> bookings, Optional<PendingBookingSnapshot> pendingBookings, String providerName) {
-		return persistAccountData(bankAccount, accountBalance, () -> bookings, () -> pendingBookings, providerName);
+		return persistAccountData(bankAccount, accountBalance, () -> bookings, () -> pendingBookings, providerName, Optional.empty());
+	}
+
+	public AccountTransactionRetrievalResult persistExternalAccountSnapshot(BankAccount bankAccount,
+			Optional<BankAccountBalanceSnapshot> snapshot, List<Booking> bookings,
+			Optional<PendingBookingSnapshot> pendingBookings, String providerName) {
+		if (snapshot.isPresent() && snapshot.get().accountId() != bankAccount.getId()) {
+			throw new IllegalArgumentException("Bank balance snapshot belongs to another account.");
+		}
+		Optional<BigDecimal> amount = snapshot.map(value -> Amounts.fromMinorUnits(value.amountMinor(), bankAccount.getBaseCurrency()));
+		return persistAccountData(bankAccount, amount, () -> bookings, () -> pendingBookings, providerName, snapshot);
 	}
 
 	private AccountTransactionRetrievalResult persistAccountData(BankAccount bankAccount, Optional<BigDecimal> accountBalance,
-			Supplier<List<Booking>> bookings, Supplier<Optional<PendingBookingSnapshot>> pendingBookings, String providerName) {
+			Supplier<List<Booking>> bookings, Supplier<Optional<PendingBookingSnapshot>> pendingBookings, String providerName,
+			Optional<BankAccountBalanceSnapshot> snapshot) {
 		return dbController.executeInTransaction(() -> {
 			refreshBankAccount(bankAccount);
 			updatePreviousNewBookings(bankAccount);
+			snapshot.ifPresent(value -> dbController.recordBankAccountBalanceSnapshot(value));
 			accountBalance.ifPresent(balance -> updateAccountBalance(bankAccount, balance));
 			SavedBookings saved = saveOnlineBookingsForAccount(bankAccount, bookings.get(), Source.ONLINE_NEW, providerName);
 			int newBookingCount = saved.count();
@@ -525,7 +540,7 @@ public class AccountTransactionService extends AbstractDbService {
 				.forEach(booking -> dbController.delete(booking, null));
 	}
 
-	private Optional<BigDecimal> readSaldo(HBCIJob<GVRSaldoReq> saldoJob, Currency baseCurrency) {
+	private Optional<BankAccountBalanceSnapshot> readSaldo(HBCIJob<GVRSaldoReq> saldoJob, BankAccount account) {
 		GVRSaldoReq saldoResult = saldoJob.getJobResult();
 		if (saldoResult == null) {
 			log.debug("No Saldo result returned.");
@@ -536,28 +551,29 @@ public class AccountTransactionService extends AbstractDbService {
 			return Optional.empty();
 		}
 
-		Value saldo = readReadySaldoValue(saldoResult);
-		if (saldo == null) {
+		Saldo saldo = readReadySaldo(saldoResult);
+		if (saldo == null || saldo.value.getBigDecimalValue() == null) {
 			log.debug("No booked Saldo value returned.");
 			return Optional.empty();
 		}
-		Currency saldoCurrency = Currency.forCodeOrDefault(saldo.getCurr(), baseCurrency);
-		if (saldoCurrency != baseCurrency) {
-			throw new GBankingException("Der Kontosaldo wurde nicht in der Kontowährung " + baseCurrency + " geliefert.");
+		Currency saldoCurrency = Currency.forCodeOrDefault(saldo.value.getCurr(), account.getBaseCurrency());
+		if (saldoCurrency != account.getBaseCurrency()) {
+			throw new GBankingException("Der Kontosaldo wurde nicht in der Kontowährung " + account.getBaseCurrency() + " geliefert.");
 		}
 
 		log.info("Received bank balance from HBCI.");
-		return Optional.ofNullable(saldo.getBigDecimalValue());
+		return Optional.of(BankAccountBalanceSnapshot.of(account, saldo.value.getBigDecimalValue(), "READY", "FINTS",
+				TypeConverter.toLocalDate(saldo.timestamp)));
 	}
 
-	private Value readReadySaldoValue(GVRSaldoReq saldoResult) {
+	private Saldo readReadySaldo(GVRSaldoReq saldoResult) {
 		GVRSaldoReq.Info[] entries = saldoResult.getEntries();
 		if (entries == null || entries.length == 0) {
 			return null;
 		}
 		for (GVRSaldoReq.Info entry : entries) {
 			if (entry != null && entry.ready != null && entry.ready.value != null) {
-				return entry.ready.value;
+				return entry.ready;
 			}
 		}
 		return null;

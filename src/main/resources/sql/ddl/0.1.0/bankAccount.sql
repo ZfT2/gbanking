@@ -60,6 +60,26 @@ CREATE TABLE bankAccountIdentifiers (
   CHECK (TRIM(value) <> ''));
 ;
 
+[SQL_SETUP_DROP_BANKACCOUNT_BALANCE_SNAPSHOT]
+DROP TABLE IF EXISTS bankAccountBalanceSnapshot;
+;
+
+[SQL_SETUP_CREATE_BANKACCOUNT_BALANCE_SNAPSHOT]
+CREATE TABLE bankAccountBalanceSnapshot (
+  id INTEGER PRIMARY KEY,
+  account_id INTEGER NOT NULL,
+  amountMinor INTEGER NOT NULL CHECK (typeof(amountMinor) = 'integer'),
+  balanceType TEXT NOT NULL CHECK (TRIM(balanceType) <> ''),
+  source TEXT NOT NULL CHECK (source IN ('FINTS', 'PAYPAL', 'ENABLEBANKING')),
+  bankDate TEXT CHECK (bankDate IS date(bankDate, '+0 days')),
+  retrievedAt TEXT NOT NULL CHECK (retrievedAt IS strftime('%Y-%m-%dT%H:%M:%f', retrievedAt, '+0 days')),
+  FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE);
+;
+
+[SQL_SETUP_CREATE_INDEX_BANKACCOUNT_BALANCE_SNAPSHOT]
+CREATE INDEX idx_bankaccount_balance_snapshot ON bankAccountBalanceSnapshot(account_id, id);
+;
+
 [SQL_SETUP_CREATE_BANKACCOUNT_RETRIEVAL_STATUS]
 CREATE TABLE bankAccountRetrievalStatus (
   bankAccount_id INTEGER PRIMARY KEY,
@@ -96,6 +116,7 @@ CREATE TRIGGER IF NOT EXISTS protect_bankaccount_currency
 BEFORE UPDATE OF baseCurrency ON bankAccount
 WHEN NEW.baseCurrency IS NOT OLD.baseCurrency
     AND (OLD.balanceMinor IS NOT NULL
+      OR EXISTS (SELECT 1 FROM bankAccountBalanceSnapshot WHERE account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM booking WHERE account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM moneytransfer WHERE account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM stockTransactionCashLeg WHERE account_id = OLD.id))
