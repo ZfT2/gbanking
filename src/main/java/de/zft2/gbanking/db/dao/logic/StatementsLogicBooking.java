@@ -1,6 +1,8 @@
 package de.zft2.gbanking.db.dao.logic;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -11,8 +13,10 @@ import de.zft2.gbanking.db.SqlErrors;
 import de.zft2.gbanking.db.StatementsConfig;
 import de.zft2.gbanking.db.StatementsConfig.StatementType;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.BookingExternalReference;
 import de.zft2.gbanking.db.dao.mapper.AbstractDaoMapper;
 import de.zft2.gbanking.db.dao.mapper.BookingMapper;
+import de.zft2.gbanking.util.TypeConverter;
 
 public class StatementsLogicBooking extends StatementsLogicDefault<Booking> implements StatementsLogic<Booking> {
 
@@ -30,6 +34,7 @@ public class StatementsLogicBooking extends StatementsLogicDefault<Booking> impl
 		try {
 			executeInsertUpdateStatement(statementType, booking);
 			upsertBookingDetails(booking, mapper);
+			appendExternalReferences(List.of(booking));
 		} catch (SQLException exception) {
 			String errorKey = statementType == StatementType.UPDATE ? SqlErrors.ERROR_DB_UPDATE : SqlErrors.ERROR_DB_INSERT;
 			throw databaseFailure(getText(errorKey, booking.getId()), exception);
@@ -60,10 +65,37 @@ public class StatementsLogicBooking extends StatementsLogicDefault<Booking> impl
 						(booking, statement) -> mapper.setParamsFull(booking, statement));
 			}
 			persistBookingDetails(bookings, updates, mapper);
+			appendExternalReferences(bookings);
 			return bookings;
 		} catch (SQLException exception) {
 			throw databaseFailure(getText(SqlErrors.ERROR_DB), exception);
 		}
+	}
+
+	public void appendExternalReferences(Collection<Booking> bookings) {
+		List<ReferenceWrite> references = new ArrayList<>();
+		for (Booking booking : bookings) {
+			if (booking.getId() <= 0) {
+				throw new IllegalArgumentException("External references require a persisted booking.");
+			}
+			booking.getExternalReferences().forEach(reference -> references.add(new ReferenceWrite(booking.getId(), reference)));
+		}
+		try {
+			if (!references.isEmpty()) {
+				executeCachedBatch(DaoSqlStatements.dml("SQL_INSERT_BOOKING_EXTERNAL_REFERENCE"), references, (entry, statement) -> {
+					statement.setInt(1, entry.bookingId());
+					statement.setString(2, entry.reference().namespace());
+					statement.setString(3, entry.reference().type());
+					statement.setString(4, entry.reference().value());
+					statement.setTimestamp(5, TypeConverter.toSqlTimestampNow());
+				});
+			}
+		} catch (SQLException exception) {
+			throw databaseFailure(getText(SqlErrors.ERROR_DB), exception);
+		}
+	}
+
+	private record ReferenceWrite(int bookingId, BookingExternalReference reference) {
 	}
 
 	private void upsertBookingDetails(Booking booking, BookingMapper mapper) throws SQLException {

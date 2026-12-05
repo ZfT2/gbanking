@@ -39,6 +39,7 @@ public class ImportBooking implements BookingDetails {
 	private SepaType sepaType;
 	private BigDecimal balance;
 	private String addInstref;
+	private String referenceNamespace = "IMPORT";
 	private String addGvcode;
 	private String addText;
 	private String addPrimanota;
@@ -64,6 +65,14 @@ public class ImportBooking implements BookingDetails {
 	public ImportBooking() {
 	}
 
+	public String getReferenceNamespace() {
+		return referenceNamespace;
+	}
+
+	public void setReferenceNamespace(String referenceNamespace) {
+		this.referenceNamespace = referenceNamespace;
+	}
+
 	public ImportBooking(Booking booking) {
 		this.date = booking.getDate();
 		this.purpose = booking.getPurpose();
@@ -86,6 +95,7 @@ public class ImportBooking implements BookingDetails {
 		}
 
 		if (booking instanceof ImportBooking importBooking) {
+			this.referenceNamespace = importBooking.referenceNamespace;
 			this.currency = importBooking.currency;
 			this.bookingType = importBooking.bookingType;
 			this.recipientId = importBooking.recipientId;

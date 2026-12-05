@@ -7,20 +7,38 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.core.util.CoreBookingUtil;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.BookingExternalReference;
 import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.exception.GBankingException;
+import de.zft2.gbanking.file.imp.dto.ImportBooking;
 
 class ImportDaoMapperTest extends CoreBookingUtil {
+
+	@ParameterizedTest
+	@ValueSource(strings = { "CSV", "MT940" })
+	void mapsOriginalImportReferencesWithTheirOrigin(String namespace) {
+		ImportBooking input = new ImportBooking();
+		input.setAmount(BigDecimal.ONE);
+		input.setReferenceNamespace(namespace);
+		input.setSepaCustomerRef("Customer");
+		input.setSepaEndToEnd("NOTPROVIDED");
+		input.setAddInstref("bank-reference");
+		Booking booking = ImportDaoMapper.maptoBookingDao(new ImportBooking(input), 1, null, Source.IMPORT, Currency.EUR);
+		assertEquals(Set.of(new BookingExternalReference(namespace, "CUSTOMER_REFERENCE", "Customer"),
+				new BookingExternalReference(namespace, "INSTITUTE_REFERENCE", "bank-reference")), booking.getExternalReferences());
+	}
 
 	@ParameterizedTest
 	@EnumSource(value = BookingType.class, names = { "AUTO_REBOOKING_IN", "AUTO_REBOOKING_OUT" })

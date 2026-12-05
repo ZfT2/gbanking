@@ -109,6 +109,11 @@ public final class ImportedBookingPersistence {
 			if (existingBooking.getId() <= 0) {
 				return new Result(false, true, null);
 			}
+			if (!booking.getExternalReferences().isEmpty() && new BookingDuplicateChecker().isUnambiguousMatch(
+					booking, existingBooking, existingBookings(accountId), processedBookings)) {
+				existingBooking.addExternalReferences(booking.getExternalReferences());
+				dbController.appendBookingExternalReferences(List.of(existingBooking));
+			}
 			processedBookings.add(existingBooking);
 			return new Result(true, false, existingBooking);
 		}

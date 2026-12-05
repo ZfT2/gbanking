@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,6 +17,7 @@ import org.kapott.hbci.structures.Value;
 
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.BookingExternalReference;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.exception.GBankingException;
@@ -40,6 +42,9 @@ class HbciMapperTest {
 		line.value = new Value(new BigDecimal("-8.75"), "EUR");
 		line.orig_value = new Value(new BigDecimal("-10.00"), "USD");
 		line.charge_value = new Value(new BigDecimal("0.25"), "USD");
+		line.instref = " MiXeD ";
+		line.customerref = "NONREF";
+		line.endToEndId = "e2e";
 
 		Booking booking = HbciMapper.mapUmsLineToBooking(42, line, Currency.EUR, Source.ONLINE_NEW);
 
@@ -49,6 +54,8 @@ class HbciMapperTest {
 		assertEquals(new BigDecimal("0.875"), booking.getForeignCurrencyDetails().getExchangeRateToBaseCurrency());
 		assertEquals(new BigDecimal("0.25"), booking.getFee().getAmount());
 		assertEquals(Currency.USD, booking.getFee().getCurrency());
+		assertEquals(Set.of(new BookingExternalReference("FINTS", "INSTITUTE_REFERENCE", " MiXeD "),
+				new BookingExternalReference("FINTS", "END_TO_END_ID", "e2e")), booking.getExternalReferences());
 	}
 
 	@Test

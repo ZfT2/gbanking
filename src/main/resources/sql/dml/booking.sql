@@ -115,6 +115,20 @@ UPDATE booking
 SET account_id = ?1, parentBooking_id = ?2, dateBooking = ?3, dateValue = ?4, purpose = ?5, amountMinor = gb_money_minor(?6, (SELECT baseCurrency FROM bankAccount WHERE id = ?1)), bookingType = ?7, bookingSource = ?8, crossAccount_id = ?9, recipient_id = ?10, crossBooking_id = ?11, category_id = ?12, categoryRule_id = ?13, autoRebookingRule_id = ?14, splitRule_id = ?15, updatedAt = ?16
 WHERE id = ?;
 
+[SQL_INSERT_BOOKING_EXTERNAL_REFERENCE]
+INSERT INTO bookingExternalReference
+   (booking_id, referenceNamespace, referenceType, referenceValue, createdAt)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(booking_id, referenceNamespace, referenceType, referenceValue) DO NOTHING;
+
+;
+
+[SQL_SELECT_BOOKING_EXTERNAL_REFERENCES]
+SELECT booking_id, referenceNamespace, referenceType, referenceValue
+FROM bookingExternalReference WHERE booking_id IN (%s) ORDER BY id;
+
+;
+
 [SQL_INSERT_BOOKING_ADDITIONAL_SEPA]
 INSERT INTO bookingAdditionalSepa (booking_id, sepa_customer_ref, sepa_creditor_id, sepa_end_to_end, sepa_mandate, sepa_person_id, sepa_purpose, sepa_typ, updatedAt)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)

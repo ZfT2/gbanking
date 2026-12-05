@@ -123,6 +123,7 @@ public class FileImportMT940Bean extends AbstractBookingImportBean {
 
 	private ImportBooking mapBooking(ImportBankAccount account, UmsLine line) {
 		ImportBooking booking = new ImportBooking();
+		booking.setReferenceNamespace("MT940");
 
 		booking.setAccountName(account.getNamePP());
 		booking.setDateBooking(TypeConverter.toLocalDate(line.bdate));

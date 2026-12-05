@@ -40,6 +40,7 @@ import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingAdditionalDetails;
 import de.zft2.gbanking.db.dao.BookingCreditCardDetails;
 import de.zft2.gbanking.db.dao.BookingFee;
+import de.zft2.gbanking.db.dao.BookingExternalReference;
 import de.zft2.gbanking.db.dao.BookingForeignCurrencyDetails;
 import de.zft2.gbanking.db.dao.BookingNoteDetails;
 import de.zft2.gbanking.db.dao.BookingSepaDetails;
@@ -57,6 +58,74 @@ import de.zft2.gbanking.testdata.TestDataFactory;
 class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 
 	private static final String ADDITIONAL_SOURCE_TABLE = "bookingAdditionalSource";
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void externalReferencesShouldAccumulateWithoutChangingBookingIdentity(boolean batch) throws Exception {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		BankAccount otherAccount = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		Booking booking = TestDataFactory.createSampleBooking(account.getId());
+		booking.setSource(Source.MANUELL);
+		booking.addExternalReference("FINTS", "INSTITUTE_REFERENCE", " AbC ");
+		booking.addExternalReference("FINTS", "INSTITUTE_REFERENCE", " AbC ");
+		booking.addExternalReference("FINTS", "INSTITUTE_REFERENCE", " abc ");
+		booking.addExternalReference("FINTS", "END_TO_END_ID", "AbC");
+		booking.addExternalReference("FINTS", "CUSTOMER_REFERENCE", " nonref ");
+		Booking sameAccount = TestDataFactory.createSampleBooking(account.getId());
+		sameAccount.addExternalReferences(booking.getExternalReferences());
+		Booking other = TestDataFactory.createSampleBooking(otherAccount.getId());
+		other.addExternalReferences(booking.getExternalReferences());
+		if (batch) {
+			db.insertAccountBookings(List.of(booking, sameAccount, other));
+		} else {
+			List.of(booking, sameAccount, other).forEach(item -> db.insertOrUpdate(item));
+		}
+		Set<BookingExternalReference> original = booking.getExternalReferences();
+		assertEquals(3, original.size());
+		assertTrue(new Booking(booking).getExternalReferences().isEmpty());
+		assertEquals(original, db.getById(Booking.class, booking.getId()).getExternalReferences());
+		assertTrue(db.getAllFull(Booking.class).stream().allMatch(item -> original.equals(item.getExternalReferences())));
+		assertTrue(db.getBookingsByAccountIds(List.of(account.getId(), otherAccount.getId())).stream()
+				.allMatch(item -> original.equals(item.getExternalReferences())));
+
+		Booking editWithoutReferences = new Booking(booking);
+		editWithoutReferences.setId(booking.getId());
+		editWithoutReferences.setSource(Source.MANUELL);
+		editWithoutReferences.setPurpose("Edited");
+		db.insertOrUpdate(editWithoutReferences);
+		assertEquals(original, db.getByIdFull(Booking.class, booking.getId()).getExternalReferences());
+		booking.addExternalReference("PAYPAL", "TRANSACTION_ID", "original-id");
+		db.appendBookingExternalReferences(List.of(booking));
+		db.appendBookingExternalReferences(List.of(booking));
+		assertEquals("Edited", db.getByIdFull(Booking.class, booking.getId()).getPurpose());
+		assertEquals(4, countBookingDetailRows("bookingExternalReference", booking.getId()));
+		assertEquals(3, countBookingDetailRows("bookingExternalReference", other.getId()));
+		assertTrue(db.delete(booking, null));
+		assertEquals(0, countBookingDetailRows("bookingExternalReference", booking.getId()));
+	}
+
+	@Test
+	void referenceWriteFailureShouldRollBackBookingBatchAndIds() throws Exception {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		Booking first = TestDataFactory.createSampleBooking(account.getId());
+		first.addExternalReference("FINTS", "INSTITUTE_REFERENCE", "accepted");
+		Booking second = TestDataFactory.createSampleBooking(account.getId());
+		second.addExternalReference("FINTS", "INSTITUTE_REFERENCE", "rejected");
+		try (Statement statement = DBController.getConnection().createStatement()) {
+			statement.execute("CREATE TRIGGER reject_reference BEFORE INSERT ON bookingExternalReference "
+					+ "WHEN NEW.referenceValue = 'rejected' BEGIN SELECT RAISE(ABORT, 'reference rejected'); END");
+		}
+		assertThrows(GBankingException.class, () -> db.insertAccountBookings(List.of(first, second)));
+		assertEquals(0, first.getId());
+		assertEquals(0, second.getId());
+		assertTrue(db.getAllByParentFull(Booking.class, account.getId()).isEmpty());
+		db.insertOrUpdate(first);
+		Set<BookingExternalReference> original = first.getExternalReferences();
+		first.addExternalReference("FINTS", "CUSTOMER_REFERENCE", "also accepted");
+		second.setId(first.getId());
+		assertThrows(GBankingException.class, () -> db.appendBookingExternalReferences(List.of(first, second)));
+		assertEquals(original, db.getByIdFull(Booking.class, first.getId()).getExternalReferences());
+	}
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
@@ -111,6 +180,7 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 		Booking selected = TestDataFactory.createSampleBookingWithRecipient(account.getId(), recipient.getId());
 		selected.setCategory(category);
 		selected.setSepaDetails(createSepaDetails());
+		selected.addExternalReference("FINTS", "INSTITUTE_REFERENCE", "selected-ref");
 		db.insertOrUpdate(selected);
 		Booking sameAccount = db.insertOrUpdate(TestDataFactory.createSampleBooking(account.getId()));
 		db.insertOrUpdate(TestDataFactory.createSampleBooking(otherAccount.getId()));
@@ -134,6 +204,7 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 		assertEquals(recipient.getName(), loaded.getRecipient().getName());
 		assertEquals(category.getFullName(), loaded.getCategory().getFullName());
 		assertEquals("Customer", loaded.getSepaDetails().getCustomerRef());
+		assertEquals(selected.getExternalReferences(), loaded.getExternalReferences());
 		assertTrue(read.apply(List.of()).isEmpty());
 	}
 
@@ -817,7 +888,7 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 	}
 
 	@Test
-	void fullBookingList_shouldReuseJoinedRelationsWithoutAdditionalQueries() {
+	void fullBookingList_shouldBatchReferencesAndReuseJoinedRelations() {
 		BankAccess bankAccess = db.insertOrUpdate(TestDataFactory.createSampleBankAccess("44444444"));
 		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(bankAccess.getId()));
 		Recipient recipient = TestDataFactory.createSampleRecipient01();
@@ -833,24 +904,28 @@ class DBControllerBookingTest extends DBControllerIntegrationBaseTest {
 
 		Booking firstBooking = TestDataFactory.createSampleBookingWithRecipient(account.getId(), recipient.getId());
 		firstBooking.setCategory(category);
+		firstBooking.addExternalReference("FINTS", "INSTITUTE_REFERENCE", "first");
 		db.insertOrUpdate(firstBooking);
 		Booking secondBooking = TestDataFactory.createSampleBookingWithRecipient(account.getId(), recipient.getId());
 		secondBooking.setCategory(category);
+		secondBooking.addExternalReference("FINTS", "INSTITUTE_REFERENCE", "second");
 		db.insertOrUpdate(secondBooking);
 
 		DatabaseQueryCounter.Measurement<List<Booking>> listMeasurement = DatabaseQueryCounter.measure(
 				() -> db.getAllByParentFull(Booking.class, account.getId()));
 
-		assertEquals(1, listMeasurement.queryCount());
+		assertEquals(2, listMeasurement.queryCount());
 		assertEquals(2, listMeasurement.result().size());
 		for (Booking booking : listMeasurement.result()) {
 			assertBookingRelations(booking, expectedRecipient, expectedCategory);
+			assertEquals(1, booking.getExternalReferences().size());
 		}
 
 		DatabaseQueryCounter.Measurement<Booking> byIdMeasurement = DatabaseQueryCounter.measure(
 				() -> db.getByIdFull(Booking.class, firstBooking.getId()));
 
-		assertEquals(1, byIdMeasurement.queryCount());
+		assertEquals(2, byIdMeasurement.queryCount());
+		assertEquals(firstBooking.getExternalReferences(), byIdMeasurement.result().getExternalReferences());
 		assertBookingRelations(byIdMeasurement.result(), expectedRecipient, expectedCategory);
 	}
 

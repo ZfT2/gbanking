@@ -169,6 +169,13 @@ public class ImportDaoMapper {
 		booking.setCrossAccountId(crossAccountId);
 
 		mapAdditionalFields(importBooking, booking);
+		String namespace = importBooking instanceof ImportBooking dto ? dto.getReferenceNamespace()
+				: importBooking instanceof de.zft2.fp3xmlextract.data.Fp3XmlBooking ? "FP3XML" : "IMPORT";
+		booking.addExternalReference(namespace, "CUSTOMER_REFERENCE", booking.getSepaCustomerRef());
+		booking.addExternalReference(namespace, "END_TO_END_ID", booking.getSepaEndToEnd());
+		if (importBooking instanceof ImportBooking dto) {
+			booking.addExternalReference(namespace, "INSTITUTE_REFERENCE", dto.getAddInstref());
+		}
 		mapRecipient(importBooking, booking);
 		mapCategory(importBooking, booking);
 

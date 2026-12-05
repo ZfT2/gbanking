@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingAdditionalDetails;
+import de.zft2.gbanking.db.dao.BookingExternalReference;
 import de.zft2.gbanking.db.dao.Recipient;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.util.Amounts;
@@ -24,7 +25,6 @@ public final class BookingDuplicateChecker {
 	private static final Set<Source> IMPORT_ONLINE_SOURCES = EnumSet.of(Source.ONLINE, Source.ONLINE_NEW, Source.IMPORT,
 			Source.IMPORT_NEW, Source.IMPORT_INITIAL, Source.IMPORT_INITIAL_NEW);
 	private static final Set<Source> MANUAL_SOURCES = EnumSet.of(Source.MANUELL, Source.MANUELL_NEW);
-	private static final Set<String> GENERIC_BANK_REFERENCES = Set.of("NONREF", "NOTPROVIDED", "EREF+NONREF");
 	private static final Pattern MONEYPLEX_REFERENCE_VERSION_SUFFIX = Pattern.compile("[ \\t]{2,}V\\d{5}$",
 			Pattern.CASE_INSENSITIVE);
 	/** Moneyplex reference suffix of a single purpose line, also on a line that only holds the suffix. */
@@ -59,6 +59,23 @@ public final class BookingDuplicateChecker {
 								|| sameDate(incoming.getDateBooking(), existing.getDateValue())
 								|| sameDate(incoming.getDateValue(), existing.getDateBooking())))
 				.toList();
+	}
+
+	public boolean isUnambiguousMatch(Booking incoming, Booking selected, Candidates existing, Candidates processed) {
+		List<Booking> stored = existing.withSameAmount(incoming);
+		List<Booking> seen = processed.withSameAmount(incoming);
+		List<Booking> matches = stored.stream().filter(candidate -> isStableReferenceDuplicate(incoming, candidate)).toList();
+		if (matches.isEmpty()) {
+			matches = seen.stream().filter(candidate -> isStableReferenceDuplicate(incoming, candidate)).toList();
+		}
+		if (matches.isEmpty()) {
+			matches = stored.stream().filter(candidate -> hasFingerprintDuplicateMatch(incoming, candidate) || incoming.equals(candidate)).toList();
+		}
+		if (matches.isEmpty()) {
+			matches = seen.stream().filter(candidate -> hasFingerprintDuplicateMatch(incoming, candidate) || incoming.equals(candidate)).toList();
+		}
+		return !matches.isEmpty() && matches.stream().allMatch(candidate -> candidate.getAccountId() == incoming.getAccountId()
+				&& (candidate == selected || (selected.getId() > 0 && candidate.getId() == selected.getId())));
 	}
 
 	private Booking findStableReferenceMatch(Booking newBooking, Collection<Booking> existingBookings) {
@@ -318,7 +335,7 @@ public final class BookingDuplicateChecker {
 			return null;
 		}
 		String upperCaseValue = normalizedValue.toUpperCase(Locale.ROOT);
-		return GENERIC_BANK_REFERENCES.contains(upperCaseValue) ? null : upperCaseValue;
+		return BookingExternalReference.isPlaceholder(upperCaseValue) ? null : upperCaseValue;
 	}
 
 	static String normalizeText(String value) {

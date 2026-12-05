@@ -117,6 +117,9 @@ public class HbciMapper {
 
 		booking.setSepaDetails(mapSepaDetails(umsLine));
 		booking.setAdditionalDetails(mapAdditionalFields(umsLine));
+		booking.addExternalReference("FINTS", "CUSTOMER_REFERENCE", umsLine.customerref);
+		booking.addExternalReference("FINTS", "END_TO_END_ID", umsLine.endToEndId);
+		booking.addExternalReference("FINTS", "INSTITUTE_REFERENCE", umsLine.instref);
 		
 		booking.setUpdatedAt(LocalDate.now(ZoneId.systemDefault()));
 

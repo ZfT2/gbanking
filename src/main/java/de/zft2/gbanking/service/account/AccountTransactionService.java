@@ -10,9 +10,11 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.Map;
@@ -303,6 +305,9 @@ public class AccountTransactionService extends AbstractDbService {
 
 		Candidates duplicateCheckBookings = getAccountBookingsForDuplicateCheck(bankAccount.getId());
 		Candidates processedIncomingBookings = new Candidates(List.of());
+		Candidates referenceTargets = new Candidates(List.of());
+		Map<Booking, Booking> targetsByIncoming = new IdentityHashMap<>();
+		Set<Booking> enrichedBookings = Collections.newSetFromMap(new IdentityHashMap<>());
 		List<Booking> newBookingsList = new ArrayList<>();
 		Map<Recipient, Set<Integer>> recipientBookingMap = new HashMap<>();
 		Map<List<Object>, Recipient> resolvedRecipients = new HashMap<>();
@@ -314,16 +319,21 @@ public class AccountTransactionService extends AbstractDbService {
 			BookingCurrencyMapper.validate(newBooking, bankAccount.getBaseCurrency());
 
 			Booking coveringStockBooking = stockSettlementLinkService.resolveCoveringStockBooking(newBooking);
+			Booking duplicate = coveringStockBooking == null
+					? bookingDuplicateChecker.findDuplicate(newBooking, duplicateCheckBookings, processedIncomingBookings) : null;
 			if (coveringStockBooking != null) {
 				skippedDuplicates++;
 				log.info("Skipped {} booking of account id {} because the securities transaction {} already covers it.",
 						providerName, bankAccount.getId(), coveringStockBooking.getId());
-			} else if (bookingDuplicateChecker.isDuplicate(newBooking, duplicateCheckBookings, processedIncomingBookings)) {
+			} else if (duplicate != null) {
 				skippedDuplicates++;
 				logDebug(bankAccount, newBooking);
+				collectExternalReferences(newBooking, duplicate, duplicateCheckBookings, referenceTargets, targetsByIncoming, enrichedBookings);
 			} else {
 				resolveBookingRecipient(newBooking, resolvedRecipients);
 				newBookingsList.add(newBooking);
+				targetsByIncoming.put(newBooking, newBooking);
+				referenceTargets.add(newBooking);
 			}
 			processedIncomingBookings.add(newBooking);
 		}
@@ -331,12 +341,14 @@ public class AccountTransactionService extends AbstractDbService {
 		if (skippedDuplicates > 0) {
 			log.info("Skipped {} duplicate {} bookings for account id {}", skippedDuplicates, providerName, bankAccount.getId());
 		}
+		dbController.executeInTransaction(() -> {
+			if (!newBookingsList.isEmpty() && !dbController.insertAccountBookings(newBookingsList)) {
+				throw new GBankingException(providerName + " bookings were not saved");
+			}
+			dbController.appendBookingExternalReferences(enrichedBookings);
+		});
 		if (newBookingsList.isEmpty()) {
 			return new SavedBookings(0, AutoRebookingService.Result.empty());
-		}
-
-		if (!dbController.insertAccountBookings(newBookingsList)) {
-			throw new GBankingException(providerName + " bookings were not saved");
 		}
 		log.info("Saved {} {} bookings for account id {}, source={}", newBookingsList.size(), providerName, bankAccount.getId(), source);
 
@@ -360,6 +372,21 @@ public class AccountTransactionService extends AbstractDbService {
 		if (booking.getRecipient() != null) {
 			booking.setRecipient(resolvedRecipients.computeIfAbsent(recipientValues(booking.getRecipient()),
 					values -> dbController.resolveRecipient(booking.getRecipient())));
+		}
+	}
+
+	private void collectExternalReferences(Booking incoming, Booking duplicate, Candidates existing, Candidates referenceTargets,
+			Map<Booking, Booking> targetsByIncoming, Set<Booking> enrichedBookings) {
+		Booking target = duplicate.getId() > 0 ? duplicate : targetsByIncoming.get(duplicate);
+		if (target == null || !bookingDuplicateChecker.isUnambiguousMatch(incoming, target, existing, referenceTargets)) {
+			return;
+		}
+		targetsByIncoming.put(incoming, target);
+		if (!incoming.getExternalReferences().isEmpty()) {
+			target.addExternalReferences(incoming.getExternalReferences());
+			if (target.getId() > 0) {
+				enrichedBookings.add(target);
+			}
 		}
 	}
 

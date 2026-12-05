@@ -114,7 +114,9 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 		account.setId(42);
 		account.setCurrency("EUR");
 
-		var mapped = service.mapTransactions(account, List.of(transaction("BOOK", "CRDT", "10.50", "booked"),
+		Map<String, Object> booked = transaction("BOOK", "CRDT", "10.50", "booked");
+		booked.put("transaction_id", "original-transaction");
+		var mapped = service.mapTransactions(account, List.of(booked,
 				transaction("PDNG", "DBIT", "2.00", "pending"), transaction("HOLD", "DBIT", "3.00", "held"),
 				transaction("RJCT", "DBIT", "4.00", "rejected")), null);
 
@@ -124,6 +126,8 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 		assertEquals("-2.00", mapped.pending().get(0).getAmount().toPlainString());
 		assertEquals(Source.ONLINE_PRENO_NEW, mapped.pending().get(0).getSource());
 		assertNotNull(mapped.booked().get(0).getAdditionalDetails().getInstref());
+		assertEquals(java.util.Set.of("booked-reference", "original-transaction"), mapped.booked().get(0).getExternalReferences().stream()
+				.map(reference -> reference.value()).collect(java.util.stream.Collectors.toSet()));
 	}
 
 	@Test

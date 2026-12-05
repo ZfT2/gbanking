@@ -79,6 +79,24 @@ CREATE TABLE booking (
 
 ;
 
+[SQL_SETUP_DROP_BOOKING_EXTERNAL_REFERENCE]
+DROP TABLE IF EXISTS bookingExternalReference;
+
+;
+
+[SQL_SETUP_CREATE_BOOKING_EXTERNAL_REFERENCE]
+CREATE TABLE bookingExternalReference (
+   id INTEGER PRIMARY KEY,
+   booking_id INTEGER NOT NULL,
+   referenceNamespace TEXT NOT NULL CHECK (TRIM(referenceNamespace) <> ''),
+   referenceType TEXT NOT NULL CHECK (TRIM(referenceType) <> ''),
+   referenceValue TEXT NOT NULL CHECK (TRIM(referenceValue) <> ''),
+   createdAt TEXT NOT NULL CHECK (createdAt IS strftime('%Y-%m-%dT%H:%M:%f', createdAt, '+0 days')),
+   FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE,
+   UNIQUE(booking_id, referenceNamespace, referenceType, referenceValue));
+
+;
+
 [SQL_SETUP_CREATE_BOOKING_ADDITIONAL_SEPA]
 CREATE TABLE bookingAdditionalSepa (
    id INTEGER PRIMARY KEY,

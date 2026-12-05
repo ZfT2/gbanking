@@ -179,6 +179,12 @@ Please follow these guidelines:
   Valid alternate forms such as `1.00`, `+1` and `1e2` normalize on the next save.
   External writes can bypass decimal validity, positive-value and bound-order
   rules; affected application reads reject them rather than substituting values.
+  Cash-booking original references live in `bookingExternalReference`, identified
+  by booking, origin namespace, reference type and exact case-sensitive value.
+  Preserve original text and existing SEPA/instref fields; provider fingerprints
+  are not original IDs. Add references idempotently, including on unambiguous
+  repeat matches, without changing duplicate decisions or copying references
+  to synthetic split/counterbookings. Never impose cross-booking uniqueness.
   Category indexes provide trimmed ASCII case-insensitive uniqueness; full
   Unicode normalization and collision checks belong to Java, including updates
   and batches. External edits do not receive those additional Unicode checks.

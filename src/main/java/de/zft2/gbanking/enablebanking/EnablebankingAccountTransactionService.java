@@ -471,6 +471,8 @@ public class EnablebankingAccountTransactionService extends AbstractDbService {
 		booking.setSource(PENDING_STATUSES.contains(status) ? Source.ONLINE_PRENO_NEW : Source.ONLINE_NEW);
 		booking.setRecipient(recipient(transaction, amount.signum() < 0));
 		booking.setBalance(nestedAmount(transaction.get("balance_after_transaction")));
+		booking.addExternalReference("ENABLEBANKING", "ENTRY_REFERENCE", string(transaction.get("entry_reference")));
+		booking.addExternalReference("ENABLEBANKING", "TRANSACTION_ID", string(transaction.get("transaction_id")));
 		return booking;
 	}
 

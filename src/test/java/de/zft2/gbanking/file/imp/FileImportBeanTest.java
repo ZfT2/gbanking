@@ -42,6 +42,7 @@ import de.zft2.gbanking.db.dao.Setting;
 import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.concurrent.ProgressReporter;
 import de.zft2.gbanking.messages.Messages;
+import de.zft2.gbanking.testdata.TestDataFactory;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class FileImportBeanTest extends CoreBookingUtil {
@@ -287,6 +288,7 @@ class FileImportBeanTest extends CoreBookingUtil {
 				"BANKDE00999");
 		de.zft2.fp3xmlextract.data.Fp3XmlBooking initialBooking = createXmlBooking("14.10.2025", "14.10.2025", "Bereits da", BigDecimal.valueOf(42.50),
 				"Girokonto Doubletten");
+		initialBooking.setSepaCustomerRef("original-customer");
 		xmlBankAccount.setBookings(List.of(initialBooking));
 
 		fileImportBean.writeAccountsToDB(List.of(xmlBankAccount));
@@ -297,6 +299,7 @@ class FileImportBeanTest extends CoreBookingUtil {
 				"BANKDE00999");
 		de.zft2.fp3xmlextract.data.Fp3XmlBooking duplicateBooking = createXmlBooking("14.10.2025", "14.10.2025", "Bereits da", BigDecimal.valueOf(42.50),
 				"Girokonto Doubletten");
+		duplicateBooking.setSepaEndToEnd("new-end-to-end");
 		de.zft2.fp3xmlextract.data.Fp3XmlBooking newBooking = createXmlBooking("15.10.2025", "15.10.2025", "Neu importiert", BigDecimal.valueOf(84.50),
 				"Girokonto Doubletten");
 		secondImportAccount.setBookings(List.of(duplicateBooking, newBooking));
@@ -306,6 +309,11 @@ class FileImportBeanTest extends CoreBookingUtil {
 
 		List<Booking> dbBookingList = dbController.getAllFull(Booking.class);
 		assertEquals(2, dbBookingList.size());
+		Booking enriched = dbBookingList.stream().filter(booking -> "Bereits da".equals(booking.getPurpose())).findFirst().orElseThrow();
+		assertEquals(java.util.Set.of("original-customer", "new-end-to-end"), enriched.getExternalReferences().stream()
+				.map(reference -> reference.value()).collect(java.util.stream.Collectors.toSet()));
+		assertEquals("original-customer", enriched.getSepaCustomerRef());
+		assertNull(enriched.getSepaEndToEnd());
 
 		String summary = secondImportBean.getImportSummaryText();
 		assertNotNull(summary);
@@ -315,6 +323,30 @@ class FileImportBeanTest extends CoreBookingUtil {
 		assertTrue(summary.contains("aktualisiert 0"));
 		assertTrue(summary.contains("übersprungen 1"));
 		assertTrue(summary.contains("Gesamtzahl 2"));
+	}
+
+	@Test
+	void ambiguousAndExcludedImportsShouldNotEnrichReferences() {
+		BankAccount account = dbController.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		Booking first = TestDataFactory.createSampleBooking(account.getId());
+		first.setSource(de.zft2.gbanking.db.dao.enu.Source.IMPORT);
+		Booking second = new Booking(first);
+		second.setSource(first.getSource());
+		dbController.insertAccountBookings(List.of(first, second));
+		Booking incoming = new Booking(first);
+		incoming.setSource(first.getSource());
+		incoming.addExternalReference("CSV", "INSTITUTE_REFERENCE", "unassigned");
+		ImportedBookingPersistence persistence = new ImportedBookingPersistence();
+		persistence.review(List.of(incoming), null);
+		assertTrue(persistence.persist(incoming).existing());
+		assertTrue(dbController.getAllFull(Booking.class).stream().allMatch(booking -> booking.getExternalReferences().isEmpty()));
+		Booking potential = new Booking(incoming);
+		potential.setPurpose("Different purpose, same amount and dates");
+		potential.addExternalReference("CSV", "INSTITUTE_REFERENCE", "excluded");
+		persistence.reset();
+		persistence.review(List.of(potential), matches -> java.util.Set.of());
+		assertTrue(persistence.persist(potential).skipped());
+		assertTrue(dbController.getAllFull(Booking.class).stream().allMatch(booking -> booking.getExternalReferences().isEmpty()));
 	}
 
 	@Test

@@ -170,6 +170,7 @@ public class PaypalAccountTransactionService extends AbstractDbService {
 		booking.setBookingType(BookingType.fromAmount(booking.getAmount()));
 		booking.setSource(Source.ONLINE_NEW);
 		booking.setAdditionalDetails(additionalDetails(transaction));
+		booking.addExternalReference("PAYPAL", "TRANSACTION_ID", transaction.transactionId());
 		booking.setRecipient(recipient(transaction));
 		return booking;
 	}

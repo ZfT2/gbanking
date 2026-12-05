@@ -159,6 +159,39 @@ class AccountTransactionServiceTest {
 	}
 
 	@Test
+	void repeatedOnlineBookingsShouldAccumulateReferencesWithoutAddingBookings() {
+		AccountTransactionService service = new AccountTransactionService();
+		BankAccount account = createAccount("DE12345678901234567890", "12345678");
+		UmsLine first = createUmsLine(null, "Referenced payment", BigDecimal.TEN);
+		UmsLine second = createUmsLine(null, "Referenced payment", BigDecimal.TEN);
+		first.customerref = "first";
+		second.customerref = "second";
+		assertEquals(1, service.saveHbciBookingsForAccount(account, List.of(first, second)));
+		UmsLine repeated = createUmsLine(null, "Referenced payment", BigDecimal.TEN);
+		repeated.customerref = "third";
+		assertEquals(0, service.saveHbciBookingsForAccount(account, List.of(repeated)));
+		assertEquals(0, service.saveHbciBookingsForAccount(account, List.of(repeated)));
+		List<Booking> stored = dbController.getAllByParentFull(Booking.class, account.getId());
+		assertEquals(1, stored.size());
+		assertEquals(java.util.Set.of("INST-REF-1", "first", "second", "third"),
+				stored.get(0).getExternalReferences().stream().map(reference -> reference.value()).collect(java.util.stream.Collectors.toSet()));
+		assertEquals("first", stored.get(0).getSepaCustomerRef());
+	}
+
+	@Test
+	void ambiguousOnlineDuplicatesShouldNotReceiveReferences() {
+		AccountTransactionService service = new AccountTransactionService();
+		BankAccount account = createAccount("DE12345678901234567890", "12345678");
+		Booking first = createBooking(account, "Ambiguous", BigDecimal.TEN, Source.IMPORT);
+		Booking second = createBooking(account, "Ambiguous", BigDecimal.TEN, Source.IMPORT);
+		dbController.insertAccountBookings(List.of(first, second));
+		assertEquals(0, service.saveHbciBookingsForAccount(account, List.of(createUmsLine(null, "Ambiguous", BigDecimal.TEN))));
+		List<Booking> stored = dbController.getAllByParentFull(Booking.class, account.getId());
+		assertEquals(2, stored.size());
+		assertTrue(stored.stream().allMatch(booking -> booking.getExternalReferences().isEmpty()));
+	}
+
+	@Test
 	void saveHbciBookingsForAccountShouldSkipImportedRebookingWhenOnlineRemovalMatchesRecipientAmountAndPurpose() {
 		AccountTransactionService service = new AccountTransactionService();
 		BankAccount account = createAccount("DE12345678901234567890", "12345678");

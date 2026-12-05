@@ -245,6 +245,7 @@ public class FileImportCSVBean extends AbstractBookingImportBean {
 			throw new CsvRowException(getText("ERROR_CSV_IMPORT_DATE_MISSING", row.lineNumber()));
 		}
 		ImportBooking booking = new ImportBooking();
+		booking.setReferenceNamespace("CSV");
 		booking.setAccountName(account.getNamePP());
 		booking.setSource(Source.IMPORT);
 		booking.setDateBooking(dateBooking);

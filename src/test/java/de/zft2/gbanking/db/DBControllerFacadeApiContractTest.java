@@ -93,6 +93,7 @@ class DBControllerFacadeApiContractTest {
 			"static void resetConnection()",
 			"static void validateDatabaseIntegrity(java.nio.file.Path,boolean)",
 			"void executeInTransaction(java.lang.Runnable)",
+			"void appendBookingExternalReferences(java.util.Collection)",
 			"void printAccountsInDB()",
 			"void printBookingsInDB()",
 			"void replaceBankAccountIdentifiers(int,java.util.Collection)",

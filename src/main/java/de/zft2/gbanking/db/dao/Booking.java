@@ -4,8 +4,11 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 import de.zft2.core.dto.BookingDetails;
 import de.zft2.core.dto.Counterpart;
@@ -26,6 +29,7 @@ public class Booking extends Dao implements Serializable, BookingDetails {
 	private LocalDate dateValue;
 	private String purpose;
 	private BigDecimal amount;
+	private final Set<BookingExternalReference> externalReferences = new LinkedHashSet<>();
 	private BookingSepaDetails sepaDetails;
 	private BookingNoteDetails noteDetails;
 	private String additionalSource;
@@ -97,6 +101,20 @@ public class Booking extends Dao implements Serializable, BookingDetails {
 	}
 
 	public Booking() {
+	}
+
+	public Set<BookingExternalReference> getExternalReferences() {
+		return Set.copyOf(externalReferences);
+	}
+
+	public void addExternalReferences(Collection<BookingExternalReference> references) {
+		references.forEach(reference -> externalReferences.add(Objects.requireNonNull(reference)));
+	}
+
+	public void addExternalReference(String namespace, String type, String value) {
+		if (BookingExternalReference.isMeaningful(value)) {
+			externalReferences.add(new BookingExternalReference(namespace, type, value));
+		}
 	}
 
 	public String getAmountStr() {

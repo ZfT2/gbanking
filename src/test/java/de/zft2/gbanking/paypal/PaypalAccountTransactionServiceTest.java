@@ -104,6 +104,9 @@ class PaypalAccountTransactionServiceTest implements BaseMessages {
 		assertEquals(Currency.EUR, booking.getFee().getCurrency());
 		assertEquals("Payment", booking.getAdditionalDetails().getGvcode());
 		assertEquals("payer@example.org", booking.getRecipient().getAccountNumber());
+		assertEquals("ABC123", booking.getExternalReferences().iterator().next().value());
+		assertEquals("PAYPAL", booking.getExternalReferences().iterator().next().namespace());
+		assertEquals("TRANSACTION_ID", booking.getExternalReferences().iterator().next().type());
 	}
 
 	@Test

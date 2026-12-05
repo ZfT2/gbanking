@@ -42,12 +42,14 @@ import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.SourceGroup;
 import de.zft2.gbanking.db.dao.logic.StatementsLogic;
+import de.zft2.gbanking.db.dao.logic.StatementsLogicBooking;
 import de.zft2.gbanking.db.dao.stock.StockSecurityPrice;
 import de.zft2.gbanking.db.dao.stock.StockTransactionCashLeg;
 import de.zft2.gbanking.db.dao.logic.StatementsLogicRecipient;
 import de.zft2.gbanking.db.dao.mapper.AbstractDaoMapper;
 import de.zft2.gbanking.db.dao.mapper.BookingMapper;
 import de.zft2.gbanking.db.repository.BankAccessRepository;
+import de.zft2.gbanking.db.repository.BookingRepository;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.logging.SensitiveDataMasker;
 import de.zft2.gbanking.util.TypeConverter;
@@ -462,6 +464,10 @@ public class DBController extends DbExecutor {
 			return bookingListDb.stream().allMatch(booking -> booking.getId() > 0);
 		});
 	}
+
+	public void appendBookingExternalReferences(Collection<Booking> bookings) {
+		withDbTransaction(() -> new StatementsLogicBooking().appendExternalReferences(bookings));
+	}
 	
 	public Booking findCrossBooking(Booking booking) {
 		return withDbAccess(() -> {
@@ -471,7 +477,7 @@ public class DBController extends DbExecutor {
 
 			AbstractDaoMapper<Booking, ?> mapper = StatementsConfig.getMapperForDaoType(Booking.class);
 			try {
-				return jdbc().query(DaoSqlStatements.SQL_FIND_CROSS_BOOKINGS_FULL,
+				Booking result = jdbc().query(DaoSqlStatements.SQL_FIND_CROSS_BOOKINGS_FULL,
 						statement -> {
 							statement.setString(1, booking.getRecipient().getIban());
 							statement.setString(2, booking.getRecipient().getAccountNumber());
@@ -483,6 +489,10 @@ public class DBController extends DbExecutor {
 							statement.setInt(8, BookingType.AUTO_REBOOKING_IN.getDbStateId());
 						},
 						resultSet -> resultSet.next() ? mapper.map(resultSet, ResultType.FULL) : null);
+				if (result != null) {
+					withExternalReferences(List.of(result));
+				}
+				return result;
 			} catch (SQLException | RuntimeException exception) {
 				throw databaseReadFailure(getText(SqlErrors.ERROR_DB_FIND), exception);
 			}
@@ -500,7 +510,7 @@ public class DBController extends DbExecutor {
 							while (resultSet.next()) {
 								bookings.add(mapper.map(resultSet, ResultType.FULL));
 							}
-							return bookings;
+							return withExternalReferences(bookings);
 						});
 			} catch (SQLException | RuntimeException exception) {
 				throw databaseReadFailure(getText(SqlErrors.ERROR_DB_SELECT), exception);
@@ -540,8 +550,13 @@ public class DBController extends DbExecutor {
 			while (rows.next()) {
 				bookings.add(mapper.map(rows, ResultType.FULL));
 			}
-			return bookings;
+			return withExternalReferences(bookings);
 		});
+	}
+
+	private List<Booking> withExternalReferences(List<Booking> bookings) throws SQLException {
+		new BookingRepository(getSession()).loadReferences(bookings);
+		return bookings;
 	}
 
 	public Set<Integer> getSplitParentIds(Collection<Integer> bookingIds) {
