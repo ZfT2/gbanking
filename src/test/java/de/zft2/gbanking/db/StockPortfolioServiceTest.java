@@ -994,9 +994,10 @@ class StockPortfolioServiceTest extends DBControllerIntegrationBaseTest {
 	@Test
 	void portfolioTransferShouldMoveAllPositionsAndSettlementBalance() {
 		PortfolioSummary source = createPortfolio(100, 200, "Depot A", "Verrechnung A", new BigDecimal("1000.00"));
-		PortfolioSummary target = createPortfolio(101, 201, "Depot B", "Verrechnung B", new BigDecimal("100.00"));
+		PortfolioSummary target = createPortfolio(101, 201, "Depot B", "Verrechnung B", null);
 		BankAccount targetSettlementAccount = db.getById(BankAccount.class, target.settlementAccountId());
 		targetSettlementAccount.setBaseCurrency(Currency.USD);
+		targetSettlementAccount.setBalance(new BigDecimal("100.00"));
 		db.insertOrUpdate(targetSettlementAccount);
 		StockSecurity security = createSecurity("Transfer AG");
 		StockPortfolioService service = new StockPortfolioService();
