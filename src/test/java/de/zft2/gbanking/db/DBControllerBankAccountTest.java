@@ -35,9 +35,64 @@ import de.zft2.gbanking.db.dao.enu.AccountIdentifierType;
 import de.zft2.gbanking.db.dao.enu.AccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.Source;
+import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
 class DBControllerBankAccountTest extends DBControllerIntegrationBaseTest {
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"INSERT INTO booking (account_id, amount, updatedAt) VALUES (?, 0, datetime())",
+			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amount, updatedAt) VALUES (?, 1, 1, 1, datetime())",
+			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amount, updatedAt) VALUES (?, 1, 2, 1, datetime())",
+			"UPDATE bankAccount SET balance = 12.34 WHERE id = ?",
+			"UPDATE bankAccount SET balance = 0 WHERE id = ?"
+	})
+	void accountCurrencyShouldBeProtectedWhenFinancialDataExists(String dataSql) throws SQLException {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		try (PreparedStatement statement = DBController.getConnection().prepareStatement(dataSql)) {
+			statement.setInt(1, account.getId());
+			statement.executeUpdate();
+		}
+		BankAccount stored = db.getById(BankAccount.class, account.getId());
+		stored.setAccountName("Edited account");
+		db.insertOrUpdate(stored);
+
+		try (PreparedStatement statement = DBController.getConnection().prepareStatement(
+				"UPDATE bankAccount SET baseCurrency = ?, balance = NULL WHERE id = ?")) {
+			statement.setInt(1, Currency.USD.getDbStateId());
+			statement.setInt(2, account.getId());
+			SQLException exception = assertThrows(SQLException.class, () -> statement.executeUpdate());
+			assertTrue(exception.getMessage().contains("bankAccount currency cannot be changed"));
+		}
+		stored.setBaseCurrency(Currency.USD);
+		assertThrows(GBankingException.class, () -> db.insertOrUpdate(stored));
+
+		BankAccount unchanged = db.getById(BankAccount.class, account.getId());
+		assertEquals(Currency.EUR, unchanged.getBaseCurrency());
+		assertEquals(stored.getBalance(), unchanged.getBalance());
+		assertEquals("Edited account", unchanged.getAccountName());
+	}
+
+	@Test
+	void emptyAccountCurrencyShouldRemainEditableAndFailedBulkChangesShouldBeAtomic() throws SQLException {
+		BankAccount empty = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		BankAccount other = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		db.insertOrUpdate(TestDataFactory.createSampleBooking(other.getId()));
+		empty.setParentAccountId(other.getId());
+		empty.setBaseCurrency(Currency.USD);
+		db.insertOrUpdate(empty);
+
+		try (PreparedStatement statement = DBController.getConnection().prepareStatement(
+				"UPDATE bankAccount SET baseCurrency = ? WHERE id IN (?, ?)")) {
+			statement.setInt(1, Currency.JPY.getDbStateId());
+			statement.setInt(2, empty.getId());
+			statement.setInt(3, other.getId());
+			assertThrows(SQLException.class, () -> statement.executeUpdate());
+		}
+		assertEquals(Currency.USD, db.getById(BankAccount.class, empty.getId()).getBaseCurrency());
+		assertEquals(Currency.EUR, db.getById(BankAccount.class, other.getId()).getBaseCurrency());
+	}
 
 	@ParameterizedTest
 	@ValueSource(ints = { 2, 3 })

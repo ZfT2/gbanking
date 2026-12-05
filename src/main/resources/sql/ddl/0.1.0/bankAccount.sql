@@ -94,6 +94,18 @@ BEGIN
   SELECT RAISE(FAIL, "invalid bankAccount data");
 END;
 
+[SQL_SETUP_CREATE_TRIGGER_BANKACCOUNT_PROTECT_CURRENCY]
+CREATE TRIGGER IF NOT EXISTS protect_bankaccount_currency
+BEFORE UPDATE OF baseCurrency ON bankAccount
+WHEN NEW.baseCurrency IS NOT OLD.baseCurrency
+    AND (OLD.balance IS NOT NULL
+      OR EXISTS (SELECT 1 FROM booking WHERE account_id = OLD.id)
+      OR EXISTS (SELECT 1 FROM moneytransfer WHERE account_id = OLD.id)
+      OR EXISTS (SELECT 1 FROM stockTransactionCashLeg WHERE account_id = OLD.id))
+BEGIN
+  SELECT RAISE(ABORT, 'bankAccount currency cannot be changed while financial data exists');
+END;
+
 [SQL_SETUP_CREATE_TRIGGER_BANKACCOUNT_VALIDATE_UPDATE]
 CREATE TRIGGER IF NOT EXISTS validate_bankaccount_update
 BEFORE UPDATE ON bankAccount

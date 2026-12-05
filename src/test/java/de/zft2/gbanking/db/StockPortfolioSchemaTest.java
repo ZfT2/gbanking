@@ -30,6 +30,25 @@ class StockPortfolioSchemaTest {
 
 	private static final String CREATED_AT = "2026-09-14T12:00:00";
 
+	@Test
+	void settlementCurrencyShouldBeProtectedByCashLegsButNotByTheAssignmentAlone() throws Exception {
+		try (Connection connection = openDatabase(); Statement statement = connection.createStatement()) {
+			insertBankAccount(statement, 1, 16, "Depot");
+			insertBankAccount(statement, 2, 12, "Settlement");
+			insertPortfolio(connection, 1, 1, 1, 2);
+			assertEquals(1, statement.executeUpdate("UPDATE bankAccount SET baseCurrency = 2 WHERE id = 2"));
+			statement.executeUpdate("UPDATE bankAccount SET baseCurrency = 1 WHERE id = 2");
+			insertPendingTransaction(statement, 1, StockTransactionType.BUY, "2026-01-02");
+			insertCashLeg(statement, 1, 1, StockCashLegRole.TRADE_VALUE, -15_000L);
+
+			assertThrows(SQLException.class,
+					() -> statement.executeUpdate("UPDATE bankAccount SET baseCurrency = 2 WHERE id = 2"));
+			assertEquals(1, statement.executeUpdate(
+					"UPDATE bankAccount SET accountName = 'Edited settlement', baseCurrency = 1 WHERE id = 2"));
+			assertEquals(1, statement.executeUpdate("UPDATE bankAccount SET baseCurrency = 2 WHERE id = 1"));
+		}
+	}
+
 	@ParameterizedTest
 	@ValueSource(ints = { 0, 1 })
 	void portfolioDatesShouldBeValidatedAgainstTheAccountClosure(int offset) throws Exception {
