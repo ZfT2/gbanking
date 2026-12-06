@@ -310,7 +310,7 @@ END;
 [SQL_SETUP_CREATE_TRIGGER_BOOKING_BLOCK_PROTECTED_RECIPIENT_UPDATE]
 CREATE TRIGGER IF NOT EXISTS block_protected_booking_recipient_update
 BEFORE UPDATE OF recipient_id ON booking
-WHEN OLD.bookingSource NOT IN (5, 14)
+WHEN OLD.bookingSource NOT IN (5, 14, 18, 19, 20, 21)
     AND NEW.recipient_id IS NOT OLD.recipient_id
     AND OLD.recipient_id IS NOT NULL
 BEGIN

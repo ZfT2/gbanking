@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
@@ -44,14 +46,16 @@ class BookingSplitServiceTest {
 		service = ServiceRegistry.getService(BookingSplitService.class);
 	}
 
-	@Test
-	void shouldSaveSplitBookingsAndCreateCounterBookingOnOfflineAccount() {
+	@ParameterizedTest
+	@EnumSource(value = Source.class, names = { "MANUELL", "SPLIT_RULE", "SPLIT_RULE_NEW" })
+	void shouldSaveSplitBookingsAndCreateCounterBookingOnOfflineAccount(Source source) {
 		BankAccount onlineAccount = insertAccount("Onlinekonto", false);
 		BankAccount offlineAccount = insertAccount("Offlinekonto", true);
 		Booking parentBooking = insertParentBooking(onlineAccount, new BigDecimal("-100.00"));
 
 		Booking splitWithoutCounterAccount = createSplitBooking(new BigDecimal("-25.00"), null);
 		Booking splitWithCounterAccount = createSplitBooking(new BigDecimal("-75.00"), offlineAccount.getId());
+		splitWithCounterAccount.setSource(source);
 
 		List<Booking> savedSplitBookings = service.saveSplitBookings(parentBooking, List.of(splitWithoutCounterAccount, splitWithCounterAccount), List.of());
 
@@ -63,7 +67,7 @@ class BookingSplitServiceTest {
 				.findFirst()
 				.orElseThrow();
 		assertEquals(parentBooking.getId(), savedSplitWithCounterAccount.getParentBookingId());
-		assertEquals(Source.MANUELL, savedSplitWithCounterAccount.getSource());
+		assertEquals(source, savedSplitWithCounterAccount.getSource());
 		assertEquals(BookingType.REBOOKING_OUT, savedSplitWithCounterAccount.getBookingType());
 		assertNotNull(savedSplitWithCounterAccount.getCrossBookingId());
 
@@ -75,6 +79,13 @@ class BookingSplitServiceTest {
 		assertEquals(savedSplitWithCounterAccount.getId(), counterBooking.getCrossBookingId());
 		assertEquals(0, new BigDecimal("75.00").compareTo(counterBooking.getAmount()));
 		assertEquals(BookingType.REBOOKING_IN, counterBooking.getBookingType());
+		assertEquals(source, counterBooking.getSource());
+		counterBooking.setSource(Source.MANUELL);
+		dbController.insertOrUpdate(counterBooking);
+		savedSplitWithCounterAccount.setPurpose("Updated split");
+		service.saveSplitBookings(parentBooking, savedSplitBookings, List.of());
+		assertEquals(source, dbController.getById(Booking.class, savedSplitWithCounterAccount.getId()).getSource());
+		assertEquals(Source.MANUELL, dbController.getById(Booking.class, counterBooking.getId()).getSource());
 
 		List<Booking> offlineBookings = dbController.getAllByParentFull(Booking.class, offlineAccount.getId());
 		assertEquals(1, offlineBookings.size());

@@ -20,6 +20,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.zft2.gbanking.cache.InstituteLookupCache;
 import de.zft2.gbanking.db.dao.BankAccount;
@@ -364,10 +366,11 @@ class DBControllerRecipientTest extends DBControllerIntegrationBaseTest {
 		assertEquals("DE1234567890", db.getByIdFull(Recipient.class, recipientId).getIban());
 	}
 
-	@Test
-	void recipientUsedOnlyByManualBooking_shouldRemainEditableButNotDeletable() {
+	@ParameterizedTest
+	@EnumSource(value = Source.class, names = { "MANUELL", "MANUELL_NEW", "REBOOKING", "REBOOKING_NEW", "SPLIT_RULE", "SPLIT_RULE_NEW" })
+	void recipientUsedOnlyByLocalBooking_shouldRemainEditableButNotDeletable(Source source) {
 		Recipient recipient = db.insertOrUpdate(createRecipient("Alter Name", "DE1234567890"));
-		Booking manualBooking = referenceRecipientWithBooking(recipient, Source.MANUELL);
+		Booking manualBooking = referenceRecipientWithBooking(recipient, source);
 
 		assertTrue(db.isRecipientEditable(recipient));
 		assertFalse(db.isRecipientDeletable(recipient));
@@ -380,11 +383,12 @@ class DBControllerRecipientTest extends DBControllerIntegrationBaseTest {
 		assertEquals(recipient.getId(), db.getById(Booking.class, manualBooking.getId()).getRecipientId());
 	}
 
-	@Test
-	void changedProtectedRecipient_shouldBeCopiedAndReassignedOnlyToManualBooking() {
+	@ParameterizedTest
+	@EnumSource(value = Source.class, names = { "MANUELL", "MANUELL_NEW", "REBOOKING", "REBOOKING_NEW", "SPLIT_RULE", "SPLIT_RULE_NEW" })
+	void changedProtectedRecipient_shouldBeCopiedAndReassignedOnlyToLocalBooking(Source source) {
 		Recipient recipient = db.insertOrUpdate(createRecipient("Historischer Name", "DE1234567890"));
 		Booking onlineBooking = referenceRecipientWithBooking(recipient, Source.ONLINE);
-		Booking manualBooking = referenceRecipientWithBooking(recipient, Source.MANUELL);
+		Booking manualBooking = referenceRecipientWithBooking(recipient, source);
 		Recipient changedRecipient = createRecipient("Geänderter Name", "DE1234567890");
 
 		assertFalse(db.isRecipientEditable(recipient));

@@ -24,7 +24,8 @@ public final class BookingDuplicateChecker {
 
 	private static final Set<Source> IMPORT_ONLINE_SOURCES = EnumSet.of(Source.ONLINE, Source.ONLINE_NEW, Source.IMPORT,
 			Source.IMPORT_NEW, Source.IMPORT_INITIAL, Source.IMPORT_INITIAL_NEW);
-	private static final Set<Source> MANUAL_SOURCES = EnumSet.of(Source.MANUELL, Source.MANUELL_NEW);
+	private static final Set<Source> MANUAL_SOURCES = EnumSet.of(Source.MANUELL, Source.MANUELL_NEW,
+			Source.REBOOKING, Source.REBOOKING_NEW, Source.SPLIT_RULE, Source.SPLIT_RULE_NEW);
 	private static final Pattern MONEYPLEX_REFERENCE_VERSION_SUFFIX = Pattern.compile("[ \\t]{2,}V\\d{5}$",
 			Pattern.CASE_INSENSITIVE);
 	/** Moneyplex reference suffix of a single purpose line, also on a line that only holds the suffix. */

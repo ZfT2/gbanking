@@ -13,6 +13,7 @@ import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.enu.OrderType;
 import de.zft2.gbanking.db.dao.enu.Source;
+import de.zft2.gbanking.db.dao.enu.SourceGroup;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.enu.ExportType;
@@ -144,7 +145,8 @@ class TransactionListPanelContextMenu extends ContextMenu implements BaseMessage
 		BankAccount contextAccount = resolveContextAccount(selectedBooking);
 		boolean canCreateManual = contextAccount != null;
 		boolean canUseTemplate = hasSelectedBooking && contextAccount != null;
-		boolean canEditManual = hasSelectedBooking && selectedBooking.getSource() == Source.MANUELL;
+		boolean canEditManual = hasSelectedBooking && isManualSource(selectedBooking.getSource())
+				&& !selectedBooking.getSource().isNew();
 		boolean canDeleteBooking = hasSelectedBooking && isSingleDeleteSource(selectedBooking.getSource());
 		boolean canDeleteBlock = hasSelectedBooking && isBlockDeleteSource(selectedBooking.getSource());
 		List<Booking> actionBookings = getActionBookings();
@@ -186,7 +188,7 @@ class TransactionListPanelContextMenu extends ContextMenu implements BaseMessage
 
 	private void handleEditManualBooking() {
 		Booking selectedBooking = getSelectedBooking();
-		if (selectedBooking == null || selectedBooking.getSource() != Source.MANUELL) {
+		if (selectedBooking == null || !isManualSource(selectedBooking.getSource()) || selectedBooking.getSource().isNew()) {
 			return;
 		}
 		panelTransactionList.handleBookingSelection(selectedBooking);
@@ -449,7 +451,11 @@ class TransactionListPanelContextMenu extends ContextMenu implements BaseMessage
 	}
 
 	private boolean isSingleDeleteSource(Source source) {
-		return source == Source.MANUELL || source == Source.MANUELL_NEW || source == Source.AUTO_ADJUSTING || source == Source.AUTO_ADJUSTING_NEW;
+		return isManualSource(source) || source == Source.AUTO_ADJUSTING || source == Source.AUTO_ADJUSTING_NEW;
+	}
+
+	private static boolean isManualSource(Source source) {
+		return source != null && source.getGroup() == SourceGroup.GROUP_MANUELL;
 	}
 
 	private boolean isBlockDeleteSource(Source source) {

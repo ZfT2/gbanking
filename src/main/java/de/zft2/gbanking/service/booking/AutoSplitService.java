@@ -22,6 +22,7 @@ import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.db.dao.enu.BookingType;
+import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.service.AbstractDbService;
 import de.zft2.gbanking.service.ServiceRegistry;
@@ -216,6 +217,7 @@ public class AutoSplitService extends AbstractDbService {
 			child.setRecipient(parent.getRecipient());
 			child.setCategory(item.categoryId() == null ? null : dbController.getByIdFull(Category.class, item.categoryId()));
 			child.setSplitRuleId(rule.rule().getId());
+			child.setSource(Source.SPLIT_RULE);
 			child.setCrossAccountId(item.targetAccountId());
 			children.add(child);
 		}

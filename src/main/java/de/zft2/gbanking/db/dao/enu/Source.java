@@ -27,7 +27,12 @@ public enum Source implements IdType, LocalizedEnumValue {
 	MANUELL_NEW(GROUP_MANUELL, "M", true, 14),
 	MONEYTRANSFER_NEW(GROUP_MONEYTRANSFER, "Z", true, 15),
 	IMPORT_NEW(GROUP_IMPORT, "I", true, 16),
-	IMPORT_INITIAL_NEW(GROUP_IMPORT, "B", true, 17);
+	IMPORT_INITIAL_NEW(GROUP_IMPORT, "B", true, 17),
+
+	REBOOKING(GROUP_MANUELL, "R", false, 18),
+	REBOOKING_NEW(GROUP_MANUELL, "R", true, 19),
+	SPLIT_RULE(GROUP_MANUELL, "S", false, 20),
+	SPLIT_RULE_NEW(GROUP_MANUELL, "S", true, 21);
 
 	private final SourceGroup group;
 	private final String symbol;

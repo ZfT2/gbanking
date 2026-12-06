@@ -2,6 +2,7 @@ package de.zft2.gbanking.gui.panel.transaction;
 
 import static de.zft2.gbanking.service.ServiceStubbingUtil.createWithServices;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.BaseMessages;
@@ -308,6 +310,22 @@ class TransactionListPanelTest {
 				dialogs.verify(() -> DialogWindowSupport.showAlert(null, Alert.AlertType.WARNING, message));
 				verify(panel, never()).reload();
 			}
+		});
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Source.class, names = { "MANUELL", "MANUELL_NEW", "REBOOKING", "REBOOKING_NEW", "SPLIT_RULE", "SPLIT_RULE_NEW" })
+	void locallyCreatedBookingsShouldRetainContextActions(Source source) {
+		JavaFxTestSupport.runFx(() -> {
+			TransactionListPanel panel = createListPanel();
+			Booking booking = createBooking("Rule booking");
+			booking.setSource(source);
+			panel.updateModelBooking(List.of(booking));
+			assertTrue(panel.selectBookingById(booking.getId()));
+			TransactionListPanelContextMenu menu = new TransactionListPanelContextMenu(panel);
+			menu.getOnShowing().handle(null);
+			assertEquals(source.isNew(), menu.editManualItem.isDisable());
+			assertFalse(menu.deleteBookingItem.isDisable());
 		});
 	}
 

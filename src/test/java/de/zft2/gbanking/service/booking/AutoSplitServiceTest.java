@@ -91,6 +91,9 @@ class AutoSplitServiceTest {
 		assertEquals(source.getId(), counter.getCrossAccountId());
 		assertEquals(repayment.getId(), counter.getCrossBookingId());
 		assertEquals(BookingType.REBOOKING_IN, counter.getBookingType());
+		assertEquals(Source.SPLIT_RULE, counter.getSource());
+		assertTrue(children.stream().allMatch(child -> child.getSource() == Source.SPLIT_RULE));
+		assertEquals(parent.getSource(), db.getById(Booking.class, parent.getId()).getSource());
 		assertEquals(DATE, counter.getDateBooking());
 		assertEquals(purpose, counter.getPurpose());
 		assertEquals(new BigDecimal(interest).negate(), children.get(1).getAmount());
@@ -105,6 +108,9 @@ class AutoSplitServiceTest {
 		db.delete(rule, null);
 		assertNull(db.getById(Booking.class, repayment.getId()).getSplitRuleId());
 		assertEquals(counter.getId(), db.getById(Booking.class, repayment.getId()).getCrossBookingId());
+		new BookingSplitService().saveSplitBookings(parent, db.getSplitBookings(parent.getId()), java.util.Map.of());
+		assertTrue(db.getSplitBookings(parent.getId()).stream().allMatch(child -> child.getSource() == Source.SPLIT_RULE));
+		assertEquals(Source.SPLIT_RULE, db.getById(Booking.class, counter.getId()).getSource());
 	}
 
 	@ParameterizedTest

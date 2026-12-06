@@ -38,7 +38,7 @@ WHERE r.id = ?
       SELECT 1
       FROM booking
       WHERE recipient_id = r.id
-        AND bookingSource NOT IN (5, 14));
+        AND bookingSource NOT IN (5, 14, 18, 19, 20, 21));
 
 [SQL_SELECT_RECIPIENT_CANDIDATES_BY_ACCOUNT_IDENTIFIER]
 ${SQL_SELECT_ALL_RECIPIENTS_BASE} WHERE ${SQL_WHERE_RECIPIENT_BY_ACCOUNT_IDENTIFIER} ORDER BY name IS NULL, name;

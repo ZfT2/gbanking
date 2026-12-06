@@ -21,6 +21,7 @@ import de.zft2.gbanking.db.dao.enu.AccountState;
 import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Currency;
+import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.rebooking.RebookingLinkWriter;
 import de.zft2.gbanking.rebooking.RebookingRules;
@@ -221,6 +222,7 @@ public class AutoRebookingService extends AbstractDbService {
 			throw new GBankingException(getText("ALERT_AUTO_REBOOKING_SAVE_FAILED", booking.getId()));
 		}
 		counterpart.setBookingType(counterpart.getAmount().signum() < 0 ? BookingType.AUTO_REBOOKING_OUT : BookingType.AUTO_REBOOKING_IN);
+		counterpart.setSource(Source.REBOOKING_NEW);
 		counterpart.setAutoRebookingRuleId(rule.getId());
 		dbController.insertOrUpdate(counterpart);
 		return new Result(1, List.of(), List.of());

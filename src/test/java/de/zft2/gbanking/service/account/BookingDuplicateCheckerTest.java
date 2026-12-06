@@ -13,6 +13,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingAdditionalDetails;
@@ -80,11 +81,12 @@ class BookingDuplicateCheckerTest {
 				List.of(alreadyProcessedBooking)));
 	}
 
-	@Test
-	void shouldRequireMatchingRecipientForManualBooking() {
+	@ParameterizedTest
+	@EnumSource(value = Source.class, names = { "MANUELL", "MANUELL_NEW", "REBOOKING", "REBOOKING_NEW", "SPLIT_RULE", "SPLIT_RULE_NEW" })
+	void shouldRequireMatchingRecipientForLocallyCreatedBooking(Source source) {
 		Booking newBooking = createBooking(Source.ONLINE_NEW, "Manuelle Buchung");
 		newBooking.setRecipient(createRecipient("DE12345678901234567890"));
-		Booking existingBooking = createBooking(Source.MANUELL, "Manuelle Buchung");
+		Booking existingBooking = createBooking(source, "Manuelle Buchung");
 
 		assertFalse(isDuplicate(newBooking, List.of(existingBooking), List.of()));
 

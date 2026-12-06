@@ -115,7 +115,7 @@ public final class FormStyleUtils {
 
 		Source baseSource = source.isNew() ? source.getCorresponding() : source;
 		return switch (baseSource) {
-		case MANUELL, MONEYTRANSFER, IMPORT, IMPORT_INITIAL -> true;
+		case MANUELL, REBOOKING, SPLIT_RULE, MONEYTRANSFER, IMPORT, IMPORT_INITIAL -> true;
 		case ONLINE, ONLINE_PRENO, AUTO_ADJUSTING, AUTO_PRENO -> false;
 		default -> false;
 		};

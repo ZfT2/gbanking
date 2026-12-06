@@ -91,6 +91,8 @@ class AutoRebookingServiceTest {
 		assertNull(counter.getSplitRuleId());
 		assertEquals(sourceType, linked.getBookingType());
 		assertEquals(targetType, counter.getBookingType());
+		assertEquals(original.getSource(), linked.getSource());
+		assertEquals(Source.REBOOKING_NEW, counter.getSource());
 		assertTrue(BookingType.isRebooking(counter.getBookingType()));
 		assertEquals(Booking.toCoreTyp(BookingType.rebookingFromAmount(counter.getAmount())), counter.getTyp());
 		assertEquals(target.getId(), linked.getCrossAccountId());
@@ -102,6 +104,7 @@ class AutoRebookingServiceTest {
 		assertEquals(0, service.applyToNewBookings(List.of(original, counter)).created());
 		db.delete(rule, null);
 		assertNull(db.getById(Booking.class, counter.getId()).getAutoRebookingRuleId());
+		assertEquals(Source.REBOOKING_NEW, db.getById(Booking.class, counter.getId()).getSource());
 		assertEquals(2, db.getAll(Booking.class).size());
 	}
 

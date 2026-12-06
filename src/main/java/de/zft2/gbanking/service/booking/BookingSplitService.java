@@ -116,7 +116,9 @@ public class BookingSplitService extends AbstractDbService {
 		splitBooking.setDateBooking(defaultDate(splitBooking.getDateBooking(), parentBooking.getDateBooking(), parentBooking.getDate()));
 		splitBooking.setDateValue(defaultDate(splitBooking.getDateValue(), parentBooking.getDateValue(), splitBooking.getDateBooking()));
 		splitBooking.setDate(splitBooking.getDateValue());
-		splitBooking.setSource(Source.MANUELL);
+		if (splitBooking.getSource() == null) {
+			splitBooking.setSource(Source.MANUELL);
+		}
 		splitBooking.setAmount(defaultAmount(splitBooking.getAmount()));
 		splitBooking.setBookingType(resolveBookingType(splitBooking.getAmount(), splitBooking.getCrossAccountId()));
 	}
@@ -155,7 +157,9 @@ public class BookingSplitService extends AbstractDbService {
 		crossBooking.setDate(splitBooking.getDate());
 		crossBooking.setPurpose(splitBooking.getPurpose());
 		crossBooking.setAmount(crossAmount);
-		crossBooking.setSource(Source.MANUELL);
+		if (crossBooking.getId() <= 0) {
+			crossBooking.setSource(splitBooking.getSource());
+		}
 		crossBooking.setBookingType(resolveBookingType(crossAmount, parentBooking.getAccountId()));
 		crossBooking.setCrossAccountId(parentBooking.getAccountId());
 		crossBooking.setCrossBookingId(splitBooking.getId());

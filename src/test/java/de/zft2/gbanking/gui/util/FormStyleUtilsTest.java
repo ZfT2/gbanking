@@ -111,6 +111,9 @@ class FormStyleUtilsTest {
 		assertFalse(FormStyleUtils.isUserEditable(Source.ONLINE));
 		assertFalse(FormStyleUtils.isUserEditable(Source.AUTO_PRENO));
 		assertTrue(FormStyleUtils.isUserEditable(Source.MANUELL_NEW));
+		for (Source source : java.util.List.of(Source.REBOOKING, Source.REBOOKING_NEW, Source.SPLIT_RULE, Source.SPLIT_RULE_NEW)) {
+			assertTrue(FormStyleUtils.isUserEditable(source));
+		}
 		assertFalse(FormStyleUtils.isUserEditable(Source.ONLINE_NEW));
 	}
 }

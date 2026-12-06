@@ -35,7 +35,7 @@ WHEN (EXISTS (
         SELECT 1
         FROM booking
         WHERE recipient_id = OLD.id
-          AND bookingSource NOT IN (5, 14))
+          AND bookingSource NOT IN (5, 14, 18, 19, 20, 21))
       OR EXISTS (
         SELECT 1
         FROM moneytransfer
