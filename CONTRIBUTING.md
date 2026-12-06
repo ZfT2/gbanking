@@ -179,6 +179,10 @@ Please follow these guidelines:
   Valid alternate forms such as `1.00`, `+1` and `1e2` normalize on the next save.
   External writes can bypass decimal validity, positive-value and bound-order
   rules; affected application reads reject them rather than substituting values.
+  Enum IDs are validated against the concrete enum by `IdTypeLookup`; unknown
+  nonzero IDs fail with the enum type and ID, while 0 remains "no value".
+  SQLite keeps lower-bound checks without duplicating enum upper bounds;
+  unsupported IDs written externally are rejected when the application reads them.
   Cash-booking original references live in `bookingExternalReference`, identified
   by booking, origin namespace, reference type and exact case-sensitive value.
   Preserve original text and existing SEPA/instref fields; provider fingerprints

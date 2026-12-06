@@ -21,12 +21,13 @@ CREATE TABLE moneytransfer (
   executionDate TEXT CHECK (executionDate IS date(executionDate, '+0 days')),
   moneytransferStatus INTEGER NOT NULL,
   historyorder_id INTEGER,
+  createdAt TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')) CHECK (createdAt IS strftime('%Y-%m-%dT%H:%M:%f', createdAt, '+0 days')),
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE,
   FOREIGN KEY(recipient_id) REFERENCES recipient(id),
   FOREIGN KEY(historyorder_id) REFERENCES moneytransfer(id),
-  CHECK (moneytransferType BETWEEN 1 AND 6),
-  CHECK (moneytransferStatus BETWEEN 1 AND 11),
+  CHECK (moneytransferType > 0),
+  CHECK (moneytransferStatus > 0),
   CHECK (amountMinor > 0),
   CHECK (moneytransferType NOT IN (3, 4) OR executionDate IS NOT NULL));
 
@@ -65,8 +66,8 @@ CREATE TABLE moneytransferForeign (
   endToEndReference TEXT,
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(moneytransfer_id) REFERENCES moneytransfer(id) ON DELETE CASCADE,
-  CHECK (currency BETWEEN 1 AND 40),
-  CHECK (chargeBearer BETWEEN 1 AND 3));
+  CHECK (currency > 0),
+  CHECK (chargeBearer > 0));
 
 ;
 
@@ -90,16 +91,16 @@ CREATE TABLE moneytransferProtocol (
   protocolText TEXT,
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(moneytransfer_id) REFERENCES moneytransfer(id) ON DELETE CASCADE,
-  CHECK (moneytransferStatus BETWEEN 1 AND 11),
+  CHECK (moneytransferStatus > 0),
   CHECK (length(trim(bankOrderId)) > 0),
   CHECK (length(trim(hbciJobId)) > 0),
-  CHECK (sepaOrderStatus BETWEEN 1 AND 9),
-  CHECK (sepaCancellationCode BETWEEN 1 AND 4),
-  CHECK (resultStatus BETWEEN 1 AND 14),
+  CHECK (sepaOrderStatus > 0),
+  CHECK (sepaCancellationCode > 0),
+  CHECK (resultStatus > 0),
   CHECK (pinOk IN (0, 1)),
   CHECK (scaRequired IN (0, 1)),
   CHECK (vopRequired IN (0, 1)),
-  CHECK (vopResult BETWEEN 1 AND 4),
+  CHECK (vopResult > 0),
   CHECK (recipientNameCorrected IN (0, 1)));
 ;
 
@@ -113,7 +114,7 @@ CREATE TABLE moneytransferStandingorder (
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(moneytransfer_id) REFERENCES moneytransfer(id) ON DELETE CASCADE,
   CHECK (executionDay BETWEEN 1 AND 31),
-  CHECK (standingorderMode BETWEEN 1 AND 5));
+  CHECK (standingorderMode > 0));
 ;
 
 [SQL_SETUP_CREATE_INDEX_MONEYTRANSFER_PROTOCOL_TRANSFER]

@@ -31,6 +31,7 @@ import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.BankAccountBalanceSnapshot;
 import de.zft2.gbanking.db.dao.BankAccountIdentifier;
+import de.zft2.gbanking.db.dao.BankAccountLimit;
 import de.zft2.gbanking.db.dao.BankAccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.enu.AccountIdentifierType;
@@ -72,9 +73,29 @@ class DBControllerBankAccountTest extends DBControllerIntegrationBaseTest {
 		assertEquals(1, db.getBankAccountBalanceSnapshots(other.getId()).size());
 	}
 
+	@Test
+	void accountLimitsShouldOnlyRecordChanges() {
+		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		BankAccount other = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		LocalDateTime firstTime = LocalDateTime.of(2026, 12, 5, 10, 0);
+		BankAccountLimit daily = new BankAccountLimit("T", 100000, null, firstTime);
+		db.recordBankAccountLimit(account.getId(), daily);
+		db.recordBankAccountLimit(account.getId(), new BankAccountLimit("T", 100000, null, firstTime.plusDays(1)));
+		db.recordBankAccountLimit(other.getId(), daily);
+		assertEquals(List.of(daily), db.getBankAccountLimits(account.getId()));
+		BankAccountLimit period = new BankAccountLimit("Z", 100000, 30, firstTime.plusDays(2));
+		db.recordBankAccountLimit(account.getId(), period);
+		db.recordBankAccountLimit(account.getId(), daily);
+		assertEquals(List.of(daily, period, daily), db.getBankAccountLimits(account.getId()));
+		assertTrue(db.delete(account, null));
+		assertTrue(db.getBankAccountLimits(account.getId()).isEmpty());
+		assertEquals(List.of(daily), db.getBankAccountLimits(other.getId()));
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {
 			"INSERT INTO bankAccountBalanceSnapshot (account_id, amountMinor, balanceType, source, retrievedAt) VALUES (?, 0, 'READY', 'FINTS', '2026-12-05T10:00:00.000')",
+			"INSERT INTO bankAccountLimit (account_id, limitType, amountMinor, createdAt) VALUES (?, 'T', 100000, '2026-12-05T10:00:00.000')",
 			"INSERT INTO booking (account_id, amountMinor, updatedAt) VALUES (?, 0, strftime('%Y-%m-%dT%H:%M:%f', 'now'))",
 			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amountMinor, updatedAt) VALUES (?, 1, 1, 100, strftime('%Y-%m-%dT%H:%M:%f', 'now'))",
 			"INSERT INTO moneytransfer (account_id, moneytransferType, moneytransferStatus, amountMinor, updatedAt) VALUES (?, 1, 2, 100, strftime('%Y-%m-%dT%H:%M:%f', 'now'))",

@@ -24,14 +24,13 @@ CREATE TABLE bankAccount (
   bankName TEXT,
   blz TEXT,
   hbciAccountType INTEGER,
-  accountLimit TEXT,
   customerId TEXT ,
   ownerName TEXT,
   ownerName2 TEXT,
   country TEXT,
   creditorId TEXT,
-  isSEPAAccount REAL NOT NULL,
-  isOfflineAccount REAL NOT NULL,
+  isSEPAAccount INTEGER NOT NULL CHECK (isSEPAAccount IN (0, 1)),
+  isOfflineAccount INTEGER NOT NULL CHECK (isOfflineAccount IN (0, 1)),
   accountState INTEGER NOT NULL,
   closedAt TEXT CHECK (closedAt IS date(closedAt, '+0 days')),
   balanceMinor INTEGER CHECK (balanceMinor IS NULL OR typeof(balanceMinor) = 'integer'),
@@ -39,12 +38,10 @@ CREATE TABLE bankAccount (
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(bankAccess_id) REFERENCES bankAccess(id) ON DELETE SET NULL,
   FOREIGN KEY(parentAccount_id) REFERENCES bankAccount(id) ON DELETE SET NULL,
-  CHECK (accountType BETWEEN 1 AND 20),
-  CHECK (baseCurrency BETWEEN 1 AND 40),
-  CHECK (accountSource BETWEEN 1 AND 17),
-  CHECK (accountState BETWEEN 1 AND 3),
-  CHECK (isSEPAAccount IN (0, 1)),
-  CHECK (isOfflineAccount IN (0, 1)),
+  CHECK (accountType > 0),
+  CHECK (baseCurrency > 0),
+  CHECK (accountSource > 0),
+  CHECK (accountState > 0),
   CHECK (parentAccount_id <> id));
 ;
 
@@ -56,7 +53,7 @@ CREATE TABLE bankAccountIdentifiers (
   value TEXT NOT NULL COLLATE NOCASE,
   FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE,
   UNIQUE (account_id, propertyType, value),
-  CHECK (propertyType IN (1, 2)),
+  CHECK (propertyType > 0),
   CHECK (TRIM(value) <> ''));
 ;
 
@@ -70,7 +67,7 @@ CREATE TABLE bankAccountBalanceSnapshot (
   account_id INTEGER NOT NULL,
   amountMinor INTEGER NOT NULL CHECK (typeof(amountMinor) = 'integer'),
   balanceType TEXT NOT NULL CHECK (TRIM(balanceType) <> ''),
-  source TEXT NOT NULL CHECK (source IN ('FINTS', 'PAYPAL', 'ENABLEBANKING')),
+  source TEXT NOT NULL CHECK (TRIM(source) <> ''),
   bankDate TEXT CHECK (bankDate IS date(bankDate, '+0 days')),
   retrievedAt TEXT NOT NULL CHECK (retrievedAt IS strftime('%Y-%m-%dT%H:%M:%f', retrievedAt, '+0 days')),
   FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE);
@@ -78,6 +75,25 @@ CREATE TABLE bankAccountBalanceSnapshot (
 
 [SQL_SETUP_CREATE_INDEX_BANKACCOUNT_BALANCE_SNAPSHOT]
 CREATE INDEX idx_bankaccount_balance_snapshot ON bankAccountBalanceSnapshot(account_id, id);
+;
+
+[SQL_SETUP_DROP_BANKACCOUNT_LIMIT]
+DROP TABLE IF EXISTS bankAccountLimit;
+;
+
+[SQL_SETUP_CREATE_BANKACCOUNT_LIMIT]
+CREATE TABLE bankAccountLimit (
+  id INTEGER PRIMARY KEY,
+  account_id INTEGER NOT NULL,
+  limitType TEXT NOT NULL CHECK (length(limitType) = 1),
+  amountMinor INTEGER NOT NULL CHECK (typeof(amountMinor) = 'integer'),
+  days INTEGER CHECK (days IS NULL OR days > 0),
+  createdAt TEXT NOT NULL CHECK (createdAt IS strftime('%Y-%m-%dT%H:%M:%f', createdAt, '+0 days')),
+  FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE);
+;
+
+[SQL_SETUP_CREATE_INDEX_BANKACCOUNT_LIMIT]
+CREATE INDEX idx_bankaccount_limit ON bankAccountLimit(account_id, id);
 ;
 
 [SQL_SETUP_CREATE_BANKACCOUNT_RETRIEVAL_STATUS]
@@ -89,7 +105,7 @@ CREATE TABLE bankAccountRetrievalStatus (
   pendingBookingCount INTEGER NOT NULL,
   lastError TEXT,
   FOREIGN KEY(bankAccount_id) REFERENCES bankAccount(id) ON DELETE CASCADE,
-  CHECK (result BETWEEN 1 AND 4),
+  CHECK (result > 0),
   CHECK (newBookingCount >= 0),
   CHECK (pendingBookingCount >= 0));
 ;
@@ -117,6 +133,7 @@ BEFORE UPDATE OF baseCurrency ON bankAccount
 WHEN NEW.baseCurrency IS NOT OLD.baseCurrency
     AND (OLD.balanceMinor IS NOT NULL
       OR EXISTS (SELECT 1 FROM bankAccountBalanceSnapshot WHERE account_id = OLD.id)
+      OR EXISTS (SELECT 1 FROM bankAccountLimit WHERE account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM booking WHERE account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM moneytransfer WHERE account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM stockTransactionCashLeg WHERE account_id = OLD.id))

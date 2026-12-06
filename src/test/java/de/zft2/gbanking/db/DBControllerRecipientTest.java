@@ -98,9 +98,10 @@ class DBControllerRecipientTest extends DBControllerIntegrationBaseTest {
 	}
 
 	@Test
-	void recipientSchema_shouldContainDefaultFlagBeforeUpdatedAt() throws SQLException {
+	void recipientSchema_shouldContainDefaultFlagBeforeTimestamps() throws SQLException {
 
 		int defaultIndex = -1;
+		int createdAtIndex = -1;
 		int updatedAtIndex = -1;
 		int defaultNotNull = 0;
 		int columnIndex = 0;
@@ -112,6 +113,8 @@ class DBControllerRecipientTest extends DBControllerIntegrationBaseTest {
 				if ("isDefault".equals(columnName)) {
 					defaultIndex = columnIndex;
 					defaultNotNull = resultSet.getInt("notnull");
+				} else if ("createdAt".equals(columnName)) {
+					createdAtIndex = columnIndex;
 				} else if ("updatedAt".equals(columnName)) {
 					updatedAtIndex = columnIndex;
 				}
@@ -122,7 +125,8 @@ class DBControllerRecipientTest extends DBControllerIntegrationBaseTest {
 		assertTrue(defaultIndex >= 0);
 		assertTrue(updatedAtIndex >= 0);
 		assertEquals(1, defaultNotNull);
-		assertEquals(updatedAtIndex - 1, defaultIndex);
+		assertEquals(createdAtIndex - 1, defaultIndex);
+		assertEquals(updatedAtIndex - 1, createdAtIndex);
 	}
 
 	@Test

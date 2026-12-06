@@ -9,7 +9,7 @@ CREATE TABLE stockDataSource (
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   CHECK (TRIM(sourceCode) <> ''),
   CHECK (TRIM(sourceName) <> ''),
-  CHECK (sourceType BETWEEN 1 AND 5),
+  CHECK (sourceType > 0),
   CHECK (defaultPriority >= 0),
   CHECK (enabled IN (0, 1)));
 
@@ -71,7 +71,7 @@ CREATE TABLE stockImportBatch (
   CHECK (rawContentEncrypted IN (0, 1)),
   CHECK ((rawContent IS NULL AND rawContentEncoding IS NULL AND rawContentEncrypted = 0)
       OR (rawContent IS NOT NULL AND rawContentEncoding IS NOT NULL)),
-  CHECK (importStatus BETWEEN 1 AND 5),
+  CHECK (importStatus > 0),
   CHECK ((importStatus IN (1, 2) AND completedAt IS NULL)
       OR (importStatus IN (3, 4, 5) AND completedAt IS NOT NULL)));
 
@@ -100,7 +100,7 @@ CREATE TABLE stockImportRecord (
   CHECK (occurrenceNumber > 0),
   CHECK (TRIM(recordType) <> ''),
   CHECK (TRIM(fingerprint) <> ''),
-  CHECK (recordStatus BETWEEN 1 AND 5));
+  CHECK (recordStatus > 0));
 
 [SQL_SETUP_CREATE_TRIGGER_STOCK_IMPORT_BATCH_BLOCK_UPDATE]
 CREATE TRIGGER block_completed_stockimportbatch_update
@@ -281,18 +281,18 @@ CREATE TABLE stockSecurity (
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   CHECK (TRIM(name) <> ''),
   CHECK (LENGTH(domicileCountry) = 2),
-  CHECK (securityType BETWEEN 1 AND 30),
-  CHECK (defaultQuantityType BETWEEN 1 AND 2),
-  CHECK (defaultQuotationType BETWEEN 1 AND 3),
-  CHECK (defaultPriceBasis BETWEEN 1 AND 2),
+  CHECK (securityType > 0),
+  CHECK (defaultQuantityType > 0),
+  CHECK (defaultQuotationType > 0),
+  CHECK (defaultPriceBasis > 0),
   CHECK ((defaultQuotationType = 2
       AND defaultQuantityType = 2
       AND nominalCurrency IS NOT NULL
       AND defaultPriceBasis IS NOT NULL)
     OR (defaultQuotationType <> 2 AND defaultPriceBasis IS NULL)),
-  CHECK (securityState BETWEEN 1 AND 3),
-  CHECK (nominalCurrency BETWEEN 1 AND 40),
-  CHECK (defaultQuoteCurrency BETWEEN 1 AND 40));
+  CHECK (securityState > 0),
+  CHECK (nominalCurrency > 0),
+  CHECK (defaultQuoteCurrency > 0));
 
 [SQL_SETUP_CREATE_STOCK_SECURITY_IDENTIFIER]
 CREATE TABLE stockSecurityIdentifier (
@@ -308,7 +308,7 @@ CREATE TABLE stockSecurityIdentifier (
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(security_id) REFERENCES stockSecurity(id) ON DELETE CASCADE,
   FOREIGN KEY(source_id) REFERENCES stockDataSource(id),
-  CHECK (identifierType BETWEEN 1 AND 7),
+  CHECK (identifierType > 0),
   CHECK (TRIM(identifierValue) <> ''),
   CHECK (LENGTH(marketIdentifierCode) = 4),
   CHECK (identifierType <> 7 OR source_id IS NOT NULL),
@@ -349,14 +349,14 @@ CREATE TABLE stockSecurityInterestTerms (
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(security_id) REFERENCES stockSecurity(id) ON DELETE CASCADE,
   FOREIGN KEY(source_id) REFERENCES stockDataSource(id),
-  CHECK (interestType BETWEEN 1 AND 5),
+  CHECK (interestType > 0),
   CHECK ((interestType = 1 AND fixedRateE9 IS NOT NULL)
       OR (interestType <> 1 AND fixedRateE9 IS NULL)),
   CHECK ((interestType IN (2, 5) AND referenceRateName IS NOT NULL)
       OR interestType NOT IN (2, 5)),
   CHECK (floorRateE9 <= capRateE9),
   CHECK (paymentFrequencyPerYear IN (1, 2, 3, 4, 6, 12)),
-  CHECK (dayCountConvention BETWEEN 1 AND 6),
+  CHECK (dayCountConvention > 0),
   CHECK (exCouponDays >= 0));
 
 [SQL_SETUP_CREATE_STOCK_COUPON_PERIOD]
@@ -377,7 +377,7 @@ CREATE TABLE stockCouponPeriod (
   UNIQUE (security_id, accrualStart, accrualEnd),
   CHECK (accrualStart < accrualEnd),
   CHECK (paymentDate IS NULL OR accrualEnd <= paymentDate),
-  CHECK (rateStatus BETWEEN 1 AND 2));
+  CHECK (rateStatus > 0));
 
 [SQL_SETUP_CREATE_STOCK_SECURITY_FACTOR]
 CREATE TABLE stockSecurityFactor (
@@ -396,7 +396,7 @@ CREATE TABLE stockSecurityFactor (
   FOREIGN KEY(source_id) REFERENCES stockDataSource(id),
   FOREIGN KEY(importRecord_id) REFERENCES stockImportRecord(id),
   UNIQUE (security_id, factorType, effectiveAt, source_id),
-  CHECK (factorType BETWEEN 1 AND 3),
+  CHECK (factorType > 0),
   CHECK (factorE12 > 0),
   CHECK ((numerator IS NULL AND denominator IS NULL)
       OR (numerator IS NOT NULL AND denominator IS NOT NULL AND numerator > 0 AND denominator > 0)),
@@ -446,12 +446,12 @@ CREATE TABLE stockSecurityPrice (
   FOREIGN KEY(priceSource_id) REFERENCES stockSecurityPriceSource(id) ON DELETE RESTRICT,
   FOREIGN KEY(importRecord_id) REFERENCES stockImportRecord(id),
   FOREIGN KEY(supersedesPrice_id) REFERENCES stockSecurityPrice(id) ON DELETE RESTRICT,
-  CHECK (quotationType BETWEEN 1 AND 3),
-  CHECK (quoteCurrency BETWEEN 1 AND 40),
-  CHECK (priceBasis BETWEEN 1 AND 2),
+  CHECK (quotationType > 0),
+  CHECK (quoteCurrency > 0),
+  CHECK (priceBasis > 0),
   CHECK ((quotationType = 2 AND priceBasis IS NOT NULL)
       OR (quotationType <> 2 AND priceBasis IS NULL)),
-  CHECK (priceType BETWEEN 1 AND 6),
+  CHECK (priceType > 0),
   CHECK (volumeE9 >= 0),
   CHECK (deleted IN (0, 1)),
   CHECK (supersedesPrice_id <> id));
@@ -503,8 +503,8 @@ CREATE TABLE stockExchangeRateSource (
   FOREIGN KEY(source_id) REFERENCES stockDataSource(id),
   UNIQUE (source_id, baseCurrency, quoteCurrency),
   CHECK (baseCurrency <> quoteCurrency),
-  CHECK (baseCurrency BETWEEN 1 AND 40),
-  CHECK (quoteCurrency BETWEEN 1 AND 40),
+  CHECK (baseCurrency > 0),
+  CHECK (quoteCurrency > 0),
   CHECK (priority >= 0),
   CHECK (enabled IN (0, 1)));
 
@@ -572,10 +572,10 @@ CREATE TABLE stockPortfolioStatement (
   FOREIGN KEY(portfolio_id) REFERENCES stockPortfolio(id) ON DELETE CASCADE,
   FOREIGN KEY(source_id) REFERENCES stockDataSource(id),
   FOREIGN KEY(importRecord_id) REFERENCES stockImportRecord(id),
-  CHECK (statementStatus BETWEEN 1 AND 2),
+  CHECK (statementStatus > 0),
   CHECK ((reportedTotalValueMinor IS NULL AND reportedAccruedInterestMinor IS NULL AND valueCurrency IS NULL)
       OR valueCurrency IS NOT NULL),
-  CHECK (valueCurrency BETWEEN 1 AND 40));
+  CHECK (valueCurrency > 0));
 
 [SQL_SETUP_CREATE_INDEX_STOCK_PORTFOLIO_STATEMENT_REFERENCE]
 CREATE UNIQUE INDEX idx_stockportfoliostatement_reference
@@ -606,22 +606,22 @@ CREATE TABLE stockPortfolioStatementPosition (
   FOREIGN KEY(statement_id) REFERENCES stockPortfolioStatement(id) ON DELETE CASCADE,
   FOREIGN KEY(security_id) REFERENCES stockSecurity(id) ON DELETE RESTRICT,
   UNIQUE (statement_id, security_id, quantityType),
-  CHECK (quantityType BETWEEN 1 AND 2),
+  CHECK (quantityType > 0),
   CHECK ((reportedPriceE8 IS NULL AND priceCurrency IS NULL AND quotationType IS NULL AND priceBasis IS NULL)
       OR (reportedPriceE8 IS NOT NULL AND priceCurrency IS NOT NULL AND quotationType IS NOT NULL)),
   CHECK ((reportedAcquisitionPriceE8 IS NULL AND acquisitionPriceCurrency IS NULL)
       OR (reportedAcquisitionPriceE8 IS NOT NULL AND reportedAcquisitionPriceE8 > 0
           AND acquisitionPriceCurrency IS NOT NULL)),
-  CHECK (quotationType BETWEEN 1 AND 3),
-  CHECK (priceBasis BETWEEN 1 AND 2),
+  CHECK (quotationType > 0),
+  CHECK (priceBasis > 0),
   CHECK ((quotationType = 2 AND priceBasis IS NOT NULL)
       OR quotationType IS NULL
       OR (quotationType <> 2 AND priceBasis IS NULL)),
   CHECK ((reportedValueMinor IS NULL AND accruedInterestMinor IS NULL AND valueCurrency IS NULL)
       OR valueCurrency IS NOT NULL),
-  CHECK (priceCurrency BETWEEN 1 AND 40),
-  CHECK (acquisitionPriceCurrency BETWEEN 1 AND 40),
-  CHECK (valueCurrency BETWEEN 1 AND 40));
+  CHECK (priceCurrency > 0),
+  CHECK (acquisitionPriceCurrency > 0),
+  CHECK (valueCurrency > 0));
 
 [SQL_SETUP_CREATE_STOCK_PORTFOLIO_STATEMENT_SUB_BALANCE]
 CREATE TABLE stockPortfolioStatementSubBalance (
@@ -637,7 +637,7 @@ CREATE TABLE stockPortfolioStatementSubBalance (
   comment TEXT,
   createdAt TEXT NOT NULL CHECK (createdAt IS strftime('%Y-%m-%dT%H:%M:%f', createdAt, '+0 days')),
   FOREIGN KEY(statementPosition_id) REFERENCES stockPortfolioStatementPosition(id) ON DELETE CASCADE,
-  CHECK (qualifier BETWEEN 1 AND 5),
+  CHECK (qualifier > 0),
   CHECK (locked IN (0, 1)),
   CHECK (locked = 1 OR lockedUntil IS NULL),
   CHECK (custodyType IN (1, 2, 3, 4, 9)),
@@ -742,8 +742,8 @@ CREATE TABLE stockTransaction (
   FOREIGN KEY(reversalOfTransaction_id) REFERENCES stockTransaction(id) ON DELETE RESTRICT,
   FOREIGN KEY(reconciliationStatement_id) REFERENCES stockPortfolioStatement(id) ON DELETE RESTRICT,
   UNIQUE (id, portfolio_id),
-  CHECK (transactionType BETWEEN 1 AND 18),
-  CHECK (transactionStatus BETWEEN 1 AND 4),
+  CHECK (transactionType > 0),
+  CHECK (transactionStatus > 0),
   CHECK ((transactionStatus = 2 AND settledAt IS NOT NULL)
       OR (transactionStatus <> 2 AND settledAt IS NULL)),
   CHECK (settlementDueAt IS NULL OR tradeAt <= settlementDueAt),
@@ -806,18 +806,18 @@ CREATE TABLE stockTransactionSecurityLeg (
   FOREIGN KEY(security_id) REFERENCES stockSecurity(id) ON DELETE RESTRICT,
   UNIQUE (transaction_id, legNumber),
   CHECK (legNumber > 0),
-  CHECK (legRole BETWEEN 1 AND 4),
+  CHECK (legRole > 0),
   CHECK (legRole = 2 OR quantityE9 <> 0),
-  CHECK (quantityType BETWEEN 1 AND 2),
+  CHECK (quantityType > 0),
   CHECK ((priceE8 IS NULL AND priceCurrency IS NULL AND quotationType IS NULL AND priceBasis IS NULL)
       OR (priceE8 IS NOT NULL AND priceCurrency IS NOT NULL AND quotationType IS NOT NULL)),
-  CHECK (quotationType BETWEEN 1 AND 3),
-  CHECK (priceBasis BETWEEN 1 AND 2),
+  CHECK (quotationType > 0),
+  CHECK (priceBasis > 0),
   CHECK ((quotationType = 2 AND priceBasis IS NOT NULL)
       OR quotationType IS NULL
       OR (quotationType <> 2 AND priceBasis IS NULL)),
   CHECK (accruedInterestDays >= 0),
-  CHECK (priceCurrency BETWEEN 1 AND 40));
+  CHECK (priceCurrency > 0));
 
 [SQL_SETUP_CREATE_INDEX_STOCK_TRANSACTION_SECURITY_LEG_POSITION]
 CREATE INDEX idx_stocktransactionsecurityleg_position
@@ -842,9 +842,9 @@ CREATE TABLE stockTransactionCashLeg (
   FOREIGN KEY(exchangeRate_id) REFERENCES stockExchangeRate(id) ON DELETE RESTRICT,
   UNIQUE (transaction_id, legNumber),
   CHECK (legNumber > 0),
-  CHECK (legRole BETWEEN 1 AND 9),
+  CHECK (legRole > 0),
   CHECK (amountMinor <> 0),
-  CHECK (currency BETWEEN 1 AND 40));
+  CHECK (currency > 0));
 
 [SQL_SETUP_CREATE_INDEX_STOCK_TRANSACTION_CASH_LEG_BOOKING]
 CREATE INDEX idx_stocktransactioncashleg_booking
@@ -1400,7 +1400,7 @@ END;
 CREATE TABLE stockCorporateAction (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL CHECK (LENGTH(TRIM(name)) > 0),
-  actionType INTEGER NOT NULL CHECK (actionType BETWEEN 1 AND 4),
+  actionType INTEGER NOT NULL CHECK (actionType > 0),
   underlyingSecurity_id INTEGER NOT NULL REFERENCES stockSecurity(id),
   rightsSecurity_id INTEGER REFERENCES stockSecurity(id),
   targetSecurity_id INTEGER NOT NULL REFERENCES stockSecurity(id),
@@ -1409,7 +1409,7 @@ CREATE TABLE stockCorporateAction (
   ratioFromE9 INTEGER NOT NULL CHECK (typeof(ratioFromE9) = 'integer') CHECK (ratioFromE9 > 0),
   ratioToE9 INTEGER NOT NULL CHECK (typeof(ratioToE9) = 'integer') CHECK (ratioToE9 > 0),
   subscriptionPriceE8 INTEGER CHECK (subscriptionPriceE8 IS NULL OR typeof(subscriptionPriceE8) = 'integer') CHECK (subscriptionPriceE8 >= 0),
-  currency INTEGER NOT NULL CHECK (currency BETWEEN 1 AND 40),
+  currency INTEGER NOT NULL CHECK (currency > 0),
   effectiveDate TEXT NOT NULL CHECK (effectiveDate IS date(effectiveDate, '+0 days')),
   endDate TEXT CHECK (endDate IS date(endDate, '+0 days')) CHECK (endDate >= effectiveDate),
   oldNominalE8 INTEGER CHECK (oldNominalE8 IS NULL OR typeof(oldNominalE8) = 'integer') CHECK (oldNominalE8 > 0),
@@ -1426,7 +1426,7 @@ CREATE TABLE stockCorporateActionTransaction (
   action_id INTEGER NOT NULL REFERENCES stockCorporateAction(id),
   primaryRole INTEGER NOT NULL DEFAULT 1 CHECK (primaryRole = 1),
   booking_id INTEGER UNIQUE REFERENCES booking(id),
-  operation INTEGER NOT NULL CHECK (operation BETWEEN 1 AND 10),
+  operation INTEGER NOT NULL CHECK (operation > 0),
   basisAmountE8 INTEGER CHECK (basisAmountE8 IS NULL OR typeof(basisAmountE8) = 'integer') CHECK (basisAmountE8 >= 0),
   referenceQuantityE9 INTEGER NOT NULL CHECK (typeof(referenceQuantityE9) = 'integer') DEFAULT 0 CHECK (referenceQuantityE9 >= 0),
   externalGrossMinor INTEGER CHECK (externalGrossMinor IS NULL OR typeof(externalGrossMinor) = 'integer'),

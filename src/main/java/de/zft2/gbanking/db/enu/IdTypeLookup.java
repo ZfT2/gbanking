@@ -3,12 +3,7 @@ package de.zft2.gbanking.db.enu;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 public final class IdTypeLookup {
-
-	private static final Logger log = LogManager.getLogger(IdTypeLookup.class);
 
 	private IdTypeLookup() {
 	}
@@ -43,7 +38,7 @@ public final class IdTypeLookup {
 	public static <E extends Enum<E> & IdType> E forId(Class<E> enumClass, int id) {
 		IdType value = CACHE.get(enumClass).get(id);
 		if (value == null && id != 0) {
-			log.warn("Unknown dbStateId {} for enum {}", id, enumClass.getName());
+			throw new IllegalArgumentException("Unknown dbStateId " + id + " for enum " + enumClass.getName());
 		}
 		return enumClass.cast(value);
 	}

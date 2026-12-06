@@ -48,7 +48,6 @@ public class BankAccountMapper extends AbstractDaoMapper<BankAccount, Void> {
 		ps.setString(index++, bankAccount.getBankName());
 		ps.setString(index++, bankAccount.getBlz());
 		ps.setInt(index++, bankAccount.getHbciAccountType());
-		ps.setString(index++, bankAccount.getLimit());
 		ps.setString(index++, bankAccount.getCustomerid());
 		ps.setString(index++, bankAccount.getOwnerName());
 		ps.setString(index++, bankAccount.getOwnerName2());
@@ -104,7 +103,6 @@ public class BankAccountMapper extends AbstractDaoMapper<BankAccount, Void> {
 		account.setBankName(rs.getString(SqlFields.BANKNAME));
 		account.setBlz(rs.getString("blz"));
 		account.setHbciAccountType(rs.getInt("hbciAccountType"));
-		account.setLimit(rs.getString("accountLimit"));
 		account.setCustomerid(rs.getString("customerId"));
 		account.setOwnerName(rs.getString("ownerName"));
 		account.setOwnerName2(rs.getString("ownerName2"));

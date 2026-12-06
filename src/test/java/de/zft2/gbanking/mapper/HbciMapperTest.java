@@ -1,6 +1,7 @@
 package de.zft2.gbanking.mapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
@@ -13,9 +14,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.kapott.hbci.GV_Result.GVRKUms.UmsLine;
 import org.kapott.hbci.structures.Konto;
+import org.kapott.hbci.structures.Limit;
 import org.kapott.hbci.structures.Value;
 
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.BankAccountLimit;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingExternalReference;
 import de.zft2.gbanking.db.dao.enu.Currency;
@@ -56,6 +59,24 @@ class HbciMapperTest {
 		assertEquals(Currency.USD, booking.getFee().getCurrency());
 		assertEquals(Set.of(new BookingExternalReference("FINTS", "INSTITUTE_REFERENCE", " MiXeD "),
 				new BookingExternalReference("FINTS", "END_TO_END_ID", "e2e")), booking.getExternalReferences());
+	}
+
+	@Test
+	void mapKontoToBankAccount_shouldMapLimitInAccountCurrencyOnly() {
+		Konto konto = createKonto("0001");
+		konto.limit = new Limit();
+		konto.limit.type = Limit.TYPE_TIME;
+		konto.limit.days = 30;
+		konto.limit.value = new Value(new BigDecimal("1500.50"), "EUR");
+
+		BankAccountLimit limit = HbciMapper.mapKontoToBankAccount("Sparkasse", konto).getLimit();
+
+		assertEquals(List.of("Z", 150050L, 30), List.of(limit.limitType(), limit.amountMinor(), limit.days()));
+		konto.limit.type = Limit.TYPE_DAILY;
+		konto.limit.days = 0;
+		assertNull(HbciMapper.mapKontoToBankAccount("Sparkasse", konto).getLimit().days());
+		konto.limit.value = new Value(new BigDecimal("1500.50"), "USD");
+		assertNull(HbciMapper.mapKontoToBankAccount("Sparkasse", konto).getLimit());
 	}
 
 	@Test

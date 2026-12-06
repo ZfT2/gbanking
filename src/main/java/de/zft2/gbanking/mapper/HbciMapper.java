@@ -2,6 +2,7 @@ package de.zft2.gbanking.mapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,10 +12,12 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.kapott.hbci.GV_Result.GVRKUms.UmsLine;
 import org.kapott.hbci.structures.Konto;
+import org.kapott.hbci.structures.Limit;
 import org.kapott.hbci.structures.Value;
 
 import de.zft2.gbanking.cache.InstituteLookupCache;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.BankAccountLimit;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingAdditionalDetails;
 import de.zft2.gbanking.db.dao.BookingSepaDetails;
@@ -24,6 +27,7 @@ import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.Source;
+import de.zft2.gbanking.util.Amounts;
 import de.zft2.gbanking.util.TypeConverter;
 
 public class HbciMapper {
@@ -48,7 +52,7 @@ public class HbciMapper {
 		bankAccount.setBaseCurrency(BookingCurrencyMapper.baseCurrency(konto.curr));
 		bankAccount.setCustomerid(konto.customerid);
 		bankAccount.setIban(konto.iban);
-		bankAccount.setLimit(konto.limit != null ? konto.limit.toString() : null);
+		bankAccount.setLimit(mapLimit(konto.limit, bankAccount.getBaseCurrency()));
 		bankAccount.setOwnerName(konto.name);
 		bankAccount.setOwnerName2(konto.name2);
 		bankAccount.setNumber(konto.number);
@@ -68,6 +72,20 @@ public class HbciMapper {
 		bankAccount.setUpdatedAt(LocalDate.now(ZoneId.systemDefault()));
 
 		return bankAccount;
+	}
+
+	private static BankAccountLimit mapLimit(Limit limit, Currency accountCurrency) {
+		if (limit == null || limit.value == null || limit.type <= 0) {
+			return null;
+		}
+		String limitCurrency = limit.value.getCurr();
+		if (limitCurrency != null && !accountCurrency.name().equalsIgnoreCase(limitCurrency)) {
+			log.warn("Ignoring account limit in currency {} for account currency {}.", limitCurrency, accountCurrency);
+			return null;
+		}
+		return new BankAccountLimit(String.valueOf((char) limit.type),
+				Amounts.toMinorUnits(limit.value.getBigDecimalValue(), accountCurrency),
+				limit.days > 0 ? limit.days : null, LocalDateTime.now());
 	}
 
 	private static int parseHbciAccountType(String accountType) {

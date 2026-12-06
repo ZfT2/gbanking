@@ -23,6 +23,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.kapott.hbci.GV.HBCIJob;
 import org.kapott.hbci.GV_Result.GVRWPDepotList;
 import org.kapott.hbci.GV_Result.GVRWPDepotList.Entry;
@@ -161,6 +162,23 @@ class StockPortfolioFinTsServiceTest extends DBControllerIntegrationBaseTest {
 		assertEquals(1, changedResult.adjustmentCount());
 		assertEquals(new BigDecimal("7"), new StockPortfolioService().getPositions(portfolio.portfolioId()).get(0).quantity());
 		assertEquals(2, db.getAll(StockPortfolioStatement.class).size());
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 0, 99 })
+	void shouldImportStatementWithMissingOrUnknownCustodyType(int custodyCode) {
+		BankAccount depot = createAccount("FinTS-Depot", AccountType.DEPOT);
+		BankAccount settlement = createAccount("Girokonto", AccountType.CURRENT_ACCOUNT);
+		StockPortfolioFinTsService service = new StockPortfolioFinTsService();
+		PortfolioSummary portfolio = service.ensurePortfolio(depot.getId(), settlement.getId());
+		Entry statement = createStatement(BigDecimal.TEN, STATEMENT_DATE);
+		statement.getEntries()[0].getEntries()[0].verwahrung = custodyCode;
+
+		var result = service.persistPortfolioStatement(portfolio.portfolioId(), depot, statement);
+
+		assertTrue(result.successful());
+		assertNull(db.getAll(StockPortfolioStatementSubBalance.class).get(0).getCustodyType());
+		assertEquals(StockStatementStatus.FINAL, db.getAll(StockPortfolioStatement.class).get(0).getStatementStatus());
 	}
 
 	private void assertCustodyTypeStorage() throws java.sql.SQLException {

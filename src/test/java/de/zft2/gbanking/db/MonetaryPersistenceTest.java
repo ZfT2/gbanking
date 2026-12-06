@@ -33,6 +33,18 @@ import de.zft2.gbanking.testdata.TestDataFactory;
 class MonetaryPersistenceTest extends DBControllerIntegrationBaseTest {
 
 	@ParameterizedTest
+	@ValueSource(strings = { "999", "invalid" })
+	void translatesInvalidCurrencyIdsToSqlErrors(String currencyId) throws Exception {
+		for (String function : List.of("gb_money_minor", "gb_money_match_minor", "gb_money_decimal")) {
+			try (var statement = DBController.getConnection().prepareStatement("SELECT " + function + "('1', ?)")) {
+				statement.setString(1, currencyId);
+				SQLException exception = assertThrows(SQLException.class, () -> statement.executeQuery());
+				assertTrue(exception.getMessage().contains("Ungültiger oder nicht exakt darstellbarer Geldwert."));
+			}
+		}
+	}
+
+	@ParameterizedTest
 	@CsvSource({"EUR, 92233720368547758.07", "EUR, -92233720368547758.08", "EUR, -0.01", "JPY, -9223372036854775808"})
 	void preservesMoneyAtIntegerLimitsAndDistinguishesMissingBalance(Currency currency, String value) throws Exception {
 		BankAccount account = account(currency);

@@ -13,10 +13,10 @@ CREATE TABLE recipient (
   bank TEXT,
   source INTEGER NOT NULL,
   note TEXT,
-  isDefault REAL NOT NULL DEFAULT 0,
+  isDefault INTEGER NOT NULL DEFAULT 0 CHECK (isDefault IN (0, 1)),
+  createdAt TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')) CHECK (createdAt IS strftime('%Y-%m-%dT%H:%M:%f', createdAt, '+0 days')),
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
-  CHECK (source BETWEEN 1 AND 17),
-  CHECK (isDefault IN (0, 1)),
+  CHECK (source > 0),
   CHECK(COALESCE(name, iban, bic, accountnumber, blz, bank) IS NOT NULL));
 ;
 

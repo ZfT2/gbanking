@@ -539,6 +539,9 @@ public class BankAccessService extends AbstractDbService {
 			}
 			result &= dbController.insertOrUpdate(bankAccount) != null;
 			result &= dbController.insertBusinessCases(bankAccount);
+			if (bankAccount.getLimit() != null && bankAccount.getId() > 0) {
+				dbController.recordBankAccountLimit(bankAccount.getId(), bankAccount.getLimit());
+			}
 		}
 
 		log.info("Saved accounts for bank access id {}, success={}", bankAccess.getId(), result);

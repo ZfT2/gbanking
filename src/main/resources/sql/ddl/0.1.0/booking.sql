@@ -61,6 +61,7 @@ CREATE TABLE booking (
    categoryRule_id INTEGER,
    autoRebookingRule_id INTEGER,
    splitRule_id INTEGER,
+   createdAt TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')) CHECK (createdAt IS strftime('%Y-%m-%dT%H:%M:%f', createdAt, '+0 days')),
    updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(account_id) REFERENCES bankAccount(id) ON DELETE CASCADE,
    FOREIGN KEY(parentBooking_id) REFERENCES booking(id) ON DELETE CASCADE,
@@ -71,8 +72,8 @@ CREATE TABLE booking (
    FOREIGN KEY(crossBooking_id) REFERENCES booking(id) ON DELETE SET NULL,
    FOREIGN KEY(splitRule_id) REFERENCES ruleAutoSplit(id) ON DELETE SET NULL,
    FOREIGN KEY(autoRebookingRule_id) REFERENCES ruleAutoRebooking(id) ON DELETE SET NULL,
-   CHECK (bookingType BETWEEN 1 AND 9),
-   CHECK (bookingSource BETWEEN 1 AND 17),
+   CHECK (bookingType > 0),
+   CHECK (bookingSource > 0),
    CHECK (parentBooking_id <> id),
    CHECK (splitRule_id IS NULL OR parentBooking_id IS NOT NULL),
    CHECK (crossBooking_id <> id));
@@ -176,7 +177,7 @@ CREATE TABLE bookingAdditionalForeigncurrency (
    exchangeRateToBaseCurrency TEXT NOT NULL CHECK (typeof(exchangeRateToBaseCurrency) = 'text'),
    updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE,
-   CHECK (foreignCurrency BETWEEN 1 AND 40));
+   CHECK (foreignCurrency > 0));
 
 ;
 
@@ -188,7 +189,7 @@ CREATE TABLE bookingAdditionalFee (
    currency INTEGER NOT NULL,
    updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
    FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE,
-   CHECK (currency BETWEEN 1 AND 40));
+   CHECK (currency > 0));
 
 ;
 

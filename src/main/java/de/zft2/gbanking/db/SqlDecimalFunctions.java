@@ -57,7 +57,7 @@ final class SqlDecimalFunctions extends Function {
 			}
 			case DECIMAL -> result(Amounts.fromMinorUnits(Long.parseLong(first), currency()).toPlainString());
 			}
-		} catch (NumberFormatException | GBankingException exception) {
+		} catch (IllegalArgumentException | GBankingException exception) {
 			throw new SQLException("Ungültiger oder nicht exakt darstellbarer Geldwert.", exception);
 		}
 	}

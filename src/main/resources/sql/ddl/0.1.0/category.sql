@@ -12,6 +12,7 @@ CREATE TABLE category (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
   parent_id INTEGER,
+  createdAt TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')) CHECK (createdAt IS strftime('%Y-%m-%dT%H:%M:%f', createdAt, '+0 days')),
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   FOREIGN KEY(parent_id) REFERENCES category(id) ON DELETE CASCADE,
   CHECK (length(trim(name)) > 0),

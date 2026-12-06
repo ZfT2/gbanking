@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
@@ -52,12 +53,12 @@ class DaoEnumMappingTest {
 	}
 
 	@Test
-	void idTypeEnums_shouldReturnNullForUnknownIds() {
-		assertNull(AccountIdentifierType.forInt(99));
-		assertNull(AccountRetrievalStatus.forInt(99));
-		assertNull(AccountState.forInt(99));
-		assertNull(ParameterDataType.forInt(99));
-		assertNull(TanProcedure.forInt(99));
+	void idTypeEnums_shouldRejectUnknownIds() {
+		assertThrows(IllegalArgumentException.class, () -> AccountIdentifierType.forInt(99));
+		assertThrows(IllegalArgumentException.class, () -> AccountRetrievalStatus.forInt(99));
+		assertThrows(IllegalArgumentException.class, () -> AccountState.forInt(99));
+		assertThrows(IllegalArgumentException.class, () -> ParameterDataType.forInt(99));
+		assertThrows(IllegalArgumentException.class, () -> TanProcedure.forInt(99));
 	}
 
 	@Test

@@ -29,6 +29,7 @@ import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.BankAccountBalanceSnapshot;
 import de.zft2.gbanking.db.dao.BankAccountIdentifier;
+import de.zft2.gbanking.db.dao.BankAccountLimit;
 import de.zft2.gbanking.db.dao.BankAccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BusinessCase;
@@ -221,6 +222,45 @@ public class DBController extends DbExecutor {
 		statement.setString(4, snapshot.source());
 		statement.setString(5, TypeConverter.toDateString(snapshot.bankDate()));
 		statement.setString(6, TypeConverter.toDateTimeString(snapshot.retrievedAt()));
+	}
+
+	public List<BankAccountLimit> getBankAccountLimits(int accountId) {
+		return withDbAccess(() -> {
+			try {
+				return jdbc().query(DaoSqlStatements.dml("SQL_SELECT_BANKACCOUNT_LIMITS"),
+						statement -> statement.setInt(1, accountId), rows -> {
+							List<BankAccountLimit> limits = new ArrayList<>();
+							while (rows.next()) {
+								int dayValue = rows.getInt("days");
+								Integer days = rows.wasNull() ? null : dayValue;
+								limits.add(new BankAccountLimit(rows.getString("limitType"), rows.getLong("amountMinor"),
+										days, TypeConverter.toLocalDateTime(rows.getString("createdAt"))));
+							}
+							return limits;
+						});
+			} catch (SQLException | RuntimeException exception) {
+				throw databaseReadFailure("Error reading bank account limits", exception);
+			}
+		});
+	}
+
+	/**
+	 * Appends the limit to the account's limit history unless it equals the latest recorded limit.
+	 */
+	public void recordBankAccountLimit(int accountId, BankAccountLimit limit) {
+		withDbTransaction(() -> {
+			try {
+				jdbc().update(DaoSqlStatements.dml("SQL_INSERT_BANKACCOUNT_LIMIT_IF_CHANGED"), statement -> {
+					statement.setInt(1, accountId);
+					statement.setString(2, limit.limitType());
+					statement.setLong(3, limit.amountMinor());
+					statement.setObject(4, limit.days());
+					statement.setString(5, TypeConverter.toDateTimeString(limit.createdAt()));
+				});
+			} catch (SQLException exception) {
+				throw new GBankingException("Error saving bank account limit", exception);
+			}
+		});
 	}
 
 	public List<BankAccountIdentifier> getBankAccountIdentifiers(int bankAccountId) {

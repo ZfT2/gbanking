@@ -24,7 +24,7 @@ CREATE TABLE parameterData (
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
   UNIQUE (pdType, pdKey),
   CHECK (TRIM(pdKey) <> ''),
-  CHECK (pdType BETWEEN 1 AND 2));
+  CHECK (pdType > 0));
 
 [SQL_SETUP_CREATE_BANKACCESS_PARAMETERDATA]
 CREATE TABLE bankAccess_parameterData (

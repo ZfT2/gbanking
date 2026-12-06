@@ -11,7 +11,7 @@ CREATE TABLE ruleAutoSplitItem (
   id INTEGER PRIMARY KEY,
   ruleAutoSplit_id INTEGER NOT NULL,
   position INTEGER NOT NULL CHECK (position > 0),
-  amountType INTEGER NOT NULL CHECK (amountType BETWEEN 0 AND 3),
+  amountType INTEGER NOT NULL CHECK (amountType >= 0),
   amountValue TEXT CHECK (amountValue IS NULL OR typeof(amountValue) = 'text'),
   regexGroup TEXT,
   category_id INTEGER,

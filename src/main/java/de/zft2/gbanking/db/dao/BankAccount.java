@@ -31,7 +31,7 @@ public class BankAccount extends Dao implements Serializable, Account<Booking> {
 	private String bankName;
 	private String blz;
 	private int hbciAccountType;
-	private String accountLimit;
+	private transient BankAccountLimit accountLimit;
 	private String customerid;
 	private String ownerName;
 	private String ownerName2;
@@ -209,11 +209,14 @@ public class BankAccount extends Dao implements Serializable, Account<Booking> {
 		this.hbciAccountType = hbciAccountType;
 	}
 
-	public String getLimit() {
+	/**
+	 * Latest limit reported by the bank; persisted as history in {@code bankAccountLimit}, not loaded with the account.
+	 */
+	public BankAccountLimit getLimit() {
 		return accountLimit;
 	}
 
-	public void setLimit(String limit) {
+	public void setLimit(BankAccountLimit limit) {
 		this.accountLimit = limit;
 	}
 

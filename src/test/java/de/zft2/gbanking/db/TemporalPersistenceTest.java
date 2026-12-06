@@ -69,6 +69,31 @@ class TemporalPersistenceTest extends DBControllerIntegrationBaseTest {
 		assertEquals(createdAt, db.getById(BankAccount.class, account.getId()).getCreatedAt());
 	}
 
+	@Test
+	void setsCreatedAtOnInsertKeepsItOnUpdateAndRejectsNonBooleanFlags() throws Exception {
+		int accountId = db.insertOrUpdate(TestDataFactory.createSampleAccount(null)).getId();
+		Booking booking = TestDataFactory.createSampleBooking(accountId);
+		booking.setSource(Source.MANUELL);
+		db.insertOrUpdate(booking);
+		String query = "SELECT createdAt FROM booking WHERE id = " + booking.getId();
+		try (var statement = DBController.getConnection().createStatement()) {
+			String createdAt;
+			try (var rows = statement.executeQuery(query)) {
+				assertTrue(rows.next());
+				createdAt = rows.getString(1);
+			}
+			assertTrue(createdAt.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}"), createdAt);
+			booking.setPurpose("Edited");
+			db.insertOrUpdate(booking);
+			try (var rows = statement.executeQuery(query)) {
+				assertTrue(rows.next());
+				assertEquals(createdAt, rows.getString(1));
+			}
+			assertThrows(SQLException.class, () -> statement.executeUpdate(
+					"UPDATE bankAccount SET isOfflineAccount = 2 WHERE id = " + accountId));
+		}
+	}
+
 	@ParameterizedTest
 	@CsvSource({
 			"dateBooking, 2025-02-29",
@@ -77,7 +102,8 @@ class TemporalPersistenceTest extends DBControllerIntegrationBaseTest {
 			"updatedAt, 2026-01-01T00:00:00",
 			"updatedAt, 2026-02-29T00:00:00.000",
 			"updatedAt, 2026-01-01T00:00:00.0001",
-			"updatedAt, 2026-01-01T24:00:00.000"
+			"updatedAt, 2026-01-01T24:00:00.000",
+			"createdAt, 2026-01-01T00:00:00"
 	})
 	void rejectsInvalidCalendarValuesAndNoncanonicalFormatsInDirectSql(String column, String value) throws Exception {
 		int accountId = db.insertOrUpdate(TestDataFactory.createSampleAccount(null)).getId();

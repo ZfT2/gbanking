@@ -24,42 +24,47 @@ VALUES (900000, '940', NULL, 0);
 [SQL_DEMO_INSERT_BANK_ACCOUNTS]
 INSERT INTO bankAccount (
     id, bankAccess_id, parentAccount_id, providerAccountId, accountName, baseCurrency, accountType, accountSource,
-    iban, bic, number, subNumber, bankName, blz, hbciAccountType, accountLimit,
+    iban, bic, number, subNumber, bankName, blz, hbciAccountType,
     customerId, ownerName, ownerName2, country, creditorId, isSEPAAccount,
     isOfflineAccount, accountState, balanceMinor, createdAt, updatedAt
 ) VALUES
     (900001, 900000, NULL, NULL, 'Girokonto Demo', 1, 1, 1,
-     'DE93999999990000000001', 'DEMODEFFXXX', '0000000001', '00', 'DemoBank', '99999999', 1, '1000.00',
+     'DE93999999990000000001', 'DEMODEFFXXX', '0000000001', '00', 'DemoBank', '99999999', 1,
      'demo.customer', 'Max Mustermann', NULL, 'DE', NULL, 1, 0, 1, 486035,
      '2026-01-01T09:00:00.000', '2026-06-30T18:00:00.000'),
     (900002, 900000, NULL, NULL, 'Tagesgeld Reserve', 1, 2, 1,
-     'DE66999999990000000002', 'DEMODEFFXXX', '0000000002', '00', 'DemoBank', '99999999', 10, '0.00',
+     'DE66999999990000000002', 'DEMODEFFXXX', '0000000002', '00', 'DemoBank', '99999999', 10,
      'demo.customer', 'Max Mustermann', NULL, 'DE', NULL, 1, 0, 1, 635475,
      '2026-01-01T09:00:00.000', '2026-06-30T18:00:00.000'),
     (900003, 900000, 900001, NULL, 'Kreditkarte Demo', 1, 10, 1,
-     'DE39999999990000000003', 'DEMODEFFXXX', '0000000003', '00', 'DemoBank', '99999999', 30, '2500.00',
+     'DE39999999990000000003', 'DEMODEFFXXX', '0000000003', '00', 'DemoBank', '99999999', 30,
      'demo.customer', 'Max Mustermann', NULL, 'DE', NULL, 0, 0, 1, -64240,
      '2026-01-01T09:00:00.000', '2026-06-30T18:00:00.000'),
     (900004, NULL, NULL, NULL, 'Haushaltskasse', 1, 13, 5,
-     NULL, NULL, 'BAR-DEMO', NULL, NULL, NULL, 0, '0.00',
+     NULL, NULL, 'BAR-DEMO', NULL, NULL, NULL, 0,
      NULL, 'Max Mustermann', NULL, 'DE', NULL, 0, 1, 1, 25000,
      '2026-01-01T09:00:00.000', '2026-06-30T18:00:00.000'),
     (900005, NULL, NULL, NULL, 'Demo-Depot Wachstum', 1, 16, 5,
-     NULL, NULL, 'DEPOT-DEMO-01', NULL, 'Demo Broker', NULL, 0, '0.00',
+     NULL, NULL, 'DEPOT-DEMO-01', NULL, 'Demo Broker', NULL, 0,
      NULL, 'Max Mustermann', NULL, 'DE', NULL, 0, 1, 1, NULL,
      '2026-01-01T09:00:00.000', '2026-06-30T18:00:00.000'),
     (900006, NULL, NULL, NULL, 'Verrechnung Wachstum', 1, 12, 5,
-     NULL, NULL, 'VERRECHNUNG-DEMO-01', NULL, 'Demo Broker', NULL, 0, '0.00',
+     NULL, NULL, 'VERRECHNUNG-DEMO-01', NULL, 'Demo Broker', NULL, 0,
      NULL, 'Max Mustermann', NULL, 'DE', NULL, 0, 1, 1, 1000000,
      '2026-01-01T09:00:00.000', '2026-06-30T18:00:00.000'),
     (900007, NULL, NULL, NULL, 'Demo-Depot Nachhaltig', 1, 16, 5,
-     NULL, NULL, 'DEPOT-DEMO-02', NULL, 'Demo Broker', NULL, 0, '0.00',
+     NULL, NULL, 'DEPOT-DEMO-02', NULL, 'Demo Broker', NULL, 0,
      NULL, 'Max Mustermann', NULL, 'DE', NULL, 0, 1, 1, NULL,
      '2026-01-01T09:00:00.000', '2026-06-30T18:00:00.000'),
     (900008, NULL, NULL, NULL, 'Verrechnung Nachhaltig', 1, 12, 5,
-     NULL, NULL, 'VERRECHNUNG-DEMO-02', NULL, 'Demo Broker', NULL, 0, '0.00',
+     NULL, NULL, 'VERRECHNUNG-DEMO-02', NULL, 'Demo Broker', NULL, 0,
      NULL, 'Max Mustermann', NULL, 'DE', NULL, 0, 1, 1, 750000,
      '2026-01-01T09:00:00.000', '2026-06-30T18:00:00.000');
+
+[SQL_DEMO_INSERT_BANK_ACCOUNT_LIMITS]
+INSERT INTO bankAccountLimit (account_id, limitType, amountMinor, days, createdAt)
+VALUES (900001, 'T', 100000, NULL, '2026-01-01T09:00:00.000'),
+    (900003, 'M', 250000, NULL, '2026-01-01T09:00:00.000');
 
 [SQL_DEMO_INSERT_BANK_ACCOUNT_IDENTIFIERS]
 INSERT INTO bankAccountIdentifiers (id, account_id, propertyType, value) VALUES

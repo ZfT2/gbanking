@@ -97,7 +97,7 @@ class StockPersistenceTest extends DBControllerIntegrationBaseTest {
 		db.insertOrUpdate(security);
 		assertEquals(StockSecurityType.UNKNOWN, db.getById(StockSecurity.class, security.getId()).getSecurityType());
 		try (var statement = DBController.getConnection().createStatement()) {
-			for (int invalid : List.of(0, 31)) {
+			for (int invalid : List.of(0, -1)) {
 				assertThrows(java.sql.SQLException.class, () -> statement.executeUpdate(
 						"UPDATE stockSecurity SET securityType = " + invalid + " WHERE id = " + security.getId()));
 			}

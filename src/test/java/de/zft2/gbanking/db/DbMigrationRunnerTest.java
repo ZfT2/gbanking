@@ -140,7 +140,7 @@ class DbMigrationRunnerTest {
 	void baselineStatements_shouldContainUrgentTransferSchema() {
 		List<String> baselineStatements = SqlTemplateRepository.getBaselineStatements();
 
-		assertTrue(baselineStatements.stream().anyMatch(statement -> statement.contains("moneytransferType BETWEEN 1 AND 6")));
+		assertTrue(baselineStatements.stream().anyMatch(statement -> statement.contains("moneytransferType > 0")));
 		assertTrue(baselineStatements.stream().anyMatch(statement -> statement.contains("CREATE TABLE moneytransferForeign")));
 		assertTrue(baselineStatements.stream().anyMatch(statement -> statement.contains("moneytransfer_id INTEGER NOT NULL UNIQUE")));
 		assertFalse(baselineStatements.stream().anyMatch(statement -> statement.contains("idx_moneytransferforeign_moneytransfer_id")));

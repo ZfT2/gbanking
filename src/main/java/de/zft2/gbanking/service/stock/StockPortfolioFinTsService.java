@@ -367,10 +367,19 @@ public class StockPortfolioFinTsService extends AbstractDbService {
 			target.setLocked(source.locked);
 			target.setLockedUntil(source.locked ? toLocalDate(source.lockeduntil) : null);
 			target.setCustodyCountry(normalizeCountry(source.country));
-			target.setCustodyType(StockCustodyType.forInt(source.verwahrung));
+			target.setCustodyType(mapCustodyType(source.verwahrung));
 			target.setCustodyPlace(trimToNull(source.lager));
 			target.setComment(trimToNull(source.comment));
 			dbController.insertOrUpdate(target);
+		}
+	}
+
+	private static StockCustodyType mapCustodyType(int code) {
+		try {
+			return StockCustodyType.forInt(code);
+		} catch (IllegalArgumentException exception) {
+			log.warn("Unknown MT535 custody code {}; leaving custody type unset.", code);
+			return null;
 		}
 	}
 

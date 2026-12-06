@@ -2,11 +2,10 @@
 CREATE TABLE bankAccess (
   id INTEGER PRIMARY KEY,
   bankName TEXT NOT NULL,
-  active REAL NOT NULL,
+  active INTEGER NOT NULL CHECK (active IN (0, 1)),
   accessType INTEGER NOT NULL DEFAULT 1,
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
-  CHECK (accessType BETWEEN 1 AND 3),
-  CHECK (active IN (0, 1)));
+  CHECK (accessType > 0));
 ;
 
 [SQL_SETUP_CREATE_BANKACCESS_FINTS]
@@ -25,8 +24,8 @@ CREATE TABLE bankAccessFints (
   updVersion TEXT NOT NULL,
   hbciFilterType INTEGER,
   FOREIGN KEY(bankAccess_id) REFERENCES bankAccess(id) ON DELETE CASCADE,
-  CHECK (tanProcedure BETWEEN 2 AND 20),
-  CHECK (hbciFilterType BETWEEN 1 AND 2));
+  CHECK (tanProcedure >= 2),
+  CHECK (hbciFilterType > 0));
 ;
 
 [SQL_SETUP_CREATE_BANKACCESS_TAN_MECHANISM]
@@ -62,7 +61,7 @@ CREATE TABLE psd2ClientConfiguration (
   callbackPrivateKeyPkcs8 BLOB,
   callbackCertificate BLOB,
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
-  CHECK (clientMode BETWEEN 1 AND 2));
+  CHECK (clientMode > 0));
 ;
 
 [SQL_SETUP_CREATE_BANKACCESS_ENABLEBANKING]

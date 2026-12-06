@@ -6,23 +6,23 @@ WHERE (ba.iban = ? OR ba.number = ?);
 [SQL_SELECT_ALL_BANKACCOUNTS]
 SELECT ba.id, ba.bankAccess_id, ba.parentAccount_id, ba.providerAccountId, ba.accountName, ba.baseCurrency,
   ba.accountType, ba.accountSource, ba.iban, ba.bic, ba.number, ba.subNumber, ba.bankName, ba.blz,
-  ba.hbciAccountType, ba.accountLimit, ba.customerId, ba.ownerName, ba.ownerName2, ba.country,
+  ba.hbciAccountType, ba.customerId, ba.ownerName, ba.ownerName2, ba.country,
   ba.creditorId, ba.isSepaAccount, ba.isOfflineAccount, ba.accountState, ba.closedAt, ba.balanceMinor, ba.createdAt, ba.updatedAt
 FROM bankAccount ba
 ORDER BY ba.bankAccess_id, ba.id;
 
 [SQL_SELECT_ALL_ONLINE_BANKACCOUNTS]
-SELECT ba.id, ba.bankAccess_id, ba.parentAccount_id, ba.providerAccountId, ba.accountName, ba.baseCurrency, ba.accountType, ba.accountSource, ba.iban, ba.bic, ba.number, ba.subNumber, ba.bankName, ba.blz, ba.hbciAccountType, ba.accountLimit, ba.customerId, ba.ownerName, ba.ownerName2, ba.country, ba.creditorId, ba.isSepaAccount, ba.isOfflineAccount, ba.accountState, ba.closedAt, ba.balanceMinor, ba.createdAt, ba.updatedAt
+SELECT ba.id, ba.bankAccess_id, ba.parentAccount_id, ba.providerAccountId, ba.accountName, ba.baseCurrency, ba.accountType, ba.accountSource, ba.iban, ba.bic, ba.number, ba.subNumber, ba.bankName, ba.blz, ba.hbciAccountType, ba.customerId, ba.ownerName, ba.ownerName2, ba.country, ba.creditorId, ba.isSepaAccount, ba.isOfflineAccount, ba.accountState, ba.closedAt, ba.balanceMinor, ba.createdAt, ba.updatedAt
 FROM bankAccount ba, bankAccess bc
 WHERE bc.id = ba.bankAccess_id;
 
 [SQL_INSERT_BANKACCOUNT]
-INSERT INTO bankAccount (bankAccess_id, parentAccount_id, providerAccountId, accountName, baseCurrency, accountType, accountSource, iban, bic, number, subNumber, bankName, blz, hbciAccountType, accountLimit, customerId, ownerName, ownerName2, country, creditorId, isSEPAAccount, isOfflineAccount, accountState, closedAt, balanceMinor, createdAt, updatedAt)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, gb_money_minor(?25, ?5), ?26, ?27);
+INSERT INTO bankAccount (bankAccess_id, parentAccount_id, providerAccountId, accountName, baseCurrency, accountType, accountSource, iban, bic, number, subNumber, bankName, blz, hbciAccountType, customerId, ownerName, ownerName2, country, creditorId, isSEPAAccount, isOfflineAccount, accountState, closedAt, balanceMinor, createdAt, updatedAt)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, gb_money_minor(?24, ?5), ?25, ?26);
 
 [SQL_UPDATE_BANKACCOUNT]
 UPDATE bankAccount 
-SET bankAccess_id = ?1, parentAccount_id = ?2, providerAccountId = ?3, accountName = ?4, baseCurrency = ?5, accountType = ?6, accountSource = ?7, iban = ?8, bic = ?9, number = ?10, subNumber = ?11, bankName = ?12, blz = ?13, hbciAccountType = ?14, accountLimit = ?15, customerId = ?16, ownerName = ?17, ownerName2 = ?18, country = ?19, creditorId = ?20, isSEPAAccount = ?21, isOfflineAccount = ?22, accountState = ?23, closedAt = ?24, balanceMinor = gb_money_minor(?25, ?5), updatedAt = ?26
+SET bankAccess_id = ?1, parentAccount_id = ?2, providerAccountId = ?3, accountName = ?4, baseCurrency = ?5, accountType = ?6, accountSource = ?7, iban = ?8, bic = ?9, number = ?10, subNumber = ?11, bankName = ?12, blz = ?13, hbciAccountType = ?14, customerId = ?15, ownerName = ?16, ownerName2 = ?17, country = ?18, creditorId = ?19, isSEPAAccount = ?20, isOfflineAccount = ?21, accountState = ?22, closedAt = ?23, balanceMinor = gb_money_minor(?24, ?5), updatedAt = ?25
 WHERE id = ?;
 
 [SQL_UPDATE_BANKACCOUNT_SOURCE]
@@ -45,6 +45,18 @@ WHERE id = (SELECT MAX(id) FROM bankAccountBalanceSnapshot WHERE account_id = ?1
 [SQL_INSERT_BANKACCOUNT_BALANCE_SNAPSHOT]
 INSERT INTO bankAccountBalanceSnapshot (account_id, amountMinor, balanceType, source, bankDate, retrievedAt)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6);
+
+[SQL_SELECT_BANKACCOUNT_LIMITS]
+SELECT limitType, amountMinor, days, createdAt
+FROM bankAccountLimit WHERE account_id = ? ORDER BY id;
+
+[SQL_INSERT_BANKACCOUNT_LIMIT_IF_CHANGED]
+INSERT INTO bankAccountLimit (account_id, limitType, amountMinor, days, createdAt)
+SELECT ?1, ?2, ?3, ?4, ?5
+WHERE NOT EXISTS (
+  SELECT 1 FROM bankAccountLimit
+  WHERE id = (SELECT MAX(id) FROM bankAccountLimit WHERE account_id = ?1)
+    AND limitType = ?2 AND amountMinor = ?3 AND days IS ?4);
 
 [SQL_UPSERT_BANKACCOUNT_RETRIEVAL_STATUS]
 INSERT INTO bankAccountRetrievalStatus (bankAccount_id, retrievedAt, result, newBookingCount, pendingBookingCount, lastError)

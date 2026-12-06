@@ -18,15 +18,13 @@ CREATE TABLE ruleBooking (
   filterRecipientName TEXT,
   filterRecipientIban TEXT,
   filterRecipientAccountNumber TEXT,
-  filterRecipientIsRegex REAL NOT NULL,
-  filterPurposeIsRegex REAL NOT NULL,
+  filterRecipientIsRegex INTEGER NOT NULL CHECK (filterRecipientIsRegex IN (0, 1)),
+  filterPurposeIsRegex INTEGER NOT NULL CHECK (filterPurposeIsRegex IN (0, 1)),
   joinType INTEGER NOT NULL,
   joinTypePurpose INTEGER NOT NULL DEFAULT 2,
   updatedAt TEXT NOT NULL CHECK (updatedAt IS strftime('%Y-%m-%dT%H:%M:%f', updatedAt, '+0 days')),
-  CHECK (joinType BETWEEN 1 AND 2),
-  CHECK (joinTypePurpose BETWEEN 1 AND 2),
-  CHECK (filterRecipientIsRegex IN (0, 1)),
-  CHECK (filterPurposeIsRegex IN (0, 1)),
+  CHECK (joinType > 0),
+  CHECK (joinTypePurpose > 0),
   CHECK (filterDateFrom <= filterDateTo));
 
 [SQL_SETUP_CREATE_RULEBOOKING_ADDITIONAL_PURPOSE]

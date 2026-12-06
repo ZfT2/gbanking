@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS institute_db.institute (
   FOREIGN KEY (importFile) REFERENCES importHistory(id),
   CHECK (blz IS NOT NULL OR bic IS NOT NULL),
   CHECK (validFrom <= validTo),
-  CHECK (stateType BETWEEN 1 AND 3));
+  CHECK (stateType > 0));
 ;
 
 [SQL_SETUP_CREATE_INSTITUTE_VALIDITY]

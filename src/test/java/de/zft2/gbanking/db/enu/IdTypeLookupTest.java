@@ -1,5 +1,6 @@
 package de.zft2.gbanking.db.enu;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -12,6 +13,10 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.zft2.gbanking.db.dao.enu.Currency;
 
 class IdTypeLookupTest {
 
@@ -19,12 +24,20 @@ class IdTypeLookupTest {
 	void forId_shouldReturnMatchingEnumConstant() {
 		assertSame(SampleIdType.ONE, IdTypeLookup.forId(SampleIdType.class, 1));
 		assertSame(SampleIdType.TWO, IdType.forId(SampleIdType.class, 2));
+		assertSame(Currency.CHF, IdTypeLookup.forId(Currency.class, 4));
 	}
 
 	@Test
-	void forId_shouldReturnNullForUnknownId() {
-		assertNull(IdTypeLookup.forId(SampleIdType.class, 99));
+	void forId_shouldReturnNullForAbsentValue() {
 		assertNull(IdTypeLookup.forId(SampleIdType.class, 0));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { -1, 4, 99 })
+	void forId_shouldRejectUnknownIdWithEnumAndValue(int id) {
+		IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+				() -> IdType.forId(SampleIdType.class, id));
+		assertEquals("Unknown dbStateId " + id + " for enum " + SampleIdType.class.getName(), exception.getMessage());
 	}
 
 	@Test

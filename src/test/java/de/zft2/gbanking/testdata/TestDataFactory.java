@@ -84,7 +84,6 @@ public final class TestDataFactory {
 		account.setBankName("TestBank");
 		account.setBlz("00000000");
 		account.setHbciAccountType(0);
-		account.setLimit("1000");
 		account.setCustomerid("CUST-1");
 		account.setOwnerName("Max Mustermann");
 		account.setOwnerName2("Erika Mustermann");
