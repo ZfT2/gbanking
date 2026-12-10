@@ -60,6 +60,7 @@ import de.zft2.gbanking.gui.panel.overview.OverviewBasePanel;
 import de.zft2.gbanking.gui.panel.overview.StockPortfolioOverviewPanel;
 import de.zft2.gbanking.gui.panel.setting.SettingsDialog;
 import de.zft2.gbanking.gui.progress.DataDirectoryMigrationProgressBarPanel;
+import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.gui.util.FileChooserDirectorySupport;
 import de.zft2.gbanking.gui.util.FxThreadSupport;
 import de.zft2.gbanking.logging.DiagnosticPackageCreator;
@@ -297,6 +298,7 @@ public class GBankingGui extends Application implements BaseGui {
 	private void finishMainWindowInitialization() {
 		LoggingSettings.ensureSettingsExist();
 		LoggingSettings.applyLogLevels();
+		BookingPurposeDisplay.reload();
 		activateOverview(START_PAGE);
 		bean = ServiceRegistry.getService(GBankingService.class);
 		bean.setup();

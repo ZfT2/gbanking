@@ -47,12 +47,14 @@ import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.panel.layout.DetailListPane;
 import de.zft2.gbanking.gui.panel.overview.AccountsTransactionsOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.AllTransactionsOverviewPanel;
+import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.service.BankingCapabilityService;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.account.AccountTransactionService;
 import de.zft2.gbanking.service.booking.BookingCategoryService;
 import de.zft2.gbanking.service.booking.BookingService;
 import de.zft2.gbanking.service.booking.BookingSplitService;
+import de.zft2.gbanking.service.settings.SettingsStore;
 import de.zft2.gbanking.testdata.TestDataFactory;
 import javafx.collections.FXCollections;
 import javafx.geometry.Bounds;
@@ -86,6 +88,40 @@ class TransactionListPanelTest {
 
 	@RegisterExtension
 	static final TestDatabaseExtension database = TestDatabaseExtension.withoutClearing();
+
+	@Test
+	void purposeDisplayShouldUpdateWithoutChangingBookingsOrQueryingSettingsPerCell() {
+		JavaFxTestSupport.runFx(() -> {
+			BookingPurposeDisplay.reload();
+			var account = database.controller().insertOrUpdate(TestDataFactory.createSampleAccount(null));
+			Booking booking = TestDataFactory.createSampleBooking(account.getId());
+			booking.setPurpose("First  second   third");
+			database.controller().insertOrUpdate(booking);
+			var overview = new AllTransactionsOverviewPanel();
+			var panel = overview.getTransactionListPanel();
+			panel.updateModelBooking(List.of(booking));
+			var rendering = DatabaseQueryCounter.measure(() -> layoutInScene(overview, 1200));
+			assertEquals(0, rendering.countOfStatementsContaining("setting"));
+			Label purpose = panel.lookupAll(".label").stream().filter(node -> node instanceof Label)
+					.map(node -> Label.class.cast(node)).filter(label -> "First\nsecond\nthird".equals(label.getText()))
+					.findFirst().orElseThrow();
+			double multilineHeight = purpose.getHeight();
+			var setting = SettingsStore.current().find(BookingPurposeDisplay.LINE_BREAKS).orElseThrow();
+			try {
+				setting.setValue("false");
+				database.controller().insertOrUpdate(setting);
+				BookingPurposeDisplay.reload();
+				assertEquals(booking.getPurpose(), purpose.getText());
+				overview.layout();
+				assertTrue(multilineHeight > purpose.getHeight());
+				assertEquals("First  second   third", database.controller().getById(Booking.class, booking.getId()).getPurpose());
+			} finally {
+				setting.setValue("true");
+				database.controller().insertOrUpdate(setting);
+				BookingPurposeDisplay.reload();
+			}
+		});
+	}
 
 	@Test
 	void depotCounterAccountLinkShouldNavigateToThePortfolioTransaction() {

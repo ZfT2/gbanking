@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.Setting;
@@ -29,7 +30,10 @@ import de.zft2.gbanking.db.dao.enu.DataType;
 import de.zft2.gbanking.gui.EnvironmentOptions;
 import de.zft2.gbanking.gui.JavaFxTestSupport;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
+import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.service.moneytransfer.MoneyTransferSettings;
+import de.zft2.gbanking.service.settings.SettingsStore;
+import javafx.beans.property.SimpleStringProperty;
 import javafx.scene.control.Label;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.RadioButton;
@@ -151,18 +155,20 @@ class SettingsDialogTest {
 		});
 	}
 
-	@Test
-	void transferRefreshShouldBeVisibleEditableAndKeepItsSavedValue() {
+	@ParameterizedTest
+	@ValueSource(strings = { MoneyTransferSettings.REFRESH_TRANSACTIONS, BookingPurposeDisplay.LINE_BREAKS })
+	void booleanProgramSettingShouldBeVisibleEditableAndKeepItsSavedValue(String attribute) {
 		JavaFxTestSupport.callFx(() -> {
 			SettingsDialog dialog = new SettingsDialog(null);
 			Method loadSettings = SettingsDialog.class.getDeclaredMethod("loadVisibleSettings");
 			loadSettings.setAccessible(true);
 			List<?> settings = (List<?>) loadSettings.invoke(dialog);
 			Setting refresh = settings.stream().map(value -> Setting.class.cast(value))
-					.filter(setting -> MoneyTransferSettings.REFRESH_TRANSACTIONS.equals(setting.getAttribute())).findFirst().orElseThrow();
+					.filter(setting -> attribute.equals(setting.getAttribute())).findFirst().orElseThrow();
 			assertEquals(DataType.BOOLEAN, refresh.getDataType());
 			assertTrue(refresh.isEditable());
-			assertTrue(MoneyTransferSettings.isTransactionRefreshEnabled());
+			assertTrue(SettingsStore.current().getBoolean(attribute, false));
+			var display = BookingPurposeDisplay.text(new SimpleStringProperty("one  two"));
 			Method createEditor = SettingsDialog.class.getDeclaredMethod("createEditor", Setting.class);
 			createEditor.setAccessible(true);
 			HBox editor = HBox.class.cast(createEditor.invoke(dialog, refresh));
@@ -172,7 +178,13 @@ class SettingsDialogTest {
 			save.setAccessible(true);
 			assertEquals(true, save.invoke(dialog));
 			loadSettings.invoke(new SettingsDialog(null));
-			assertFalse(MoneyTransferSettings.isTransactionRefreshEnabled());
+			assertFalse(SettingsStore.current().getBoolean(attribute, true));
+			if (BookingPurposeDisplay.LINE_BREAKS.equals(attribute)) {
+				assertEquals("one  two", display.get());
+			}
+			refresh.setValue("true");
+			database.controller().insertOrUpdate(refresh);
+			BookingPurposeDisplay.reload();
 			return null;
 		});
 	}

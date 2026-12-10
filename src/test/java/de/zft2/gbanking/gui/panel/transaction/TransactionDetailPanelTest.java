@@ -37,9 +37,13 @@ import de.zft2.gbanking.gui.enu.PageContext;
 import de.zft2.gbanking.gui.panel.overview.AccountsTransactionsOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.AllTransactionsOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.TransactionsOverviewBasePanel;
+import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
+import de.zft2.gbanking.gui.util.FormControlUtils;
 import de.zft2.gbanking.mapper.BookingCurrencyMapper;
 import de.zft2.gbanking.service.ServiceRegistry;
+import de.zft2.gbanking.service.booking.BookingSplitService;
 import de.zft2.gbanking.testdata.TestDataFactory;
+import javafx.event.ActionEvent;
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -49,6 +53,7 @@ import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
@@ -70,6 +75,44 @@ class TransactionDetailPanelTest {
 	@AfterEach
 	void resetServices() {
 		ServiceRegistry.resetServices();
+	}
+
+	@Test
+	void splitPurposeShouldOnlyBeFormattedOutsideEditing() {
+		JavaFxTestSupport.runFx(() -> {
+			BookingPurposeDisplay.reload();
+			Booking parent = createBooking();
+			Booking child = new Booking();
+			child.setPurpose("First  second");
+			child.setAmount(parent.getAmount());
+			Booking saved = new BookingSplitService().saveSplitBookings(parent, List.of(child), java.util.Map.of()).get(0);
+			var editor = new SplitBookingEditor(() -> {}, FormControlUtils.displayConverter(category -> category.getFullName()));
+			editor.load(parent);
+			new Scene(editor, 1200, 260);
+			editor.applyCss();
+			editor.layout();
+			TableCell<?, ?> cell = editor.lookupAll(".table-cell").stream()
+					.filter(node -> node instanceof TableCell<?, ?> candidate && candidate.getIndex() == 0
+							&& "First\nsecond".equals(candidate.getText()))
+					.map(node -> (TableCell<?, ?>) node).findFirst().orElseThrow();
+			cell.startEdit();
+			assertEquals("First  second", TextField.class.cast(cell.getGraphic()).getText());
+			cell.cancelEdit();
+			assertEquals("First\nsecond", cell.getText());
+			assertFalse(editor.hasUnsavedChanges());
+			cell.startEdit();
+			TextField.class.cast(cell.getGraphic()).fireEvent(new ActionEvent());
+			assertFalse(editor.hasUnsavedChanges());
+			cell.startEdit();
+			TextField field = TextField.class.cast(cell.getGraphic());
+			field.setText("Changed  purpose");
+			field.fireEvent(new ActionEvent());
+			assertTrue(editor.hasUnsavedChanges());
+			assertEquals("Changed\npurpose", cell.getText());
+			assertEquals("First  second", database.controller().getById(Booking.class, saved.getId()).getPurpose());
+			editor.getSaveButton().fire();
+			assertEquals("Changed  purpose", database.controller().getById(Booking.class, saved.getId()).getPurpose());
+		});
 	}
 
 	@ParameterizedTest

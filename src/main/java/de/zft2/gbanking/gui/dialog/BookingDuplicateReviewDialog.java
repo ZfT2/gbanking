@@ -14,6 +14,7 @@ import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.Recipient;
 import de.zft2.gbanking.exception.GBankingException;
+import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.gui.util.DateFormatUtils;
 import de.zft2.gbanking.gui.util.FxTableUtils;
 import de.zft2.gbanking.service.account.BookingDuplicateReviewHandler;
@@ -131,13 +132,14 @@ public final class BookingDuplicateReviewDialog implements BaseMessages, Booking
 			{
 				text.wrappingWidthProperty().bind(widthProperty().subtract(16));
 				text.setStyle("-fx-fill: -fx-text-base-color;");
+				text.textProperty().bind("UI_DUPLICATE_PURPOSE".equals(title)
+						? BookingPurposeDisplay.text(itemProperty()) : itemProperty());
 			}
 
 			@Override
 			protected void updateItem(String item, boolean empty) {
 				super.updateItem(item, empty);
 				Row row = getTableRow() != null ? getTableRow().getItem() : null;
-				text.setText(item);
 				text.setStrikethrough(row != null && row.incoming() && !selected.contains(row.booking()));
 				setGraphic(empty ? null : text);
 				setText(null);

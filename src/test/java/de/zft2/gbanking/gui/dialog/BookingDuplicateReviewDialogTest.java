@@ -39,7 +39,7 @@ class BookingDuplicateReviewDialogTest {
 	@ValueSource(strings = { "skip", "double-click", "context-menu" })
 	void shouldDisplayPairsAndOnlyImportActivatedFileRows(String action) {
 		JavaFxTestSupport.runFx(() -> {
-			Booking existing = booking("Account purpose");
+			Booking existing = booking("Account  purpose");
 			Booking incoming = booking("File purpose");
 			incoming.setRecipient(new Recipient("Recipient", "DE123", null, "123", null, null, Source.IMPORT));
 			FutureTask<Void> interaction = new FutureTask<>(() -> {
@@ -49,7 +49,8 @@ class BookingDuplicateReviewDialogTest {
 					stage.getScene().getRoot().applyCss();
 					stage.getScene().getRoot().layout();
 					assertEquals(4, table.getItems().size());
-					assertEquals("Account purpose", table.getColumns().get(3).getCellData(0));
+					assertEquals("Account  purpose", table.getColumns().get(3).getCellData(0));
+					assertTrue(table.lookupAll("Text").stream().anyMatch(node -> "Account\npurpose".equals(((Text) node).getText())));
 					assertEquals("File purpose", table.getColumns().get(3).getCellData(1));
 					assertEquals("Recipient", table.getColumns().get(5).getCellData(1));
 					assertEquals("DE123", table.getColumns().get(6).getCellData(1));
@@ -86,6 +87,7 @@ class BookingDuplicateReviewDialogTest {
 			}
 			assertEquals(!"skip".equals(action), selected.contains(incoming));
 			assertFalse(selected.contains(existing));
+			assertEquals("Account  purpose", existing.getPurpose());
 		});
 	}
 

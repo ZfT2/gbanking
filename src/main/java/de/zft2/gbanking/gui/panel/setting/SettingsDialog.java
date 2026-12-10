@@ -29,6 +29,7 @@ import de.zft2.gbanking.file.imp.FileImportSettings;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.EnvironmentOptions;
 import de.zft2.gbanking.gui.GuiLayoutState;
+import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.hbci.ChipTanUsbSupport;
 import de.zft2.gbanking.logging.LoggingSettings;
 import de.zft2.gbanking.logging.LogLevelSetting;
@@ -508,6 +509,7 @@ public class SettingsDialog implements BaseMessages {
 	}
 
 	private List<Setting> loadVisibleSettings() {
+		BookingPurposeDisplay.ensureSettingsExist();
 		MoneyTransferSettings.ensureSettingsExist();
 		AccountStatementSettings.ensureSettingsExist();
 		ChipTanUsbSupport.ensureSettingsExist();
@@ -529,6 +531,9 @@ public class SettingsDialog implements BaseMessages {
 				: setting.getComment();
 		if (MoneyTransferSettings.REFRESH_TRANSACTIONS.equals(setting.getAttribute())) {
 			comment = getText("UI_SETTING_TRANSFER_REFRESH_TRANSACTIONS");
+		}
+		if (BookingPurposeDisplay.LINE_BREAKS.equals(setting.getAttribute())) {
+			comment = getText("UI_SETTING_PURPOSE_LINE_BREAKS");
 		}
 		Label propertyLabel = new Label(comment != null ? comment : "");
 		propertyLabel.setWrapText(true);
@@ -743,6 +748,7 @@ public class SettingsDialog implements BaseMessages {
 
 		log.info("Saved {} program settings.", valueSupplierMap.size());
 		LoggingSettings.applyLogLevels();
+		BookingPurposeDisplay.reload();
 		return true;
 	}
 

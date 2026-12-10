@@ -19,6 +19,7 @@ import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.file.BookingCsvFormat;
 import de.zft2.gbanking.gui.GuiLayoutState;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
+import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.gui.util.FormControlUtils;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
 import de.zft2.gbanking.gui.util.FxNodeSupport;
@@ -26,6 +27,7 @@ import de.zft2.gbanking.gui.util.FxTableUtils;
 import de.zft2.gbanking.gui.util.TableColumnFactory;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.booking.BookingSplitService;
+import javafx.beans.binding.StringBinding;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -46,6 +48,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
+import javafx.util.converter.DefaultStringConverter;
 
 final class SplitBookingEditor extends VBox implements BaseMessagesDb {
 
@@ -137,8 +140,36 @@ final class SplitBookingEditor extends VBox implements BaseMessagesDb {
 
 	private TableColumn<Booking, String> createPurposeColumn() {
 		TableColumn<Booking, String> column = TableColumnFactory.createValueColumn(getText("UI_TABLE_PURPOSE"), booking -> booking.getPurpose());
-		column.setCellFactory(TextFieldTableCell.forTableColumn());
+		column.setCellFactory(ignored -> new TextFieldTableCell<>(new DefaultStringConverter()) {
+			private final StringBinding displayText = BookingPurposeDisplay.text(itemProperty());
+
+			{
+				setWrapText(true);
+				displayText.addListener((observable, oldValue, value) -> updateDisplay());
+			}
+
+			@Override
+			public void updateItem(String item, boolean empty) {
+				super.updateItem(item, empty);
+				updateDisplay();
+			}
+
+			@Override
+			public void cancelEdit() {
+				super.cancelEdit();
+				updateDisplay();
+			}
+
+			private void updateDisplay() {
+				if (!isEditing()) {
+					setText(isEmpty() ? null : displayText.get());
+				}
+			}
+		});
 		column.setOnEditCommit(event -> {
+			if (Objects.equals(event.getRowValue().getPurpose(), event.getNewValue())) {
+				return;
+			}
 			event.getRowValue().setPurpose(trimToNull(event.getNewValue()));
 			markDirty();
 			splitBookingTable.refresh();

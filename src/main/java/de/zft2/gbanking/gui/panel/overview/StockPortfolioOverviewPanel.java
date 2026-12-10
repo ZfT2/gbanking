@@ -34,6 +34,7 @@ import de.zft2.gbanking.gui.dialog.stock.StockTransactionDialog;
 import de.zft2.gbanking.gui.enu.PageContext;
 import de.zft2.gbanking.gui.panel.layout.MasterContentPane;
 import de.zft2.gbanking.gui.panel.stock.StockSecurityDetailPanel;
+import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.gui.util.DateFormatUtils;
 import de.zft2.gbanking.gui.util.FormGridHelper;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
@@ -602,8 +603,10 @@ public class StockPortfolioOverviewPanel extends OverviewBasePanel {
 	private void configureAccountTransactionTable() {
 		accountTransactionTable.getColumns().add(TableColumnFactory.createCalendarDateColumn(getText("UI_STOCK_COLUMN_DATE"),
 				Booking::getDate, 100));
-		accountTransactionTable.getColumns().add(TableColumnFactory.createTextColumn(getText("UI_PANEL_PURPOSE"),
-				Booking::getPurpose, 180, 320));
+		TableColumn<Booking, String> purposeColumn = TableColumnFactory.createTextColumn(getText("UI_PANEL_PURPOSE"),
+				booking -> booking.getPurpose(), 180, 320);
+		purposeColumn.setCellFactory(ignored -> BookingPurposeDisplay.createCell());
+		accountTransactionTable.getColumns().add(purposeColumn);
 		accountTransactionTable.getColumns().add(TableColumnFactory.createAmountColumn(getText("UI_STOCK_COLUMN_AMOUNT"),
 				Booking::getAmount));
 		accountTransactionTable.getColumns().add(TableColumnFactory.createTextColumn(getText("UI_TABLE_COUNTER_ACCOUNT"),

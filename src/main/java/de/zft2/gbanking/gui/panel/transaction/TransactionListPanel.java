@@ -30,6 +30,7 @@ import de.zft2.gbanking.gui.enu.PageContext;
 import de.zft2.gbanking.gui.panel.AbstractFilterableTablePanel;
 import de.zft2.gbanking.gui.panel.overview.AccountsTransactionsOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.TransactionsOverviewBasePanel;
+import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.gui.util.DateFormatUtils;
 import de.zft2.gbanking.gui.util.FormControlUtils;
 import de.zft2.gbanking.gui.util.FxTableUtils;
@@ -40,6 +41,7 @@ import de.zft2.gbanking.service.booking.BookingRunningBalanceCalculator;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.util.DecimalText;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
@@ -673,12 +675,14 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 		return new TableCell<>() {
 			private final Label recipientLabel = new Label();
 			private final Label purposeLabel = new Label();
+			private final ReadOnlyStringWrapper purposeText = new ReadOnlyStringWrapper();
 			private final VBox graphic = new VBox(2, recipientLabel, purposeLabel);
 
 			{
 				recipientLabel.setStyle("-fx-font-weight: bold;");
 				recipientLabel.setWrapText(true);
 				purposeLabel.setWrapText(true);
+				purposeLabel.textProperty().bind(BookingPurposeDisplay.text(purposeText));
 				recipientLabel.maxWidthProperty().bind(column.widthProperty().subtract(16));
 				purposeLabel.maxWidthProperty().bind(column.widthProperty().subtract(16));
 				setContentDisplay(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY);
@@ -698,7 +702,7 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 
 				recipientLabel.setText(recipientName);
 				FxNodeSupport.setVisibleManaged(recipientLabel, recipientName != null);
-				purposeLabel.setText(purpose);
+				purposeText.set(purpose);
 				FxNodeSupport.setVisibleManaged(purposeLabel, purpose != null);
 				setGraphic(graphic);
 			}

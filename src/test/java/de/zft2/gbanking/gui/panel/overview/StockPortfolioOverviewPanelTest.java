@@ -51,6 +51,7 @@ import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.beans.property.BooleanProperty;
 import javafx.geometry.Orientation;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Hyperlink;
@@ -90,7 +91,7 @@ class StockPortfolioOverviewPanelTest {
 				new TransactionSummary(2, StockTransactionType.SELL, 2, "Beta", "DE0000000002", "WKN-B",
 						LocalDate.of(2026, Month.MARCH, 4), new BigDecimal("1234.50"), null, null, Currency.EUR, 0, false, null)));
 		Booking first = new Booking(), second = new Booking();
-		first.setPurpose("Äpfel");
+		first.setPurpose("Äpfel  Invoice");
 		first.setAmount(BigDecimal.ONE);
 		first.setDateBooking(LocalDate.of(2026, Month.JANUARY, 2));
 		second.setPurpose("Beta");
@@ -110,6 +111,15 @@ class StockPortfolioOverviewPanelTest {
 			VBox section = tabIndex == 3 ? (VBox) tabContent(tabs, 3).getChildren().get(1)
 					: (VBox) ((StackPane) tabContent(tabs, tabIndex).getChildren().get(1)).getChildren().get(0);
 			TableView<Object> table = (TableView<Object>) section.getChildren().get(1);
+			if (tabIndex == 3) {
+				new Scene(panel, 1600, 900);
+				panel.applyCss();
+				panel.layout();
+				assertEquals("Äpfel  Invoice", table.getColumns().get(1).getCellData(0));
+				assertTrue(table.lookupAll(".table-cell").stream().anyMatch(node ->
+						node instanceof TableCell<?, ?> cell && "Äpfel\nInvoice".equals(cell.getText())));
+				assertEquals("Äpfel  Invoice", first.getPurpose());
+			}
 			HBox searchRow = (HBox) section.getChildren().get(2);
 			TextField search = (TextField) searchRow.getChildren().get(1);
 			assertTrue(searchRow.isManaged());
