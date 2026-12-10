@@ -161,18 +161,21 @@ public class TenantDatabaseLifecycleProgressBarPanel extends BaseFileProgressBar
 		}
 
 		private void openTenantDatabase() throws IOException {
-			openResult = lifecycleManager.prepareDatabaseForOpen(session,
-					(completedSteps, totalSteps, messageKey) -> updateOpenPreparationProgress(completedSteps, messageKey));
-			validateDatabaseBeforeBackup();
-			backupDatabase();
+			try (OpenResult prepared = lifecycleManager.prepareDatabaseForOpen(session,
+					(completedSteps, totalSteps, messageKey) -> updateOpenPreparationProgress(completedSteps, messageKey))) {
+				openResult = prepared;
+				validateDatabaseBeforeBackup();
+				backupDatabase();
 
-			updateProgress(10, OPEN_TOTAL_STEPS);
-			updateMessage(getText("UI_TENANT_DB_OPEN_PROGRESS_SQLITE"));
-			DbRuntimeContext.setCurrentTenantPaths(session.paths());
-			DBController.getInstance(".", (migrationVersion, completed, completedSteps, totalSteps) ->
-					updateMigrationProgress(migrationVersion, completed, completedSteps, totalSteps), allowMissingInstituteDatabase);
-			updateProgress(OPEN_TOTAL_STEPS, OPEN_TOTAL_STEPS);
-			updateMessage(getText("UI_TENANT_DB_OPEN_PROGRESS_FINISHED"));
+				updateProgress(10, OPEN_TOTAL_STEPS);
+				updateMessage(getText("UI_TENANT_DB_OPEN_PROGRESS_SQLITE"));
+				DbRuntimeContext.setCurrentTenantPaths(session.paths());
+				DBController.getInstance(".", (migrationVersion, completed, completedSteps, totalSteps) ->
+						updateMigrationProgress(migrationVersion, completed, completedSteps, totalSteps), allowMissingInstituteDatabase);
+				prepared.complete();
+				updateProgress(OPEN_TOTAL_STEPS, OPEN_TOTAL_STEPS);
+				updateMessage(getText("UI_TENANT_DB_OPEN_PROGRESS_FINISHED"));
+			}
 		}
 
 		private void validateDatabaseBeforeBackup() {

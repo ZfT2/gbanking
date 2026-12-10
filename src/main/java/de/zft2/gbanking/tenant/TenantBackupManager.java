@@ -98,6 +98,10 @@ public class TenantBackupManager {
 		return createTimestampedBackup(session, RESTORE_POINT_BACKUP_PREFIX);
 	}
 
+	Path createRecoveryBackup(TenantSession session) throws IOException {
+		return createTimestampedBackup(session, DB_FILE_NAME + ".before_recovery.");
+	}
+
 	private Path createTimestampedBackup(TenantSession session, String prefix) throws IOException {
 		TenantPaths tenantPaths = session.paths();
 		if (!Files.isRegularFile(tenantPaths.databaseFile())) {

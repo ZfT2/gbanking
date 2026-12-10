@@ -16,6 +16,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.sqlite.Function;
 import org.sqlite.SQLiteConfig;
+import org.sqlite.SQLiteOpenMode;
 import org.sqlite.SQLiteConfig.JournalMode;
 import org.sqlite.SQLiteConfig.SynchronousMode;
 import org.sqlite.SQLiteConfig.TempStore;
@@ -242,6 +243,7 @@ abstract class DbConnectionHandler {
 
 		boolean pendingMigrations;
 		try (Connection migrationCheckConnection = createConnection(dbFile, ConnectionProfile.VALIDATION)) {
+			DatabaseSchema.requireApplicationSchema(migrationCheckConnection);
 			verifyIntegrity(migrationCheckConnection, DatabaseAlias.MAIN, false);
 			verifyForeignKeys(migrationCheckConnection, DatabaseAlias.MAIN);
 			pendingMigrations = DbMigrationRunner.hasPendingMigrations(migrationCheckConnection);
@@ -262,6 +264,7 @@ abstract class DbConnectionHandler {
 			}
 
 			try (Connection validationConnection = createConnection(normalizedDatabaseFile, ConnectionProfile.VALIDATION)) {
+				DatabaseSchema.requireApplicationSchema(validationConnection);
 				verifyIntegrity(validationConnection, DatabaseAlias.MAIN, fullIntegrityCheck);
 				verifyForeignKeys(validationConnection, DatabaseAlias.MAIN);
 				checkpoint(validationConnection);
@@ -304,6 +307,9 @@ abstract class DbConnectionHandler {
 	private static Connection createConnection(Path databaseFile, ConnectionProfile connectionProfile)
 			throws SQLException {
 		SQLiteConfig config = new SQLiteConfig();
+		if (connectionProfile == ConnectionProfile.VALIDATION) {
+			config.resetOpenMode(SQLiteOpenMode.CREATE);
+		}
 		config.enforceForeignKeys(true);
 		config.setDateClass("TEXT");
 		config.setDateStringFormat(TypeConverter.ISO8601_PATTERN);

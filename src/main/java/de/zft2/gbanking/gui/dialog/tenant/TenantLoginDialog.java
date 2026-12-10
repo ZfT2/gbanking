@@ -193,6 +193,10 @@ public class TenantLoginDialog implements BaseGui {
 		if (progressPanel.getOpenResult() != null && progressPanel.getOpenResult().recoveredPlaintext()) {
 			showWarning(gui.getStage(), getText("UI_WARNING_TENANT_DB_PLAINTEXT_RECOVERY", tenant.username()));
 		}
+		if (progressPanel.getOpenResult() != null && progressPanel.getOpenResult().recoveryBackup() != null) {
+			showWarning(gui.getStage(), getText("UI_WARNING_TENANT_DB_EMPTY_RECOVERY", tenant.username(),
+					progressPanel.getOpenResult().recoveryBackup()));
+		}
 		return true;
 	}
 

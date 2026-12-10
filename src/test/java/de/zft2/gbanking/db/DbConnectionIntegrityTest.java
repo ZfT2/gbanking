@@ -17,6 +17,8 @@ import java.sql.Statement;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.db.dao.Category;
 import de.zft2.gbanking.exception.GBankingException;
@@ -70,6 +72,27 @@ class DbConnectionIntegrityTest {
 		assertThrows(GBankingException.class, () -> DBController.getInstance(databaseDirectory));
 
 		assertFalse(DBController.hasOpenConnection());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void shouldRejectEmptyAndIncompleteSchemasWithoutAddingMigrationMarkers(boolean incomplete) throws Exception {
+		Path databaseFile = tempDirectory.resolve("gbanking.db");
+		try (var connection = DriverManager.getConnection("jdbc:sqlite:" + databaseFile);
+				var statement = connection.createStatement()) {
+			if (incomplete) {
+				statement.execute("CREATE TABLE bankAccess (id INTEGER PRIMARY KEY)");
+			}
+		}
+
+		assertThrows(DatabaseIntegrityException.class, () -> DBController.validateDatabaseIntegrity(databaseFile, true));
+		assertThrows(DatabaseIntegrityException.class, () -> DBController.getInstance(tempDirectory.toString()));
+		assertFalse(DBController.hasOpenConnection());
+		try (var connection = DriverManager.getConnection("jdbc:sqlite:" + databaseFile);
+				var statement = connection.createStatement();
+				var rows = statement.executeQuery("SELECT count(*) FROM sqlite_schema WHERE name = 'setting'")) {
+			assertEquals(0, rows.getInt(1));
+		}
 	}
 
 	@Test

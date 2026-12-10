@@ -31,6 +31,7 @@ public final class DbMigrationRunner {
 	}
 
 	static void migrate(Connection connection, DbMigrationProgressListener progressListener) throws SQLException {
+		DatabaseSchema.requireApplicationSchema(connection);
 		migrate(connection, progressListener, SqlTemplateRepository.getBaselineVersionScript(), SqlTemplateRepository.getVersionScripts());
 	}
 
