@@ -4,6 +4,101 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-10
+
+### Added
+- Add optional line breaks to booking purpose display
+- Allow changing and moving the base data directory
+- Remember import and export directories separately by area
+- Distinguish transfer and split rule booking sources
+- Preserve bank-reported account balance snapshots
+- Preserve structured external booking references
+- Rules: Support counter accounts in automatic splits
+- Refresh account transactions after successful transfers
+- Add rule-based automatic split bookings
+- Add automatic rebooking rules and shared rule editing
+- Reworked and extended category rules configuration page
+- Expand security product types with hierarchical categories
+- Filter securities by historical holdings and depot
+- Add search filters to dedicated depot tabs
+- Show security holdings with direct depot navigation
+- Add holdings and transaction tabs to depot management
+- Convert individual depot deliveries to linked transfers
+- Allow overnight accounts as PP settlement accounts
+- Reuse existing deliveries for portfolio transfers
+- Rebooking tool: Match also portfolio and settlement transactions
+- Import PP transaction types and booking sources
+- Link settlement bookings and portfolio transactions
+- Track account closure dates and review missing bank accounts
+- Add compact account grouping separators
+- Support cross-field transaction search terms
+- Offer chipTAN reader activation during bank access setup
+- Review potential duplicates before importing bookings
+- Support rights issues and capital reductions
+- Support 1:1 security replacements with continuous history
+- Store standing order details and prefer bank execution dates
+
+### Fixed
+- Recover empty tenant database remnants safely
+- Prevent currency changes for accounts with financial data
+- Enforce Unicode-consistent category names
+- Enforce bank access subtype consistency
+- DB: Remove index idx_stockcouponperiod_security
+- DB: Prevent cycles in account hierarchies
+- DB: Guard account changes on referenced bookings
+- Keep split rule buttons within their grid columns
+- Preserve historical years in FP3 imports
+- Preserve explicit label widths when wrapping dialog text
+- Make optional transaction details conditional and editable
+- Align account details panel, bank balance and missing-value display
+- Align depot settlement running balances with account transactions
+- Preserve existing settlement transfers during depot transfers
+- Match initial depot deliveries when creating missing transfers
+- Expose security identities in depot transfer differences
+- Link PP imports to existing settlement bookings
+- Import Portfolio Performance fee refunds
+- Preserve portfolio history when deleting linked bookings
+- Import PP interest charges and retain visible errors
+- Moneytransfers: Show all transfer types together with a type column
+
+### Security
+- Bound quote responses and isolate invalid callbacks
+
+### Changed
+- DB: Finalize baseline data model and historize account limits
+- DB: Normalize persisted dates and timestamps
+- Store monetary amounts with exact precision
+- DB: Store portfolio closure dates only on bank accounts
+- DB: Use indexed date ranges for stock cash legs
+- DB: Use indexed existence check for import duplicates
+- DB: Scope categorization queries to selected bookings and accounts
+- DB: Load only relevant latest prices for portfolio positions
+- DB: Index account statement queries by account and date
+- Separate ruleBooking from ruleCategory assignments
+- Rename bookingFee table to bookingAdditionalFee
+- Unify file workflows and propagate export failures
+- Share PIN task completion and UI control helpers
+- Share security identifier lookup with explicit rules
+- Resolve database and service dependencies internally
+- Share portfolio creation and settlement assignment writes
+- Share account transaction persistence across providers
+- Deduplicate bank access SQL templates
+- Resolve reported Sonar findings
+- Remove unused booking category relation
+- Normalize allowed TAN mechanisms per bank access
+- Store generic quote feeds as relational entities
+- Unify bank name lookup for order forms and tables
+
+### Tests
+- Stabilize macOS and Windows JavaFX release tests
+- Update DBController API snapshot for split transfers
+- Remove obsolete performance migration expectations
+
+### Maintenance
+- cleanup old partial db migration scripts
+- external libraries minor updates
+- release: prepare next development version 0.11.2-SNAPSHOT
+
 ## [0.11.1] - 2026-10-30
 
 ### Fixed
