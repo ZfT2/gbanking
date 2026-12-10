@@ -262,9 +262,16 @@ class AllSecuritiesOverviewPanelTest {
 			assertEquals(Priority.ALWAYS, HBox.getHgrow(bar.getChildren().get(bar.getChildren().size() - 2)));
 			panel.layout();
 			assertEquals(bar.getWidth(), button.getBoundsInParent().getMaxX(), 1);
+			Stage owner = new Stage();
+			owner.setScene(panel.getScene());
+			owner.show();
+			List<Window> previousWindows = List.copyOf(Window.getWindows());
 			Platform.runLater(() -> {
-				Stage dialog = (Stage) Window.getWindows().stream().filter(window -> window.isShowing()).findFirst().orElseThrow();
 				try {
+					Stage dialog = (Stage) Window.getWindows().stream()
+							.filter(window -> window instanceof Stage stage && stage.isShowing() && stage.getOwner() == owner
+									&& BaseMessages.getTextStatic("UI_STOCK_SECURITY_HOLDINGS").equals(stage.getTitle()))
+							.findFirst().orElseThrow();
 					TableView<SecurityHolding> table = (TableView<SecurityHolding>) ((DialogPane) dialog.getScene().getRoot()).getContent();
 					assertEquals(hasHoldings ? List.of(holding) : List.of(), List.copyOf(table.getItems()));
 					if (!hasHoldings) {
@@ -282,12 +289,20 @@ class AllSecuritiesOverviewPanelTest {
 				} catch (AssertionError | RuntimeException error) {
 					failure.set(error);
 				} finally {
-					dialog.close();
+					List.copyOf(Window.getWindows()).stream().filter(window -> !previousWindows.contains(window))
+							.forEach(window -> window.hide());
 				}
 			});
-			button.fire();
+			try {
+				button.fire();
+				assertTrue(owner.isShowing());
+			} finally {
+				owner.close();
+			}
 		});
-		assertNull(failure.get());
+		if (failure.get() != null) {
+			throw new AssertionError("Could not interact with the security holdings dialog", failure.get());
+		}
 		assertEquals(hasHoldings ? 2 : null, navigated.get());
 	}
 

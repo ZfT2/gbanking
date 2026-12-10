@@ -57,53 +57,63 @@ class SettingsDialogTest {
 	@Test
 	void baseDirectoryChooserShouldOnlyScheduleOnSaveAndAllowCancellingPendingChange() {
 		JavaFxTestSupport.callFx(() -> {
-			Path source = Files.createDirectory(temporary.resolve("source"));
-			Path target = Files.createDirectory(temporary.resolve("target")).toRealPath();
-			Map<String, String> options = new HashMap<>(Map.of(EnvironmentOptions.DATA_DIRECTORY, source.toString()));
-			SettingsDialog dialog = new SettingsDialog(null, options, () -> {});
-			HBox editor = dataDirectoryEditor(dialog);
-			TextField field = TextField.class.cast(editor.getChildren().get(0));
-			Hyperlink change = Hyperlink.class.cast(editor.getChildren().get(1));
-			assertFalse(field.isEditable());
-			try (var chooser = mockConstruction(DirectoryChooser.class)) {
-				change.fire();
-				assertEquals(source.toString(), field.getText());
+			try (var alerts = mockStatic(DialogWindowSupport.class)) {
+				alerts.when(() -> DialogWindowSupport.showAlert(any(), any(), any())).thenAnswer(invocation -> {
+					throw new AssertionError("Unexpected directory warning: " + invocation.getArgument(2));
+				});
+				Path source = Files.createDirectory(temporary.resolve("source")).toRealPath();
+				Path target = Files.createDirectory(temporary.resolve("target")).toRealPath();
+				Map<String, String> options = new HashMap<>(Map.of(EnvironmentOptions.DATA_DIRECTORY, source.toString()));
+				SettingsDialog dialog = new SettingsDialog(null, options, () -> {});
+				HBox editor = dataDirectoryEditor(dialog);
+				TextField field = TextField.class.cast(editor.getChildren().get(0));
+				Hyperlink change = Hyperlink.class.cast(editor.getChildren().get(1));
+				assertFalse(field.isEditable());
+				try (var chooser = mockConstruction(DirectoryChooser.class)) {
+					change.fire();
+					assertEquals(source.toString(), field.getText());
+				}
+				try (var chooser = mockConstruction(DirectoryChooser.class,
+						(mock, context) -> when(mock.showDialog(any())).thenReturn(target.toFile()))) {
+					change.fire();
+				}
+				assertEquals(source.toString(), options.get(EnvironmentOptions.DATA_DIRECTORY));
+				assertFalse(options.containsKey(EnvironmentOptions.PENDING_DATA_DIRECTORY));
+				assertTrue(saveEnvironment(dialog));
+				assertEquals(source.toString(), options.get(EnvironmentOptions.DATA_DIRECTORY));
+				assertEquals(target.toString(), options.get(EnvironmentOptions.PENDING_DATA_DIRECTORY));
+				SettingsDialog reopened = new SettingsDialog(null, options, () -> {});
+				HBox reopenedEditor = dataDirectoryEditor(reopened);
+				assertEquals(target.toString(), TextField.class.cast(reopenedEditor.getChildren().get(0)).getText());
+				try (var chooser = mockConstruction(DirectoryChooser.class,
+						(mock, context) -> when(mock.showDialog(any())).thenReturn(source.toFile()))) {
+					Hyperlink.class.cast(reopenedEditor.getChildren().get(1)).fire();
+				}
+				assertTrue(saveEnvironment(reopened));
+				assertFalse(options.containsKey(EnvironmentOptions.PENDING_DATA_DIRECTORY));
+				return null;
 			}
-			try (var chooser = mockConstruction(DirectoryChooser.class,
-					(mock, context) -> when(mock.showDialog(any())).thenReturn(target.toFile()))) {
-				change.fire();
-			}
-			assertEquals(source.toString(), options.get(EnvironmentOptions.DATA_DIRECTORY));
-			assertFalse(options.containsKey(EnvironmentOptions.PENDING_DATA_DIRECTORY));
-			assertTrue(saveEnvironment(dialog));
-			assertEquals(source.toString(), options.get(EnvironmentOptions.DATA_DIRECTORY));
-			assertEquals(target.toString(), options.get(EnvironmentOptions.PENDING_DATA_DIRECTORY));
-			SettingsDialog reopened = new SettingsDialog(null, options, () -> {});
-			HBox reopenedEditor = dataDirectoryEditor(reopened);
-			assertEquals(target.toString(), TextField.class.cast(reopenedEditor.getChildren().get(0)).getText());
-			try (var chooser = mockConstruction(DirectoryChooser.class,
-					(mock, context) -> when(mock.showDialog(any())).thenReturn(source.toFile()))) {
-				Hyperlink.class.cast(reopenedEditor.getChildren().get(1)).fire();
-			}
-			assertTrue(saveEnvironment(reopened));
-			assertFalse(options.containsKey(EnvironmentOptions.PENDING_DATA_DIRECTORY));
-			return null;
 		});
 	}
 
 	@Test
 	void savingFailureShouldReportWarningAndRestorePreviousEnvironment() {
 		JavaFxTestSupport.callFx(() -> {
-			Path source = Files.createDirectory(temporary.resolve("source"));
-			Path target = Files.createDirectory(temporary.resolve("target"));
+			Path source = Files.createDirectory(temporary.resolve("source")).toRealPath();
+			Path target = Files.createDirectory(temporary.resolve("target")).toRealPath();
 			Map<String, String> previous = Map.of(EnvironmentOptions.DATA_DIRECTORY, source.toString());
 			Map<String, String> options = new HashMap<>(previous);
-			SettingsDialog dialog = new SettingsDialog(null, options, () -> { throw new IOException("read-only"); });
+			AtomicInteger saves = new AtomicInteger();
+			SettingsDialog dialog = new SettingsDialog(null, options, () -> {
+				saves.incrementAndGet();
+				throw new IOException("read-only");
+			});
 			TextField.class.cast(dataDirectoryEditor(dialog).getChildren().get(0)).setText(target.toString());
 			try (var alerts = mockStatic(DialogWindowSupport.class)) {
 				assertFalse(saveEnvironment(dialog));
 				alerts.verify(() -> DialogWindowSupport.showAlert(any(), any(), any()));
 			}
+			assertEquals(1, saves.get());
 			assertEquals(previous, options);
 			return null;
 		});

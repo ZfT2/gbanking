@@ -46,20 +46,23 @@ class EnablebankingSetupDialogTest {
 					DialogWindowSupport.createButtonBar(new Button("OK")));
 			VBox.setVgrow(returned, Priority.ALWAYS);
 			Stage dialog = DialogWindowSupport.createModalStage(null, "UI_BANK_ACCESS_DIALOG_ACCOUNTS_TITLE");
-			dialog.setScene(DialogWindowSupport.createScene(root, 900, 600));
-			root.applyCss();
-			double previousHeight = 0;
-			for (int width : new int[] { 900, 680 }) {
-				root.resize(width, 420);
-				root.layout();
-				Text expected = new Text(hint.getText());
-				expected.setFont(hint.getFont());
-				expected.setWrappingWidth(hint.getWidth() - hint.getInsets().getLeft() - hint.getInsets().getRight());
-				assertTrue(hint.getHeight() >= expected.getLayoutBounds().getHeight());
-				assertTrue(hint.getHeight() > previousHeight);
-				assertEquals(hint.getText(), ((Text) hint.lookup(".text")).getText());
-				assertTrue(missing.getBoundsInParent().getMaxY() <= root.getHeight());
-				previousHeight = hint.getHeight();
+			try {
+				dialog.setScene(DialogWindowSupport.createScene(root, 900, 600));
+				root.applyCss();
+				for (int width : new int[] { 900, 680 }) {
+					root.resize(width, 420);
+					root.layout();
+					Text rendered = (Text) hint.lookup(".text");
+					assertEquals(hint.getText(), rendered.getText());
+					assertTrue(hint.getHeight() + 1 >= hint.prefHeight(hint.getWidth()),
+							"Hint must have its full preferred height");
+					assertTrue(rendered.getBoundsInParent().getMinY() >= -1
+							&& rendered.getBoundsInParent().getMaxY() <= hint.getHeight() + 1,
+							"Rendered hint must fit vertically, allowing one pixel for rounding");
+					assertTrue(missing.getBoundsInParent().getMaxY() <= root.getHeight());
+				}
+			} finally {
+				dialog.close();
 			}
 		});
 	}

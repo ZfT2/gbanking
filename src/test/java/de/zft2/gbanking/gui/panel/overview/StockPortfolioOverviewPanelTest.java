@@ -204,9 +204,16 @@ class StockPortfolioOverviewPanelTest {
 			positions.getSelectionModel().selectFirst();
 			assertFalse(tabButtons(tabs, 1).get(1).isDisabled());
 			assertTrue(tabButtons(tabs, 1).get(2).isDisabled());
+			Stage owner = new Stage();
+			owner.setScene(new Scene(panel, 1280, 900));
+			owner.show();
+			List<Window> previousWindows = List.copyOf(Window.getWindows());
 			Platform.runLater(() -> {
-				Stage dialog = (Stage) Window.getWindows().stream().filter(window -> window.isShowing()).findFirst().orElseThrow();
 				try {
+					Stage dialog = (Stage) Window.getWindows().stream()
+							.filter(window -> window instanceof Stage stage && stage.isShowing() && stage.getOwner() == owner
+									&& BaseMessages.getTextStatic("UI_PANEL_STOCK_SECURITY_DETAILS").equals(stage.getTitle()))
+							.findFirst().orElseThrow();
 					var root = dialog.getScene().getRoot();
 					assertTrue(root instanceof StockSecurityDetailPanel);
 					Label nameLabel = root.lookupAll(".label").stream().filter(node -> node instanceof Label)
@@ -222,13 +229,21 @@ class StockPortfolioOverviewPanelTest {
 				} catch (AssertionError | RuntimeException error) {
 					failure.set(error);
 				} finally {
-					dialog.close();
+					List.copyOf(Window.getWindows()).stream().filter(window -> !previousWindows.contains(window))
+							.forEach(window -> window.hide());
 				}
 			});
-			tabButtons(tabs, 1).get(edit ? 1 : 0).fire();
+			try {
+				tabButtons(tabs, 1).get(edit ? 1 : 0).fire();
+				assertTrue(owner.isShowing());
+			} finally {
+				owner.close();
+			}
 			assertEquals(tabs.getTabs().get(1), tabs.getSelectionModel().getSelectedItem());
 		});
-		assertNull(failure.get());
+		if (failure.get() != null) {
+			throw new AssertionError("Could not interact with the security editor", failure.get());
+		}
 		verify(securities).save(argThat(request -> (edit ? Integer.valueOf(2).equals(request.securityId())
 				: request.securityId() == null) && request.name().equals("Geändert AG")));
 	}
