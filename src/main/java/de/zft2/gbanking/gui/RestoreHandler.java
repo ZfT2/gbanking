@@ -9,15 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 import de.zft2.gbanking.util.AppPaths;
 import de.zft2.gbanking.util.PropertiesFileSupport;
 
 class RestoreHandler {
-
-	private static final Logger log = LogManager.getLogger(RestoreHandler.class);
 
 	private static final String LAST_TENANT_ID = "lastTenantId";
 	private static final String LANGUAGE = "language";
@@ -43,6 +38,8 @@ class RestoreHandler {
 
 		Properties environmentProperties = new Properties();
 		putIfPresent(environmentProperties, EnvironmentOptions.DATA_DIRECTORY, EnvironmentOptions.getDataDirectory(optionsMap));
+		putIfPresent(environmentProperties, EnvironmentOptions.PENDING_DATA_DIRECTORY,
+				optionsMap.get(EnvironmentOptions.PENDING_DATA_DIRECTORY));
 		putIfPresent(environmentProperties, EnvironmentOptions.DEFAULT_DIR_IMPORT, optionsMap.get(EnvironmentOptions.DEFAULT_DIR_IMPORT));
 		putIfPresent(environmentProperties, EnvironmentOptions.DEFAULT_DIR_EXPORT, optionsMap.get(EnvironmentOptions.DEFAULT_DIR_EXPORT));
 		// Empty scoped values prevent cleared directories from inheriting legacy defaults again.
@@ -68,7 +65,7 @@ class RestoreHandler {
 		restoreLayoutOptions(guiProperties, optionsMap);
 
 		Properties environmentProperties = loadProperties(environmentFile);
-		for (String key : List.of(EnvironmentOptions.DATA_DIRECTORY, EnvironmentOptions.DEFAULT_DIR_IMPORT,
+		for (String key : List.of(EnvironmentOptions.DATA_DIRECTORY, EnvironmentOptions.PENDING_DATA_DIRECTORY, EnvironmentOptions.DEFAULT_DIR_IMPORT,
 				EnvironmentOptions.DEFAULT_DIR_EXPORT, EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY, LAST_TENANT_ID, LANGUAGE)) {
 			putIfPresent(optionsMap, key, environmentProperties.getProperty(key));
 		}
@@ -84,7 +81,7 @@ class RestoreHandler {
 
 	private static Properties loadProperties(Path file) throws IOException {
 		Properties properties = new Properties();
-		if (Files.exists(file)) {
+		if (!Files.notExists(file)) {
 			try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
 				properties.load(reader);
 			}
@@ -93,13 +90,7 @@ class RestoreHandler {
 	}
 
 	private static void storeProperties(Path file, Properties properties, String comment) throws IOException {
-		Path parent = file.getParent();
-		if (parent == null) {
-			log.error("Properties path has no parent directory: {}", file);
-			return;
-		}
-		Files.createDirectories(parent);
-		Files.writeString(file, PropertiesFileSupport.updateContent(file, properties, comment), StandardCharsets.UTF_8);
+		PropertiesFileSupport.storeAtomically(file, properties, comment);
 	}
 
 	private static void putIfPresent(Properties properties, String key, String value) {

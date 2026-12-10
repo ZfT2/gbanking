@@ -1,6 +1,10 @@
 package de.zft2.gbanking.gui.panel.setting;
 
+import java.io.File;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -38,6 +42,8 @@ import de.zft2.gbanking.service.stock.quote.GenericQuoteFeed;
 import de.zft2.gbanking.service.stock.quote.GenericQuoteFeedFormat;
 import de.zft2.gbanking.service.stock.quote.QuoteProviderSettings;
 import de.zft2.gbanking.service.stock.quote.StockQuoteRetrievalService;
+import de.zft2.gbanking.tenant.DataDirectoryMigration;
+import de.zft2.gbanking.util.AppPaths;
 import de.zft2.gbanking.util.DecimalText;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
@@ -52,6 +58,7 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.PasswordField;
@@ -68,6 +75,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
@@ -78,7 +86,7 @@ public class SettingsDialog implements BaseMessages {
 	private final Window parentWindow;
 	private final DBController dbController;
 	private final Map<String, String> environmentOptions;
-	private final Runnable environmentOptionsSaver;
+	private final OptionsSaver environmentOptionsSaver;
 	private final Map<Setting, Supplier<String>> valueSupplierMap = new LinkedHashMap<>();
 	private final Map<String, Supplier<String>> environmentSupplierMap = new LinkedHashMap<>();
 	private final ComboBox<GenericFeedEditor> genericFeedSelector = new ComboBox<>();
@@ -104,7 +112,12 @@ public class SettingsDialog implements BaseMessages {
 		});
 	}
 
-	public SettingsDialog(Window parentWindow, Map<String, String> environmentOptions, Runnable environmentOptionsSaver) {
+	@FunctionalInterface
+	public interface OptionsSaver {
+		void save() throws IOException;
+	}
+
+	public SettingsDialog(Window parentWindow, Map<String, String> environmentOptions, OptionsSaver environmentOptionsSaver) {
 		this.parentWindow = parentWindow;
 		this.dbController = DBController.getInstance(".");
 		this.environmentOptions = environmentOptions;
@@ -178,8 +191,7 @@ public class SettingsDialog implements BaseMessages {
 
 	private Tab createEnvironmentSettingsTab() {
 		GridPane grid = createSettingsGrid();
-		addEnvironmentSettingRow(grid, 1, EnvironmentOptions.DATA_DIRECTORY, "UI_LABEL_ENVIRONMENT_DATA_DIRECTORY_COMMENT",
-				EnvironmentOptions.getDataDirectory(environmentOptions));
+		addDataDirectoryRow(grid);
 		addEnvironmentSettingRow(grid, 2, EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY, "UI_LABEL_ENVIRONMENT_IMPORT_PROPERTIES_DIRECTORY_COMMENT",
 				EnvironmentOptions.getImportPropertiesDirectory(environmentOptions));
 		addEnvironmentSettingRow(grid, 3, EnvironmentOptions.DEFAULT_DIR_IMPORT_BOOKINGS, "UI_LABEL_ENVIRONMENT_DIR_IMPORT_BOOKINGS",
@@ -195,6 +207,48 @@ public class SettingsDialog implements BaseMessages {
 		addEnvironmentSettingRow(grid, 8, EnvironmentOptions.DEFAULT_DIR_EXPORT_STOCKS, "UI_LABEL_ENVIRONMENT_DIR_EXPORT_STOCKS",
 				EnvironmentOptions.normalizeOptionalDirectory(environmentOptions.get(EnvironmentOptions.DEFAULT_DIR_EXPORT_STOCKS)));
 		return createTab("UI_TAB_ENVIRONMENT_SETTINGS", grid);
+	}
+
+	private void addDataDirectoryRow(GridPane grid) {
+		TextField field = addEnvironmentSettingRow(grid, 1, EnvironmentOptions.DATA_DIRECTORY,
+				"UI_LABEL_ENVIRONMENT_DATA_DIRECTORY_COMMENT", environmentOptions.getOrDefault(
+						EnvironmentOptions.PENDING_DATA_DIRECTORY, EnvironmentOptions.getDataDirectory(environmentOptions)));
+		field.setEditable(false);
+		Hyperlink change = new Hyperlink(getText("UI_DATA_DIRECTORY_CHANGE"));
+		change.setOnAction(event -> {
+			DirectoryChooser chooser = new DirectoryChooser();
+			chooser.setTitle(getText("UI_DATA_DIRECTORY_CHOOSE"));
+			Path initial = AppPaths.resolveInApplicationDirectory(field.getText());
+			if (Files.isDirectory(initial)) {
+				chooser.setInitialDirectory(initial.toFile());
+			}
+			File selected = chooser.showDialog(field.getScene().getWindow());
+			if (selected != null) {
+				try {
+					field.setText(validateDataDirectory(selected.toPath()));
+				} catch (IOException e) {
+					log.warn("Rejected data directory selection", e);
+					showWarning(getText("UI_DATA_DIRECTORY_INVALID", e.getMessage()));
+				}
+			}
+		});
+		HBox editor = new HBox(6, field, change);
+		HBox.setHgrow(field, Priority.ALWAYS);
+		Label restart = new Label(getText("UI_DATA_DIRECTORY_RESTART"));
+		restart.setWrapText(true);
+		grid.getChildren().remove(field);
+		grid.add(new VBox(4, editor, restart), 2, 1);
+	}
+
+	private String validateDataDirectory(Path selected) throws IOException {
+		Path source = EnvironmentOptions.resolveDataDirectory(environmentOptions);
+		Path target = selected.toAbsolutePath().normalize();
+		if (DataDirectoryMigration.isSameDirectory(source, target)) {
+			return EnvironmentOptions.getDataDirectory(environmentOptions);
+		}
+		new DataDirectoryMigration(AppPaths.resolveInApplicationDirectory("properties"),
+				EnvironmentOptions.resolveWorkDirectory()).validateSelection(source, target);
+		return EnvironmentOptions.dataDirectorySetting(target.toRealPath());
 	}
 
 	private Tab createQuoteProviderSettingsTab() {
@@ -490,7 +544,7 @@ public class SettingsDialog implements BaseMessages {
 		grid.add(editor, 2, row);
 	}
 
-	private void addEnvironmentSettingRow(GridPane grid, int row, String optionKey, String commentKey, String value) {
+	private TextField addEnvironmentSettingRow(GridPane grid, int row, String optionKey, String commentKey, String value) {
 		Label propertyLabel = new Label(getText(commentKey));
 		propertyLabel.setWrapText(true);
 
@@ -504,6 +558,7 @@ public class SettingsDialog implements BaseMessages {
 		grid.add(propertyLabel, 0, row);
 		grid.add(attributeLabel, 1, row);
 		grid.add(field, 2, row);
+		return field;
 	}
 
 	private Node createEditor(Setting setting) {
@@ -739,12 +794,27 @@ public class SettingsDialog implements BaseMessages {
 			}
 		}
 
-		environmentOptions.put(EnvironmentOptions.DATA_DIRECTORY,
-				EnvironmentOptions.normalizeDataDirectory(environmentSupplierMap.get(EnvironmentOptions.DATA_DIRECTORY).get()));
-		environmentOptions.put(EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY,
-				EnvironmentOptions.normalizeImportPropertiesDirectory(environmentSupplierMap.get(EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY).get()));
-		EnvironmentOptions.FILE_TRANSFER_DIRECTORIES.forEach(key -> storeOptionalEnvironmentDirectory(key));
-		environmentOptionsSaver.run();
+		Map<String, String> previous = new LinkedHashMap<>(environmentOptions);
+		try {
+			String selected = validateDataDirectory(AppPaths.resolveInApplicationDirectory(
+					environmentSupplierMap.get(EnvironmentOptions.DATA_DIRECTORY).get()));
+			if (DataDirectoryMigration.isSameDirectory(EnvironmentOptions.resolveDataDirectory(environmentOptions),
+					AppPaths.resolveInApplicationDirectory(selected))) {
+				environmentOptions.remove(EnvironmentOptions.PENDING_DATA_DIRECTORY);
+			} else {
+				environmentOptions.put(EnvironmentOptions.PENDING_DATA_DIRECTORY, selected);
+			}
+			environmentOptions.put(EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY,
+					EnvironmentOptions.normalizeImportPropertiesDirectory(environmentSupplierMap.get(EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY).get()));
+			EnvironmentOptions.FILE_TRANSFER_DIRECTORIES.forEach(key -> storeOptionalEnvironmentDirectory(key));
+			environmentOptionsSaver.save();
+		} catch (IOException e) {
+			environmentOptions.clear();
+			environmentOptions.putAll(previous);
+			log.error("Could not save environment settings", e);
+			showWarning(getText("UI_ENVIRONMENT_SAVE_FAILED", e.getMessage()));
+			return false;
+		}
 		log.info("Saved environment settings.");
 		log.debug("Saved environment directory settings: {}",
 				() -> environmentOptions.keySet().stream().filter(key -> environmentSupplierMap.containsKey(key)).sorted().toList());

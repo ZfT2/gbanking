@@ -12,6 +12,7 @@ import de.zft2.gbanking.util.AppPaths;
 public final class EnvironmentOptions {
 
 	public static final String DATA_DIRECTORY = "dataDirectory";
+	public static final String PENDING_DATA_DIRECTORY = "pendingDataDirectory";
 	public static final String DEFAULT_DIR_IMPORT = "defaultDirImport";
 	public static final String DEFAULT_DIR_EXPORT = "defaultDirExport";
 	public static final String DEFAULT_DIR_IMPORT_BOOKINGS = "defaultDirImportBookings";
@@ -59,6 +60,12 @@ public final class EnvironmentOptions {
 
 	public static Path resolveDataDirectory(Map<String, String> optionsMap) {
 		return AppPaths.resolveInApplicationDirectory(getDataDirectory(optionsMap));
+	}
+
+	public static String dataDirectorySetting(Path directory) {
+		Path absolute = directory.toAbsolutePath().normalize();
+		return absolute.equals(AppPaths.resolveInApplicationDirectory(DEFAULT_DATA_DIRECTORY))
+				? DEFAULT_DATA_DIRECTORY : absolute.toString();
 	}
 
 	public static String getImportPropertiesDirectory(Map<String, String> optionsMap) {

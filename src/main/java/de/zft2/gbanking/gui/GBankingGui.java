@@ -59,6 +59,7 @@ import de.zft2.gbanking.gui.panel.overview.OpenActionsOverviewPanel;
 import de.zft2.gbanking.gui.panel.overview.OverviewBasePanel;
 import de.zft2.gbanking.gui.panel.overview.StockPortfolioOverviewPanel;
 import de.zft2.gbanking.gui.panel.setting.SettingsDialog;
+import de.zft2.gbanking.gui.progress.DataDirectoryMigrationProgressBarPanel;
 import de.zft2.gbanking.gui.util.FileChooserDirectorySupport;
 import de.zft2.gbanking.gui.util.FxThreadSupport;
 import de.zft2.gbanking.logging.DiagnosticPackageCreator;
@@ -152,7 +153,10 @@ public class GBankingGui extends Application implements BaseGui {
 		GuiContext.setStockPortfolioNavigationHandler(portfolioId -> openStockPortfolio(portfolioId));
 		log.info("Starting GBanking application.");
 
-		restoreOptions();
+		if (!restoreOptions() || !migrateDataDirectory()) {
+			Platform.exit();
+			return;
+		}
 
 		tenantLoginDialog = new TenantLoginDialog(this);
 
@@ -167,10 +171,12 @@ public class GBankingGui extends Application implements BaseGui {
 
 	@Override
 	public void stop() {
-		tenantLoginDialog.releaseTenantLock();
+		if (tenantLoginDialog != null) {
+			tenantLoginDialog.releaseTenantLock();
+		}
 	}
 
-	private void restoreOptions() {
+	private boolean restoreOptions() {
 		try {
 			RestoreHandler.restoreOptions(getOptionsMap());
 			EnvironmentOptions.applyRuntimeOptions(getOptionsMap());
@@ -182,9 +188,60 @@ public class GBankingGui extends Application implements BaseGui {
 			log.debug("GUI options restored. language={}, dataDirectory={}", () -> getOptionsMap().get(LANGUAGE),
 					() -> getOptionsMap().get(EnvironmentOptions.DATA_DIRECTORY));
 		} catch (IOException ioe) {
-			log.error("IOException in restore: {}", ioe.getMessage());
+			log.error("Could not restore application options", ioe);
+			DialogWindowSupport.showAlert(primaryStage, Alert.AlertType.ERROR,
+					getText("UI_ENVIRONMENT_LOAD_FAILED", ioe.getMessage()));
+			return false;
 		}
 		GuiLayoutState.initialize(getOptionsMap());
+		return true;
+	}
+
+	private boolean migrateDataDirectory() {
+		if (!getOptionsMap().containsKey(EnvironmentOptions.PENDING_DATA_DIRECTORY)) {
+			return true;
+		}
+		var panel = new DataDirectoryMigrationProgressBarPanel(primaryStage, getOptionsMap(), target -> {
+					Map<String, String> activated = new LinkedHashMap<>(getOptionsMap());
+					activated.put(EnvironmentOptions.DATA_DIRECTORY, EnvironmentOptions.dataDirectorySetting(target));
+					activated.remove(EnvironmentOptions.PENDING_DATA_DIRECTORY);
+					RestoreHandler.storeOptions(activated);
+					getOptionsMap().clear();
+					getOptionsMap().putAll(activated);
+				});
+		panel.runAndWait();
+		if (panel.getFailure() != null) {
+			showMigrationFailure(panel.getFailure());
+			return false;
+		}
+		if (!panel.isCleanupComplete()) {
+			DialogWindowSupport.showAlert(primaryStage, Alert.AlertType.WARNING, getText("UI_DATA_DIRECTORY_CLEANUP"));
+		}
+		return true;
+	}
+
+	private void showMigrationFailure(Throwable failure) {
+		String text = getText("UI_DATA_DIRECTORY_FAILED", failure.getMessage());
+		if (!getOptionsMap().containsKey(EnvironmentOptions.PENDING_DATA_DIRECTORY)) {
+			DialogWindowSupport.showAlert(primaryStage, Alert.AlertType.ERROR, text);
+			return;
+		}
+		ButtonType cancel = new ButtonType(getText("UI_DATA_DIRECTORY_CANCEL"), ButtonBar.ButtonData.OTHER);
+		var choice = DialogWindowSupport.showChoice(primaryStage, Alert.AlertType.ERROR,
+				getText("UI_DATA_DIRECTORY_MIGRATION"), null, text + "\n\n" + getText("UI_DATA_DIRECTORY_CANCEL_HELP"),
+				ButtonType.CLOSE, cancel);
+		if (choice.filter(button -> button == cancel).isPresent()) {
+			Map<String, String> previous = new LinkedHashMap<>(getOptionsMap());
+			previous.remove(EnvironmentOptions.PENDING_DATA_DIRECTORY);
+			try {
+				RestoreHandler.storeOptions(previous);
+				getOptionsMap().remove(EnvironmentOptions.PENDING_DATA_DIRECTORY);
+			} catch (IOException e) {
+				log.error("Could not cancel pending data directory migration", e);
+				DialogWindowSupport.showAlert(primaryStage, Alert.AlertType.ERROR,
+						getText("UI_ENVIRONMENT_SAVE_FAILED", e.getMessage()));
+			}
+		}
 	}
 
 	private void initializeMainWindow(Stage stage) {
@@ -864,7 +921,8 @@ public class GBankingGui extends Application implements BaseGui {
 
 	void showSettingsWindow() {
 		log.info("Opening settings dialog.");
-		SettingsDialog settingsDialog = new SettingsDialog(primaryStage, getOptionsMap(), () -> storeOptionsQuietly());
+		SettingsDialog settingsDialog = new SettingsDialog(primaryStage, getOptionsMap(),
+				() -> RestoreHandler.storeOptions(getOptionsMap()));
 		Stage settingsWindow = settingsDialog.createWindow();
 		settingsWindow.showAndWait();
 		log.info("Settings dialog closed.");

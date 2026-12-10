@@ -98,6 +98,15 @@ class EnvironmentOptionsTest {
 	}
 
 	@Test
+	void pendingDirectoryShouldNotAffectRuntimeAndDefaultShouldStayRelative() {
+		Map<String, String> options = new HashMap<>();
+		options.put(EnvironmentOptions.PENDING_DATA_DIRECTORY, "future-data");
+		assertEquals(AppPaths.resolveInApplicationDirectory("./data"), EnvironmentOptions.resolveDataDirectory(options));
+		assertFalse(EnvironmentOptions.usesExternalDataDirectory(options));
+		assertEquals("./data", EnvironmentOptions.dataDirectorySetting(AppPaths.resolveInApplicationDirectory("./data")));
+	}
+
+	@Test
 	void isValidPath_shouldRejectInvalidPath() {
 		assertTrue(EnvironmentOptions.isValidPath("./data"));
 		assertFalse(EnvironmentOptions.isValidPath("data\u0000broken"));

@@ -4,6 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -17,11 +22,30 @@ import java.util.Properties;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import de.zft2.gbanking.util.FileMoves;
 
 class RestoreHandlerEnvironmentTest {
 
 	@TempDir
 	private Path tempDirectory;
+
+	@Test
+	void failedAtomicReplacementShouldLeavePreviousEnvironmentFileIntact() throws IOException {
+		Path guiFile = tempDirectory.resolve("gui.properties");
+		Path envFile = tempDirectory.resolve("env.properties");
+		String previous = "# Keep active source\ndataDirectory=old-data\n";
+		Files.writeString(envFile, previous);
+		try (var moves = mockStatic(FileMoves.class, CALLS_REAL_METHODS)) {
+			moves.when(() -> FileMoves.replaceAtomically(any(Path.class), eq(envFile.toAbsolutePath().normalize())))
+					.thenThrow(new IOException("Simulated atomic replacement failure"));
+			assertThrows(IOException.class, () -> RestoreHandler.storeOptions(
+					Map.of(EnvironmentOptions.DATA_DIRECTORY, "new-data"), guiFile, envFile));
+		}
+		assertEquals(previous, Files.readString(envFile));
+		try (var files = Files.list(tempDirectory)) {
+			assertEquals(2, files.count());
+		}
+	}
 
 	@Test
 	void shouldStoreGuiAndEnvironmentOptionsSeparately() throws Exception {
@@ -31,6 +55,7 @@ class RestoreHandlerEnvironmentTest {
 		Files.writeString(environmentFile, "! Keep environment comment\nlanguage=de\n", StandardCharsets.UTF_8);
 		Map<String, String> options = new HashMap<>();
 		options.put(EnvironmentOptions.DATA_DIRECTORY, "X:/shared-data");
+		options.put(EnvironmentOptions.PENDING_DATA_DIRECTORY, "Y:\\future-data");
 		options.put(EnvironmentOptions.DEFAULT_DIR_IMPORT, "X:/imports");
 		options.put(EnvironmentOptions.DEFAULT_DIR_EXPORT, "X:/exports");
 		options.put(EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY, "X:/import-properties");
@@ -59,12 +84,33 @@ class RestoreHandlerEnvironmentTest {
 		assertEquals("en", environmentProperties.getProperty("language"));
 		Map<String, String> restored = new HashMap<>();
 		RestoreHandler.restoreOptions(restored, guiFile, environmentFile);
+		assertEquals("Y:\\future-data", restored.get(EnvironmentOptions.PENDING_DATA_DIRECTORY));
+		assertEquals("X:/shared-data", restored.get(EnvironmentOptions.DATA_DIRECTORY));
 		for (String key : EnvironmentOptions.FILE_TRANSFER_DIRECTORIES) {
 			assertFalse(guiProperties.containsKey(key));
 			assertEquals(options.get(key), restored.get(key));
 		}
 		assertTrue(Files.readString(guiFile, StandardCharsets.UTF_8).contains("# Keep GUI comment"));
 		assertTrue(Files.readString(environmentFile, StandardCharsets.UTF_8).contains("! Keep environment comment"));
+	}
+
+	@Test
+	void activationShouldPersistNewDirectoryAndRemovePendingChangeAtomically() throws Exception {
+		Path guiFile = tempDirectory.resolve("gui.properties");
+		Path envFile = tempDirectory.resolve("env.properties");
+		Map<String, String> options = new HashMap<>();
+		options.put(EnvironmentOptions.DATA_DIRECTORY, "./data");
+		options.put(EnvironmentOptions.PENDING_DATA_DIRECTORY, "Y:\\future-data");
+		RestoreHandler.storeOptions(options, guiFile, envFile);
+		options.put(EnvironmentOptions.DATA_DIRECTORY, options.remove(EnvironmentOptions.PENDING_DATA_DIRECTORY));
+		RestoreHandler.storeOptions(options, guiFile, envFile);
+		Map<String, String> restored = new HashMap<>();
+		RestoreHandler.restoreOptions(restored, guiFile, envFile);
+		assertEquals("Y:\\future-data", restored.get(EnvironmentOptions.DATA_DIRECTORY));
+		assertFalse(restored.containsKey(EnvironmentOptions.PENDING_DATA_DIRECTORY));
+		try (var files = Files.list(tempDirectory)) {
+			assertEquals(2, files.count());
+		}
 	}
 
 	@Test

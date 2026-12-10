@@ -3,8 +3,15 @@ package de.zft2.gbanking.gui.panel.setting;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 
+import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -20,19 +28,98 @@ import de.zft2.gbanking.db.dao.Setting;
 import de.zft2.gbanking.db.dao.enu.DataType;
 import de.zft2.gbanking.gui.EnvironmentOptions;
 import de.zft2.gbanking.gui.JavaFxTestSupport;
+import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.service.moneytransfer.MoneyTransferSettings;
 import javafx.scene.control.Label;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+import javafx.scene.Scene;
+import javafx.stage.DirectoryChooser;
 
 class SettingsDialogTest {
 
 	@RegisterExtension
 	static final TestDatabaseExtension database = new TestDatabaseExtension();
+
+	@TempDir
+	Path temporary;
+
+	@Test
+	void baseDirectoryChooserShouldOnlyScheduleOnSaveAndAllowCancellingPendingChange() {
+		JavaFxTestSupport.callFx(() -> {
+			Path source = Files.createDirectory(temporary.resolve("source"));
+			Path target = Files.createDirectory(temporary.resolve("target")).toRealPath();
+			Map<String, String> options = new HashMap<>(Map.of(EnvironmentOptions.DATA_DIRECTORY, source.toString()));
+			SettingsDialog dialog = new SettingsDialog(null, options, () -> {});
+			HBox editor = dataDirectoryEditor(dialog);
+			TextField field = TextField.class.cast(editor.getChildren().get(0));
+			Hyperlink change = Hyperlink.class.cast(editor.getChildren().get(1));
+			assertFalse(field.isEditable());
+			try (var chooser = mockConstruction(DirectoryChooser.class)) {
+				change.fire();
+				assertEquals(source.toString(), field.getText());
+			}
+			try (var chooser = mockConstruction(DirectoryChooser.class,
+					(mock, context) -> when(mock.showDialog(any())).thenReturn(target.toFile()))) {
+				change.fire();
+			}
+			assertEquals(source.toString(), options.get(EnvironmentOptions.DATA_DIRECTORY));
+			assertFalse(options.containsKey(EnvironmentOptions.PENDING_DATA_DIRECTORY));
+			assertTrue(saveEnvironment(dialog));
+			assertEquals(source.toString(), options.get(EnvironmentOptions.DATA_DIRECTORY));
+			assertEquals(target.toString(), options.get(EnvironmentOptions.PENDING_DATA_DIRECTORY));
+			SettingsDialog reopened = new SettingsDialog(null, options, () -> {});
+			HBox reopenedEditor = dataDirectoryEditor(reopened);
+			assertEquals(target.toString(), TextField.class.cast(reopenedEditor.getChildren().get(0)).getText());
+			try (var chooser = mockConstruction(DirectoryChooser.class,
+					(mock, context) -> when(mock.showDialog(any())).thenReturn(source.toFile()))) {
+				Hyperlink.class.cast(reopenedEditor.getChildren().get(1)).fire();
+			}
+			assertTrue(saveEnvironment(reopened));
+			assertFalse(options.containsKey(EnvironmentOptions.PENDING_DATA_DIRECTORY));
+			return null;
+		});
+	}
+
+	@Test
+	void savingFailureShouldReportWarningAndRestorePreviousEnvironment() {
+		JavaFxTestSupport.callFx(() -> {
+			Path source = Files.createDirectory(temporary.resolve("source"));
+			Path target = Files.createDirectory(temporary.resolve("target"));
+			Map<String, String> previous = Map.of(EnvironmentOptions.DATA_DIRECTORY, source.toString());
+			Map<String, String> options = new HashMap<>(previous);
+			SettingsDialog dialog = new SettingsDialog(null, options, () -> { throw new IOException("read-only"); });
+			TextField.class.cast(dataDirectoryEditor(dialog).getChildren().get(0)).setText(target.toString());
+			try (var alerts = mockStatic(DialogWindowSupport.class)) {
+				assertFalse(saveEnvironment(dialog));
+				alerts.verify(() -> DialogWindowSupport.showAlert(any(), any(), any()));
+			}
+			assertEquals(previous, options);
+			return null;
+		});
+	}
+
+	private HBox dataDirectoryEditor(SettingsDialog dialog) throws ReflectiveOperationException {
+		Method create = SettingsDialog.class.getDeclaredMethod("createEnvironmentSettingsTab");
+		create.setAccessible(true);
+		GridPane grid = GridPane.class.cast(ScrollPane.class.cast(Tab.class.cast(create.invoke(dialog)).getContent()).getContent());
+		new Scene(grid);
+		VBox editor = grid.getChildren().stream().filter(node -> node instanceof VBox)
+				.map(node -> VBox.class.cast(node)).findFirst().orElseThrow();
+		return HBox.class.cast(editor.getChildren().get(0));
+	}
+
+	private boolean saveEnvironment(SettingsDialog dialog) throws ReflectiveOperationException {
+		Method save = SettingsDialog.class.getDeclaredMethod("saveEnvironmentSettings");
+		save.setAccessible(true);
+		return Boolean.TRUE.equals(save.invoke(dialog));
+	}
 
 	@Test
 	void environmentTabShouldEditAndSaveSeparateTransferDirectories() {

@@ -3,9 +3,12 @@ package de.zft2.gbanking.util;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -17,6 +20,25 @@ import java.util.TreeMap;
 public final class PropertiesFileSupport {
 
 	private PropertiesFileSupport() {
+	}
+
+	public static void storeAtomically(Path file, Properties properties, String comment) throws IOException {
+		Path target = file.toAbsolutePath().normalize();
+		Files.createDirectories(target.getParent());
+		byte[] content = updateContent(target, properties, comment).getBytes(StandardCharsets.UTF_8);
+		Path temporary = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".tmp");
+		try {
+			try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
+				ByteBuffer buffer = ByteBuffer.wrap(content);
+				while (buffer.hasRemaining()) {
+					channel.write(buffer);
+				}
+				channel.force(true);
+			}
+			FileMoves.replaceAtomically(temporary, target);
+		} finally {
+			Files.deleteIfExists(temporary);
+		}
 	}
 
 	public static String updateContent(Path source, Properties properties, String defaultComment) throws IOException {
