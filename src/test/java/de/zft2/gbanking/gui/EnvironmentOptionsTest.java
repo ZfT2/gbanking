@@ -11,8 +11,11 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.zft2.core.config.ImportProperties;
+import de.zft2.gbanking.gui.enu.ExportType;
 import de.zft2.gbanking.util.AppPaths;
 
 class EnvironmentOptionsTest {
@@ -98,5 +101,19 @@ class EnvironmentOptionsTest {
 	void isValidPath_shouldRejectInvalidPath() {
 		assertTrue(EnvironmentOptions.isValidPath("./data"));
 		assertFalse(EnvironmentOptions.isValidPath("data\u0000broken"));
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"BOOKINGS_CSV, defaultDirImportBookings, defaultDirExportBookings",
+			"BOOKINGS_XML, defaultDirImportBookings, defaultDirExportBookings",
+			"MONEYTRANSFERS_CSV, defaultDirImportMoneyTransfers, defaultDirExportMoneyTransfers",
+			"MONEYTRANSFERS_SEPA_XML, defaultDirImportMoneyTransfers, defaultDirExportMoneyTransfers",
+			"STOCK_PP_XML, defaultDirImportStocks, defaultDirExportStocks",
+			"STOCK_PP_TRANSACTIONS_CSV, defaultDirImportStocks, defaultDirExportStocks"
+	})
+	void fileTransferDirectoriesShouldFollowContentRatherThanFileExtension(ExportType type, String importKey, String exportKey) {
+		assertEquals(importKey, EnvironmentOptions.fileTransferDirectory(type, false));
+		assertEquals(exportKey, EnvironmentOptions.fileTransferDirectory(type, true));
 	}
 }

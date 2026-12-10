@@ -34,6 +34,9 @@ class RestoreHandlerEnvironmentTest {
 		options.put(EnvironmentOptions.DEFAULT_DIR_IMPORT, "X:/imports");
 		options.put(EnvironmentOptions.DEFAULT_DIR_EXPORT, "X:/exports");
 		options.put(EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY, "X:/import-properties");
+		for (String key : EnvironmentOptions.FILE_TRANSFER_DIRECTORIES) {
+			options.put(key, "X:/" + key);
+		}
 		options.put("lastTenantId", "tenant-id");
 		options.put("language", "en");
 		options.put(RestoreHandler.ONLY_ONLINE_ACCOUNTS, "true");
@@ -54,6 +57,12 @@ class RestoreHandlerEnvironmentTest {
 		assertEquals("X:/import-properties", environmentProperties.getProperty(EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY));
 		assertEquals("tenant-id", environmentProperties.getProperty("lastTenantId"));
 		assertEquals("en", environmentProperties.getProperty("language"));
+		Map<String, String> restored = new HashMap<>();
+		RestoreHandler.restoreOptions(restored, guiFile, environmentFile);
+		for (String key : EnvironmentOptions.FILE_TRANSFER_DIRECTORIES) {
+			assertFalse(guiProperties.containsKey(key));
+			assertEquals(options.get(key), restored.get(key));
+		}
 		assertTrue(Files.readString(guiFile, StandardCharsets.UTF_8).contains("# Keep GUI comment"));
 		assertTrue(Files.readString(environmentFile, StandardCharsets.UTF_8).contains("! Keep environment comment"));
 	}
@@ -75,6 +84,33 @@ class RestoreHandlerEnvironmentTest {
 		assertEquals("en", restored.get("language"));
 		assertNull(restored.get(EnvironmentOptions.DEFAULT_DIR_IMPORT));
 		assertNull(restored.get(EnvironmentOptions.DEFAULT_DIR_EXPORT));
+	}
+
+	@Test
+	void shouldAdoptLegacyDirectoriesOnceWithoutOverridingScopedOrClearedValues() throws Exception {
+		Path guiFile = tempDirectory.resolve("gui.properties");
+		Path environmentFile = tempDirectory.resolve("env.properties");
+		Files.writeString(environmentFile, "defaultDirImport=imports\ndefaultDirExport=exports\n"
+				+ "defaultDirImportStocks=portfolio-imports\n");
+		Map<String, String> options = new HashMap<>();
+		RestoreHandler.restoreOptions(options, guiFile, environmentFile);
+		assertEquals("portfolio-imports", options.get(EnvironmentOptions.DEFAULT_DIR_IMPORT_STOCKS));
+		assertEquals("imports", options.get(EnvironmentOptions.DEFAULT_DIR_IMPORT_BOOKINGS));
+		assertEquals("imports", options.get(EnvironmentOptions.DEFAULT_DIR_IMPORT_MONEY_TRANSFERS));
+		for (String key : EnvironmentOptions.FILE_TRANSFER_DIRECTORIES) {
+			if (key.startsWith(EnvironmentOptions.DEFAULT_DIR_EXPORT)) {
+				assertEquals("exports", options.get(key));
+			}
+		}
+		options.remove(EnvironmentOptions.DEFAULT_DIR_IMPORT_MONEY_TRANSFERS);
+		options.remove(EnvironmentOptions.DEFAULT_DIR_EXPORT_STOCKS);
+		RestoreHandler.storeOptions(options, guiFile, environmentFile);
+		Map<String, String> restored = new HashMap<>();
+		RestoreHandler.restoreOptions(restored, guiFile, environmentFile);
+		assertNull(restored.get(EnvironmentOptions.DEFAULT_DIR_IMPORT_MONEY_TRANSFERS));
+		assertNull(restored.get(EnvironmentOptions.DEFAULT_DIR_EXPORT_STOCKS));
+		assertEquals("portfolio-imports", restored.get(EnvironmentOptions.DEFAULT_DIR_IMPORT_STOCKS));
+		assertEquals("imports", restored.get(EnvironmentOptions.DEFAULT_DIR_IMPORT_BOOKINGS));
 	}
 
 	private Properties load(Path file) throws IOException {

@@ -182,10 +182,18 @@ public class SettingsDialog implements BaseMessages {
 				EnvironmentOptions.getDataDirectory(environmentOptions));
 		addEnvironmentSettingRow(grid, 2, EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY, "UI_LABEL_ENVIRONMENT_IMPORT_PROPERTIES_DIRECTORY_COMMENT",
 				EnvironmentOptions.getImportPropertiesDirectory(environmentOptions));
-		addEnvironmentSettingRow(grid, 3, EnvironmentOptions.DEFAULT_DIR_IMPORT, "UI_LABEL_ENVIRONMENT_DEFAULT_DIR_IMPORT_COMMENT",
-				EnvironmentOptions.normalizeOptionalDirectory(environmentOptions.get(EnvironmentOptions.DEFAULT_DIR_IMPORT)));
-		addEnvironmentSettingRow(grid, 4, EnvironmentOptions.DEFAULT_DIR_EXPORT, "UI_LABEL_ENVIRONMENT_DEFAULT_DIR_EXPORT_COMMENT",
-				EnvironmentOptions.normalizeOptionalDirectory(environmentOptions.get(EnvironmentOptions.DEFAULT_DIR_EXPORT)));
+		addEnvironmentSettingRow(grid, 3, EnvironmentOptions.DEFAULT_DIR_IMPORT_BOOKINGS, "UI_LABEL_ENVIRONMENT_DIR_IMPORT_BOOKINGS",
+				EnvironmentOptions.normalizeOptionalDirectory(environmentOptions.get(EnvironmentOptions.DEFAULT_DIR_IMPORT_BOOKINGS)));
+		addEnvironmentSettingRow(grid, 4, EnvironmentOptions.DEFAULT_DIR_EXPORT_BOOKINGS, "UI_LABEL_ENVIRONMENT_DIR_EXPORT_BOOKINGS",
+				EnvironmentOptions.normalizeOptionalDirectory(environmentOptions.get(EnvironmentOptions.DEFAULT_DIR_EXPORT_BOOKINGS)));
+		addEnvironmentSettingRow(grid, 5, EnvironmentOptions.DEFAULT_DIR_IMPORT_MONEY_TRANSFERS, "UI_LABEL_ENVIRONMENT_DIR_IMPORT_MONEY_TRANSFERS",
+				EnvironmentOptions.normalizeOptionalDirectory(environmentOptions.get(EnvironmentOptions.DEFAULT_DIR_IMPORT_MONEY_TRANSFERS)));
+		addEnvironmentSettingRow(grid, 6, EnvironmentOptions.DEFAULT_DIR_EXPORT_MONEY_TRANSFERS, "UI_LABEL_ENVIRONMENT_DIR_EXPORT_MONEY_TRANSFERS",
+				EnvironmentOptions.normalizeOptionalDirectory(environmentOptions.get(EnvironmentOptions.DEFAULT_DIR_EXPORT_MONEY_TRANSFERS)));
+		addEnvironmentSettingRow(grid, 7, EnvironmentOptions.DEFAULT_DIR_IMPORT_STOCKS, "UI_LABEL_ENVIRONMENT_DIR_IMPORT_STOCKS",
+				EnvironmentOptions.normalizeOptionalDirectory(environmentOptions.get(EnvironmentOptions.DEFAULT_DIR_IMPORT_STOCKS)));
+		addEnvironmentSettingRow(grid, 8, EnvironmentOptions.DEFAULT_DIR_EXPORT_STOCKS, "UI_LABEL_ENVIRONMENT_DIR_EXPORT_STOCKS",
+				EnvironmentOptions.normalizeOptionalDirectory(environmentOptions.get(EnvironmentOptions.DEFAULT_DIR_EXPORT_STOCKS)));
 		return createTab("UI_TAB_ENVIRONMENT_SETTINGS", grid);
 	}
 
@@ -735,8 +743,7 @@ public class SettingsDialog implements BaseMessages {
 				EnvironmentOptions.normalizeDataDirectory(environmentSupplierMap.get(EnvironmentOptions.DATA_DIRECTORY).get()));
 		environmentOptions.put(EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY,
 				EnvironmentOptions.normalizeImportPropertiesDirectory(environmentSupplierMap.get(EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY).get()));
-		storeOptionalEnvironmentDirectory(EnvironmentOptions.DEFAULT_DIR_IMPORT);
-		storeOptionalEnvironmentDirectory(EnvironmentOptions.DEFAULT_DIR_EXPORT);
+		EnvironmentOptions.FILE_TRANSFER_DIRECTORIES.forEach(key -> storeOptionalEnvironmentDirectory(key));
 		environmentOptionsSaver.run();
 		log.info("Saved environment settings.");
 		log.debug("Saved environment directory settings: {}",

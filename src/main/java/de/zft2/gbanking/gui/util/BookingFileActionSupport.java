@@ -12,7 +12,6 @@ import de.zft2.gbanking.gui.dialog.CsvImportDialogSupport;
 import de.zft2.gbanking.gui.dialog.CsvImportDialogSupport.Selection;
 import de.zft2.gbanking.gui.EnvironmentOptions;
 import de.zft2.gbanking.gui.enu.ExportType;
-import de.zft2.gbanking.gui.enu.FileType;
 import de.zft2.gbanking.gui.panel.account.AccountListPanel;
 import de.zft2.gbanking.gui.progress.FileExportProgressBarPanel;
 import de.zft2.gbanking.gui.progress.FileImportProgressBarPanel;
@@ -30,7 +29,7 @@ public final class BookingFileActionSupport {
 		if (account == null) {
 			return;
 		}
-		Path exportFile = chooseFile(owner, exportType.getFileType(), true);
+		Path exportFile = chooseFile(owner, exportType, true);
 		if (exportFile == null) {
 			return;
 		}
@@ -47,7 +46,7 @@ public final class BookingFileActionSupport {
 		if (account == null) {
 			return;
 		}
-		Path importFile = chooseFile(owner, importType.getFileType(), false);
+		Path importFile = chooseFile(owner, importType, false);
 		if (importFile == null) {
 			return;
 		}
@@ -69,9 +68,8 @@ public final class BookingFileActionSupport {
 		}
 	}
 
-	private static Path chooseFile(Window owner, FileType fileType, boolean saveDialog) {
-		String optionKey = saveDialog ? EnvironmentOptions.DEFAULT_DIR_EXPORT : EnvironmentOptions.DEFAULT_DIR_IMPORT;
-		return FileChooserSupport.chooseFile(owner, fileType, optionKey, saveDialog);
+	private static Path chooseFile(Window owner, ExportType type, boolean saveDialog) {
+		return FileChooserSupport.chooseFile(owner, type.getFileType(), EnvironmentOptions.fileTransferDirectory(type, saveDialog), saveDialog);
 	}
 
 	private static void showWarning(Window owner, String text) {

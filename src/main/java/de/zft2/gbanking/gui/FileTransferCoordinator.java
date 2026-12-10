@@ -56,7 +56,7 @@ final class FileTransferCoordinator implements BaseGui {
 	}
 
 	void processBookingImport(ExportType importType) {
-		Path importFile = chooseImportFile(importType.getFileType());
+		Path importFile = chooseImportFile(importType);
 		if (importFile == null) {
 			log.debug("Booking import cancelled. type={}", importType);
 			return;
@@ -85,7 +85,7 @@ final class FileTransferCoordinator implements BaseGui {
 	}
 
 	void processMoneyTransferImport(ExportType importType) {
-		List<Path> importFiles = chooseImportFiles(importType.getFileType());
+		List<Path> importFiles = chooseImportFiles(importType);
 		if (importFiles.isEmpty()) {
 			log.debug("Money transfer import cancelled. type={}", importType);
 			return;
@@ -112,7 +112,7 @@ final class FileTransferCoordinator implements BaseGui {
 			showWarning(owner, getText(ALERT_STOCK_PP_PORTFOLIO_REQUIRED));
 			return;
 		}
-		Path importFile = chooseImportFile(importType.getFileType());
+		Path importFile = chooseImportFile(importType);
 		if (importFile == null) {
 			return;
 		}
@@ -136,7 +136,7 @@ final class FileTransferCoordinator implements BaseGui {
 			showWarning(owner, getText(ALERT_STOCK_PP_PORTFOLIO_REQUIRED));
 			return;
 		}
-		Path importFile = chooseImportFile(FileType.CSV);
+		Path importFile = FileChooserSupport.chooseFile(owner, FileType.CSV, EnvironmentOptions.DEFAULT_DIR_IMPORT_STOCKS, false);
 		if (importFile == null) {
 			return;
 		}
@@ -196,7 +196,7 @@ final class FileTransferCoordinator implements BaseGui {
 			showWarning(owner, getText(ALERT_STOCK_PP_PORTFOLIO_REQUIRED));
 			return;
 		}
-		Path exportFile = chooseExportFile(exportType.getFileType());
+		Path exportFile = chooseExportFile(exportType);
 		if (exportFile != null) {
 			try {
 				if (exportType == ExportType.STOCK_PP_TRANSACTIONS_CSV
@@ -234,7 +234,7 @@ final class FileTransferCoordinator implements BaseGui {
 			checkedAccounts = accountModel.getAccounts();
 		}
 
-		Path exportFile = chooseExportFile(exportType.getFileType());
+		Path exportFile = chooseExportFile(exportType);
 		if (exportFile == null) {
 			log.debug("Export cancelled. type={}", exportType);
 			return;
@@ -261,16 +261,16 @@ final class FileTransferCoordinator implements BaseGui {
 		return selectedAccount != null ? List.of(selectedAccount) : List.of();
 	}
 
-	private Path chooseImportFile(FileType fileType) {
-		return FileChooserSupport.chooseFile(owner, fileType, EnvironmentOptions.DEFAULT_DIR_IMPORT, false);
+	private Path chooseImportFile(ExportType type) {
+		return FileChooserSupport.chooseFile(owner, type.getFileType(), EnvironmentOptions.fileTransferDirectory(type, false), false);
 	}
 
-	private List<Path> chooseImportFiles(FileType fileType) {
-		return FileChooserSupport.chooseFiles(owner, fileType, EnvironmentOptions.DEFAULT_DIR_IMPORT);
+	private List<Path> chooseImportFiles(ExportType type) {
+		return FileChooserSupport.chooseFiles(owner, type.getFileType(), EnvironmentOptions.fileTransferDirectory(type, false));
 	}
 
-	private Path chooseExportFile(FileType fileType) {
-		return FileChooserSupport.chooseFile(owner, fileType, EnvironmentOptions.DEFAULT_DIR_EXPORT, true);
+	private Path chooseExportFile(ExportType type) {
+		return FileChooserSupport.chooseFile(owner, type.getFileType(), EnvironmentOptions.fileTransferDirectory(type, true), true);
 	}
 
 	private void startBookingImport(Path importFile, ExportType importType, BookingImportSelection selection) {

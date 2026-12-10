@@ -45,6 +45,10 @@ class RestoreHandler {
 		putIfPresent(environmentProperties, EnvironmentOptions.DATA_DIRECTORY, EnvironmentOptions.getDataDirectory(optionsMap));
 		putIfPresent(environmentProperties, EnvironmentOptions.DEFAULT_DIR_IMPORT, optionsMap.get(EnvironmentOptions.DEFAULT_DIR_IMPORT));
 		putIfPresent(environmentProperties, EnvironmentOptions.DEFAULT_DIR_EXPORT, optionsMap.get(EnvironmentOptions.DEFAULT_DIR_EXPORT));
+		// Empty scoped values prevent cleared directories from inheriting legacy defaults again.
+		for (String key : EnvironmentOptions.FILE_TRANSFER_DIRECTORIES) {
+			environmentProperties.setProperty(key, optionsMap.getOrDefault(key, ""));
+		}
 		putIfPresent(environmentProperties, EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY,
 				EnvironmentOptions.getImportPropertiesDirectory(optionsMap));
 		putIfPresent(environmentProperties, LAST_TENANT_ID, optionsMap.get(LAST_TENANT_ID));
@@ -67,6 +71,11 @@ class RestoreHandler {
 		for (String key : List.of(EnvironmentOptions.DATA_DIRECTORY, EnvironmentOptions.DEFAULT_DIR_IMPORT,
 				EnvironmentOptions.DEFAULT_DIR_EXPORT, EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY, LAST_TENANT_ID, LANGUAGE)) {
 			putIfPresent(optionsMap, key, environmentProperties.getProperty(key));
+		}
+		for (String key : EnvironmentOptions.FILE_TRANSFER_DIRECTORIES) {
+			String legacyKey = key.startsWith(EnvironmentOptions.DEFAULT_DIR_IMPORT)
+					? EnvironmentOptions.DEFAULT_DIR_IMPORT : EnvironmentOptions.DEFAULT_DIR_EXPORT;
+			putIfPresent(optionsMap, key, environmentProperties.getProperty(key, environmentProperties.getProperty(legacyKey)));
 		}
 
 		optionsMap.put(EnvironmentOptions.DATA_DIRECTORY, EnvironmentOptions.getDataDirectory(optionsMap));

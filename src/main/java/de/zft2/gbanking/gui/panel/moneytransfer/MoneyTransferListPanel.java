@@ -360,7 +360,7 @@ public class MoneyTransferListPanel extends AbstractFilterableTablePanel<MoneyTr
 	}
 
 	private List<Path> chooseCsvImportFiles() {
-		return FileChooserSupport.chooseFiles(getTableWindow(), FileType.CSV, EnvironmentOptions.DEFAULT_DIR_IMPORT);
+		return FileChooserSupport.chooseFiles(getTableWindow(), FileType.CSV, EnvironmentOptions.DEFAULT_DIR_IMPORT_MONEY_TRANSFERS);
 	}
 
 	private void showWarning(String text) {
