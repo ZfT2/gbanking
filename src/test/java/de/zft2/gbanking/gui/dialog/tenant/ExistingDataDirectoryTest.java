@@ -3,6 +3,7 @@ package de.zft2.gbanking.gui.dialog.tenant;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.gui.EnvironmentOptions;
@@ -139,6 +141,39 @@ class ExistingDataDirectoryTest {
 			dialogs.verify(() -> DialogWindowSupport.showChoice(any(), any(Alert.AlertType.class), any(),
 					any(), any(), any(ButtonType.class), any(ButtonType.class)));
 		}
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "false,false", "true,false", "true,true" })
+	void occupiedMarkerShouldRequireBothConfirmationsBeforeSelection(boolean release, boolean confirm) throws Exception {
+		Path directory = temporary.toRealPath();
+		new TenantStore(directory).createTenant("Shared", "secret".toCharArray());
+		Path marker = directory.resolve("gbanking.active.properties");
+		String original = "computer=other-pc\nip=192.0.2.1\nstartedAt=yesterday";
+		Files.writeString(marker, original);
+		GBankingGui gui = gui(new HashMap<>());
+		TenantLoginDialog login = new TenantLoginDialog(gui);
+		try (var dialogs = mockStatic(DialogWindowSupport.class)) {
+			dialogs.when(() -> DialogWindowSupport.showChoice(any(), any(), any(), any(), any(), any(), any()))
+					.thenAnswer(invocation -> {
+						assertTrue(invocation.getArgument(4, String.class).contains("other-pc"));
+						return Optional.of(release ? invocation.getArgument(5, ButtonType.class) : ButtonType.CANCEL);
+					});
+			dialogs.when(() -> DialogWindowSupport.showConfirmation(any(), any(), any(), any(), any(String.class), any(), any()))
+					.thenReturn(confirm);
+			if (release && confirm) {
+				login.useExistingDataDirectory(directory);
+				assertNotEquals(original, Files.readString(marker));
+				verify(gui).storeDataDirectory(directory);
+			} else {
+				assertThrows(IOException.class, () -> login.useExistingDataDirectory(directory));
+				assertEquals(original, Files.readString(marker));
+				verify(gui, never()).storeDataDirectory(any());
+			}
+		} finally {
+			login.releaseTenantLock();
+		}
+		assertEquals(!(release && confirm), Files.exists(marker));
 	}
 
 	@ParameterizedTest

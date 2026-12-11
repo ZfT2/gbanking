@@ -105,6 +105,15 @@ class DataDirectoryMigrationTest {
 		}
 	}
 
+	@Test
+	void shouldNotMigrateOrRemoveAnExistingOccupancyMarker() throws IOException {
+		Path marker = write(source, DirectoryMarker.FILE_NAME, "computer=other-pc");
+		assertThrows(DirectoryMarker.Conflict.class, () -> executeWithoutActivation());
+		assertEquals("computer=other-pc", Files.readString(marker));
+		assertEquals(original, contents(source));
+		assertTrue(contents(target).isEmpty());
+	}
+
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
 	void shouldKeepSourceAndRequireEmptyDestinationAfterFailure(boolean interrupt) throws IOException {
@@ -189,7 +198,7 @@ class DataDirectoryMigrationTest {
 		Map<Path, String> result = new LinkedHashMap<>();
 		try (var paths = Files.walk(directory)) {
 			for (Path file : paths.filter(path -> !path.equals(directory)
-					&& !path.equals(directory.resolve("gbanking.lock"))).toList()) {
+					&& (!path.getParent().equals(directory) || !TenantLock.isLockFile(path))).toList()) {
 				result.put(directory.relativize(file), Files.isDirectory(file) ? "directory" : Hashes.sha256HexOfFile(file));
 			}
 		}

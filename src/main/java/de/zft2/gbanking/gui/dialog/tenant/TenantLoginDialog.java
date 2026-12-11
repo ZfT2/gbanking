@@ -4,8 +4,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -24,6 +26,7 @@ import de.zft2.gbanking.logging.SensitiveDataMasker;
 import de.zft2.gbanking.messages.Messages;
 import de.zft2.gbanking.service.importproperties.ImportPropertiesSynchronizationService;
 import de.zft2.gbanking.service.ServiceRegistry;
+import de.zft2.gbanking.tenant.DirectoryMarker;
 import de.zft2.gbanking.tenant.TenantFileEncryptionContext;
 import de.zft2.gbanking.tenant.TenantLock;
 import de.zft2.gbanking.tenant.TenantProfile;
@@ -43,6 +46,7 @@ public class TenantLoginDialog implements BaseGui {
 
 	private final GBankingGui gui;
 	private TenantLock tenantLock;
+	private final Set<Path> unresolvedDatabaseOpens = new HashSet<>();
 	private TenantSession activeSession;
 	private TenantStore activeTenantStore;
 	private final DemoDataInstaller demoDataInstaller = new DemoDataInstaller();
@@ -120,6 +124,7 @@ public class TenantLoginDialog implements BaseGui {
 			return true;
 		} catch (RuntimeException exception) {
 			log.error("Could not initialize demo data", exception);
+			unresolvedDatabaseOpens.add(session.paths().databaseDirectory());
 			resetFailedDatabaseOpen();
 			session.close();
 			removeDemoTenant(tenantStore, exception);
@@ -162,13 +167,30 @@ public class TenantLoginDialog implements BaseGui {
 		if (tenantLock != null && tenantLock.isFor(dataDirectory)) {
 			return;
 		}
-		Optional<TenantLock> acquiredLock = TenantLock.tryAcquire(dataDirectory);
-		if (acquiredLock.isEmpty()) {
-			throw new IOException(getText("UI_INFO_DATA_DIRECTORY_ALREADY_ACTIVE"));
-		}
+		TenantLock acquiredLock = requestDirectoryLock(dataDirectory);
 		releaseLockOnly();
-		tenantLock = acquiredLock.get();
+		tenantLock = acquiredLock;
 		log.debug("Tenant data directory lock acquired for {}", dataDirectory);
+	}
+
+	private TenantLock requestDirectoryLock(Path directory) throws IOException {
+		Optional<TenantLock> acquired = TenantLock.tryAcquire(directory, conflict -> confirmMarkerRelease(conflict));
+		if (acquired.isEmpty()) {
+			throw new IOException(getText("UI_INFO_DATA_DIRECTORY_ALREADY_ACTIVE")
+					+ "\n\n" + DirectoryMarker.occupiedDetails(directory));
+		}
+		return acquired.get();
+	}
+
+	private boolean confirmMarkerRelease(DirectoryMarker.Conflict conflict) {
+		ButtonType release = new ButtonType(getText("UI_DIRECTORY_MARKER_RELEASE"), ButtonBar.ButtonData.OTHER);
+		boolean requested = DialogWindowSupport.showChoice(gui.getStage(), Alert.AlertType.WARNING,
+				getText("UI_DIRECTORY_MARKER_TITLE"), null,
+				getText("UI_DIRECTORY_MARKER_OCCUPIED", conflict.details()), release, ButtonType.CANCEL)
+				.filter(button -> button == release).isPresent();
+		return requested && DialogWindowSupport.showConfirmation(gui.getStage(), Alert.AlertType.WARNING,
+				getText("UI_DIRECTORY_MARKER_TITLE"), null, getText("UI_DIRECTORY_MARKER_CONFIRM"),
+				ButtonType.YES, ButtonType.CANCEL);
 	}
 
 	private boolean chooseAfterDirectoryFailure(String directory, Exception failure) {
@@ -206,8 +228,7 @@ public class TenantLoginDialog implements BaseGui {
 			throw new IOException(getText("UI_ERROR_EXISTING_DATA_DIRECTORY"));
 		}
 		boolean current = tenantLock != null && tenantLock.isFor(directory);
-		TenantLock acquired = current ? tenantLock : TenantLock.tryAcquire(directory)
-				.orElseThrow(() -> new IOException(getText("UI_INFO_DATA_DIRECTORY_ALREADY_ACTIVE")));
+		TenantLock acquired = current ? tenantLock : requestDirectoryLock(directory);
 		try {
 			new TenantStore(directory).validateExistingDataDirectory();
 			gui.storeDataDirectory(directory);
@@ -245,7 +266,12 @@ public class TenantLoginDialog implements BaseGui {
 		InstituteLookupCache.clear();
 		TenantDatabaseLifecycleProgressBarPanel progressPanel = new TenantDatabaseLifecycleProgressBarPanel(gui.getStage(), true, session,
 				!instituteDatabaseAvailable);
+		Path databaseDirectory = session.paths().databaseDirectory();
+		unresolvedDatabaseOpens.add(databaseDirectory);
 		showLifecycleProgress(progressPanel);
+		if (!progressPanel.hasFailed()) {
+			unresolvedDatabaseOpens.remove(databaseDirectory);
+		}
 		if (progressPanel.hasFailed()) {
 			if (log.isErrorEnabled()) {
 				log.error("Could not open encrypted tenant database. tenantId={}", SensitiveDataMasker.maskIdentifier(tenant.id()));
@@ -350,6 +376,9 @@ public class TenantLoginDialog implements BaseGui {
 	}
 
 	public void releaseTenantLock() {
+		if (activeSession != null && tenantLock != null) {
+			tenantLock.retainMarker();
+		}
 		clearActiveSession();
 		releaseLockOnly();
 	}
@@ -368,12 +397,16 @@ public class TenantLoginDialog implements BaseGui {
 			return;
 		}
 		try {
+			if (!unresolvedDatabaseOpens.isEmpty()) {
+				tenantLock.retainMarker();
+			}
 			tenantLock.close();
 			log.debug("Tenant lock released.");
 		} catch (IOException e) {
 			log.warn("Could not release tenant lock", e);
 		} finally {
 			tenantLock = null;
+			unresolvedDatabaseOpens.clear();
 		}
 	}
 

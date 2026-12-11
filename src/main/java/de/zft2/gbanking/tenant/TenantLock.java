@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 public final class TenantLock implements AutoCloseable {
 
@@ -17,6 +18,8 @@ public final class TenantLock implements AutoCloseable {
 	private final Path lockFile;
 	private final FileChannel channel;
 	private final FileLock fileLock;
+	private DirectoryMarker marker;
+	private boolean retainMarker;
 
 	private TenantLock(Path lockDirectory, Path lockFile, FileChannel channel, FileLock fileLock) {
 		this.lockDirectory = lockDirectory.toAbsolutePath().normalize();
@@ -26,12 +29,39 @@ public final class TenantLock implements AutoCloseable {
 	}
 
 	public static Optional<TenantLock> tryAcquire(Path lockDirectory) throws IOException {
+		return tryAcquire(lockDirectory, conflict -> false);
+	}
+
+	public static Optional<TenantLock> tryAcquire(Path lockDirectory, Predicate<DirectoryMarker.Conflict> confirmRelease) throws IOException {
 		Path normalizedDirectory = lockDirectory.toAbsolutePath().normalize();
 		Files.createDirectories(normalizedDirectory);
 		Path lockFile = normalizedDirectory.resolve(LOCK_FILE_NAME);
 		try (LockFileHandle lockFileHandle = new LockFileHandle(lockFile)) {
-			return lockFileHandle.tryAcquire(normalizedDirectory);
+			Optional<TenantLock> acquired = lockFileHandle.tryAcquire(normalizedDirectory);
+			if (acquired.isPresent()) {
+				TenantLock lock = acquired.get();
+				try {
+					lock.marker = DirectoryMarker.create(normalizedDirectory, confirmRelease);
+				} catch (IOException | RuntimeException exception) {
+					try {
+						lock.close();
+					} catch (IOException closeFailure) {
+						exception.addSuppressed(closeFailure);
+					}
+					throw exception;
+				}
+			}
+			return acquired;
 		}
+	}
+
+	public static boolean isLockFile(Path file) {
+		String name = file.getFileName().toString();
+		return name.equals(LOCK_FILE_NAME) || name.equals(DirectoryMarker.FILE_NAME);
+	}
+
+	public void retainMarker() {
+		retainMarker = true;
 	}
 
 	public boolean isFor(Path directory) {
@@ -41,11 +71,17 @@ public final class TenantLock implements AutoCloseable {
 	@Override
 	public void close() throws IOException {
 		try {
-			if (fileLock.isValid()) {
-				fileLock.release();
+			if (fileLock.isValid() && marker != null && !retainMarker) {
+				marker.remove();
 			}
 		} finally {
-			closeChannel(channel);
+			try {
+				if (fileLock.isValid()) {
+					fileLock.release();
+				}
+			} finally {
+				closeChannel(channel);
+			}
 		}
 	}
 

@@ -61,7 +61,7 @@ public final class DataDirectoryMigration {
 
 	private static void checkEmpty(Path target, boolean ownsLock) throws IOException {
 		try (var children = Files.list(target)) {
-			if (children.anyMatch(path -> !ownsLock || !path.equals(target.resolve("gbanking.lock")))) {
+			if (children.anyMatch(path -> !ownsLock || !TenantLock.isLockFile(path))) {
 				throw new IOException("The destination directory must be empty: " + target);
 			}
 		}
@@ -157,7 +157,7 @@ public final class DataDirectoryMigration {
 	private static Map<Path, String> snapshot(Path root) throws IOException {
 		Map<Path, String> entries = new LinkedHashMap<>();
 		for (Path path : tree(root)) {
-			if (!path.equals(root.resolve("gbanking.lock"))) {
+			if (!path.getParent().equals(root) || !TenantLock.isLockFile(path)) {
 				checkEntry(path);
 				entries.put(root.relativize(path), fingerprint(path));
 			}
