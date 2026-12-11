@@ -58,6 +58,11 @@ public class FileImportProgressBarPanel extends BaseFileProgressBarPanel {
 				contentBox.getChildren().add(ruleSummary);
 			}
 			showRejectedRows(importTask.getRejectedRows());
+			if (!importTask.getCancellationProtectionText().isEmpty()) {
+				Label cancellationSummary = new Label(importTask.getCancellationProtectionText());
+				cancellationSummary.setWrapText(true);
+				contentBox.getChildren().add(cancellationSummary);
+			}
 		}
 	}
 

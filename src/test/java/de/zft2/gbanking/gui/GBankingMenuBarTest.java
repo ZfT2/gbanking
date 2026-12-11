@@ -91,6 +91,8 @@ class GBankingMenuBarTest implements BaseMessages {
 			assertFalse(editMenu.getItems().stream().anyMatch(item -> getText("UI_AUTO_REBOOKINGS").equals(item.getText())));
 			assertFalse(editMenu.getItems().stream().anyMatch(item -> getText("UI_AUTO_SPLITS").equals(item.getText())));
 			Menu rulesMenu = findMenu(findMenu(menuBar.getMenus(), "UI_MENU_EXECUTE").getItems(), "UI_MENU_RULES");
+			assertTrue(findMenu(menuBar.getMenus(), "UI_MENU_EXECUTE").getItems().stream()
+					.anyMatch(item -> getText("UI_MENU_EXECUTE_ASSIGN_CANCELLATIONS").equals(item.getText())));
 			assertEquals(List.of(getText("UI_MENU_APPLY_AUTO_REBOOKING_RULES"), getText("UI_MENU_APPLY_AUTO_SPLIT_RULES")),
 					rulesMenu.getItems().stream().map(item -> item.getText()).toList());
 			Menu viewMenu = findMenu(menuBar.getMenus(), "UI_MENU_VIEW");

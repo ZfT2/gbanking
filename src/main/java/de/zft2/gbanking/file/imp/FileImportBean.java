@@ -126,7 +126,6 @@ public class FileImportBean extends AbstractBookingImportBean {
 			xml2CsvKontoList = converter.convertXmlToCsvEntries(importFilePath);
 			Fp3XmlBookingProcessor bookingProcessor = new Fp3XmlBookingProcessor();
 			try {
-				bookingProcessor.revertCancellationRebookings(xml2CsvKontoList);
 				bookingProcessor.generateCrossBookings(xml2CsvKontoList, false, 6);
 			} catch (Exception e) {
 				log.error("Error transforming XML cross bookings: ", e);
@@ -354,6 +353,7 @@ public class FileImportBean extends AbstractBookingImportBean {
 			}
 		}
 		reviewBookings(reviewBookings);
+		Map<Booking, ImportedBookingPersistence.Result> persistedBookings = persistReviewedBookings(reviewBookings);
 
 		for (de.zft2.fp3xmlextract.data.Fp3XmlBankAccount bankAccountXml : bankAccountList) {
 			String accountName = bankAccountXml.getNamePP();
@@ -366,7 +366,7 @@ public class FileImportBean extends AbstractBookingImportBean {
 			updateWorkerStateBookings(importedBookingsCount, "UI_PROGRESS_IMPORT_BOOKINGS_ACCOUNT_COUNT", accountName, bookingsList.size());
 
 			importedBookingsCount = writeBookingsForAccount(crossBookingMap, bookingsList, bookingDaoList,
-					accountStatistics, importedBookingsCount, mappedBookings);
+					accountStatistics, importedBookingsCount, mappedBookings, persistedBookings);
 
 			log.info("Imported bookings for accountId={}: written={}, skippedDuplicates={}", accountId, bookingDaoList.size(),
 					accountStatistics.getSkippedBookings());
@@ -382,10 +382,12 @@ public class FileImportBean extends AbstractBookingImportBean {
 
 	private long writeBookingsForAccount(Map<de.zft2.core.dto.Booking, Integer> crossBookingMap,
 			List<de.zft2.fp3xmlextract.data.Fp3XmlBooking> bookingsList, List<Booking> bookingDaoList, ImportAccountStatistics accountStatistics,
-			long importedBookingsCount, Map<de.zft2.fp3xmlextract.data.Fp3XmlBooking, Booking> mappedBookings) {
+			long importedBookingsCount, Map<de.zft2.fp3xmlextract.data.Fp3XmlBooking, Booking> mappedBookings,
+			Map<Booking, ImportedBookingPersistence.Result> persistedBookings) {
 
 		for (de.zft2.fp3xmlextract.data.Fp3XmlBooking xmlBooking : bookingsList) {
-			ImportedBookingResult importResult = writeBookingForAccount(crossBookingMap, xmlBooking, mappedBookings.get(xmlBooking));
+			ImportedBookingResult importResult = writeBookingForAccount(crossBookingMap, xmlBooking,
+					persistedBookings.get(mappedBookings.get(xmlBooking)));
 			applyImportResult(bookingDaoList, accountStatistics, importResult);
 			updateBookingProgress(++importedBookingsCount);
 		}
@@ -401,8 +403,7 @@ public class FileImportBean extends AbstractBookingImportBean {
 	}
 
 	private ImportedBookingResult writeBookingForAccount(Map<de.zft2.core.dto.Booking, Integer> crossBookingMap,
-			de.zft2.fp3xmlextract.data.Fp3XmlBooking xmlBooking, Booking bookingDao) {
-		ImportedBookingPersistence.Result persistenceResult = getBookingPersistence().persist(bookingDao);
+			de.zft2.fp3xmlextract.data.Fp3XmlBooking xmlBooking, ImportedBookingPersistence.Result persistenceResult) {
 		boolean existing = persistenceResult.existing();
 		Booking resolvedBooking = persistenceResult.booking();
 
@@ -474,6 +475,7 @@ public class FileImportBean extends AbstractBookingImportBean {
 			updateBookingProgress(++importedBookingsCount);
 		}
 
+		detectCancellations(persistedBookings);
 		return persistedBookings;
 	}
 

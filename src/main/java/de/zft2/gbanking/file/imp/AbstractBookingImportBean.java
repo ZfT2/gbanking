@@ -28,6 +28,7 @@ import de.zft2.gbanking.mapper.ImportDaoMapper;
 import de.zft2.gbanking.rebooking.RebookingRules;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.account.BookingDuplicateReviewHandler;
+import de.zft2.gbanking.service.account.CancellationService;
 import de.zft2.gbanking.service.booking.AutoRebookingService;
 import de.zft2.gbanking.service.importproperties.ImportPropertiesSynchronizationService;
 import de.zft2.gbanking.util.AppPaths;
@@ -52,6 +53,7 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 	private final ImportedBookingReferenceWriter bookingReferenceWriter;
 	private final ImportStatisticsCollector importStatistics = new ImportStatisticsCollector();
 	private AutoRebookingService.Result autoRebookingResult = AutoRebookingService.Result.empty();
+	private String cancellationProtectionText = "";
 	private final ImportedBookingPersistence bookingPersistence = new ImportedBookingPersistence();
 	private final Map<String, BankAccount> accountsByIban = new HashMap<>();
 	private final Map<String, BankAccount> accountsByNumber = new HashMap<>();
@@ -66,6 +68,28 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 
 	protected void reviewBookings(Collection<Booking> bookings) {
 		bookingPersistence.review(bookings, duplicateReviewHandler);
+	}
+
+	protected Map<Booking, ImportedBookingPersistence.Result> persistReviewedBookings(Collection<Booking> bookings) {
+		Map<Booking, ImportedBookingPersistence.Result> results = new IdentityHashMap<>();
+		List<Booking> inserted = new ArrayList<>();
+		for (Booking booking : bookings) {
+			ImportedBookingPersistence.Result result = bookingPersistence.persist(booking);
+			results.put(booking, result);
+			if (!result.existing() && !result.skipped() && result.booking() != null) {
+				inserted.add(result.booking());
+			}
+		}
+		detectCancellations(inserted);
+		return results;
+	}
+
+	protected void detectCancellations(Collection<Booking> bookings) {
+		cancellationProtectionText = ServiceRegistry.getService(CancellationService.class).applyToNewBookings(bookings).protectionText();
+	}
+
+	public String getCancellationProtectionText() {
+		return cancellationProtectionText;
 	}
 
 	protected AbstractBookingImportBean(ProgressReporter progressReporter, BankAccount contextAccount) {
@@ -83,6 +107,7 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 	protected Path prepareImportFile(String importFile, String messageKey) {
 		clearImportStatistics();
 		autoRebookingResult = AutoRebookingService.Result.empty();
+		cancellationProtectionText = "";
 		bookingPersistence.reset();
 		resetProgress();
 		updateWorkerState(1, messageKey, importFile);
@@ -191,6 +216,7 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 			}
 		}
 		reviewBookings(reviewBookings);
+		Map<Booking, ImportedBookingPersistence.Result> persistedBookings = persistReviewedBookings(reviewBookings);
 
 		for (ImportBankAccount importAccount : importAccounts) {
 			BankAccount account = accountsByImportAccount.get(importAccount);
@@ -199,7 +225,7 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 
 			for (ImportBooking importBooking : importAccount.getBookings()) {
 				Booking bookingDao = mappedBookings.get(importBooking);
-				importBooking(crossBookingMap, importBooking, bookingDao, importedBookings, statistics);
+				importBooking(crossBookingMap, importBooking, persistedBookings.get(bookingDao), importedBookings, statistics);
 			}
 		}
 	}
@@ -312,7 +338,6 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 		try {
 			ServiceRegistry.getService(ImportPropertiesSynchronizationService.class).initializeAndSynchronize();
 			ImportBookingProcessor bookingProcessor = new ImportBookingProcessor();
-			bookingProcessor.revertCancellationRebookings(importAccounts);
 			bookingProcessor.generateCrossBookings(importAccounts, 6, null);
 		} catch (Exception e) {
 			throw new GBankingException("Booking import configuration could not be loaded.", e);
@@ -349,10 +374,10 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 		return importBooking != null && (importBooking.getTyp() == Typ.CANCEL || Boolean.TRUE.equals(importBooking.getAddIsStorno()));
 	}
 
-	private void importBooking(Map<de.zft2.core.dto.Booking, Integer> crossBookingMap, ImportBooking importBooking, Booking bookingDao,
+	private void importBooking(Map<de.zft2.core.dto.Booking, Integer> crossBookingMap, ImportBooking importBooking,
+			ImportedBookingPersistence.Result persistenceResult,
 			List<Booking> importedBookings,
 			FileImportBean.ImportAccountStatistics statistics) {
-		ImportedBookingPersistence.Result persistenceResult = bookingPersistence.persist(bookingDao);
 		boolean existing = persistenceResult.existing();
 		boolean updated = false;
 		Booking resolvedBooking = persistenceResult.booking();
@@ -386,8 +411,9 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 	}
 
 	protected boolean canLinkCrossBooking(Booking booking, Booking crossBooking) {
-		return !RebookingRules.isForbiddenSameAccountRebooking(booking.getAccountId(), crossBooking.getAccountId(),
-				RebookingRules.hasCancellationSignal(booking) || RebookingRules.hasCancellationSignal(crossBooking));
+		return !RebookingRules.hasCancellationSignal(dbController.getById(Booking.class, booking.getId()))
+				&& !RebookingRules.hasCancellationSignal(dbController.getById(Booking.class, crossBooking.getId()))
+				&& booking.getAccountId() != crossBooking.getAccountId();
 	}
 
 	List<FileImportBean.ImportAccountStatistics> getImportStatistics() {

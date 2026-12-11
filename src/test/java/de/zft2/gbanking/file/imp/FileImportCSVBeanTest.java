@@ -54,6 +54,26 @@ class FileImportCSVBeanTest {
 
 	private final DBController dbController = database.controller();
 
+	@Test
+	void cancellationImportShouldFindStoredOriginalAndPreserveBankFlagProvenance() throws Exception {
+		BankAccount account = createAccount("Cancellations", "DE11111111111111111111", "Source");
+		Booking original = new Booking(account.getId(), LocalDate.of(2026, 4, 9), LocalDate.of(2026, 4, 9),
+				"Payment", new BigDecimal("-42"), BookingType.REMOVAL, 0);
+		original.setSource(Source.ONLINE);
+		dbController.insertOrUpdate(original);
+		Path file = writeCsv("""
+				BUCHUNGSDATUM;BETRAG;VERWENDUNGSZWECK
+				10.04.2026;42.00;Retoure SEPA Ueberweisung vom 09.04.2026 Rueckgabegrund: Test RETURN, Payment IBAN: DE11 RETOUREN
+				""");
+		new FileImportCSVBean(null, account).importFileToDatabase(file.toString());
+		List<Booking> bookings = dbController.getAllByParentFull(Booking.class, account.getId());
+		assertEquals(2, bookings.size());
+		assertTrue(bookings.stream().allMatch(booking -> booking.getBookingType() == BookingType.CANCEL
+				&& booking.getCrossBookingId() == null));
+		assertTrue(bookings.stream().allMatch(booking -> booking.getAdditionalDetails() == null
+				|| booking.getAdditionalDetails().getStorno() == null));
+	}
+
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
 	void importsShouldApplyRulesAfterReferencesAndLeaveDuplicateCountsUnchanged(boolean split) throws Exception {

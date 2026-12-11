@@ -25,6 +25,7 @@ public class FileImportTask extends BaseFileTask {
 	private List<FileImportBean.ImportAccountStatistics> importStatistics;
 	private List<RejectedRow> rejectedRows = List.of();
 	private AutoRebookingService.Result autoRebookingResult = AutoRebookingService.Result.empty();
+	private String cancellationProtectionText = "";
 	private final BankAccount contextAccount;
 	private final String csvDefinitionName;
 	private final ImportedBankNameCorrectionHandler bankNameCorrectionHandler;
@@ -74,6 +75,7 @@ public class FileImportTask extends BaseFileTask {
 		fileImportBean.setDuplicateReviewHandler(new BookingDuplicateReviewDialog(null));
 		fileImportBean.importFileToDatatbase(fileName);
 		importSummaryText = fileImportBean.getImportSummaryText();
+		cancellationProtectionText = fileImportBean.getCancellationProtectionText();
 		autoRebookingResult = fileImportBean.getAutoRebookingResult();
 		importStatistics = fileImportBean.getImportStatistics();
 	}
@@ -84,6 +86,7 @@ public class FileImportTask extends BaseFileTask {
 		fileImportBean.importFileToDatabase(fileName);
 		importStatistics = fileImportBean.getImportStatistics();
 		rejectedRows = fileImportBean.getRejectedRows();
+		cancellationProtectionText = fileImportBean.getCancellationProtectionText();
 		autoRebookingResult = fileImportBean.getAutoRebookingResult();
 	}
 
@@ -92,6 +95,7 @@ public class FileImportTask extends BaseFileTask {
 		fileImportBean.setDuplicateReviewHandler(new BookingDuplicateReviewDialog(null));
 		fileImportBean.importFileToDatabase(fileName);
 		importStatistics = fileImportBean.getImportStatistics();
+		cancellationProtectionText = fileImportBean.getCancellationProtectionText();
 		autoRebookingResult = fileImportBean.getAutoRebookingResult();
 	}
 
@@ -109,6 +113,10 @@ public class FileImportTask extends BaseFileTask {
 
 	public AutoRebookingService.Result getAutoRebookingResult() {
 		return autoRebookingResult;
+	}
+
+	public String getCancellationProtectionText() {
+		return cancellationProtectionText;
 	}
 
 }

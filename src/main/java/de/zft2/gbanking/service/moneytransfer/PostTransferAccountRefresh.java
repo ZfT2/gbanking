@@ -110,7 +110,7 @@ public final class PostTransferAccountRefresh implements BaseMessages {
 	private AccountTransactionRetrievalResult preserveRetrievedBookings(AccountTransactionRetrievalResult outcome,
 			AccountTransactionRetrievalResult retrieval) {
 		return retrieval == null ? outcome : new AccountTransactionRetrievalResult(outcome.status(), retrieval.newBookingCount(),
-				retrieval.pendingBookingCount(), outcome.errorMessage(), retrieval.autoRebookingResult());
+				retrieval.pendingBookingCount(), outcome.errorMessage(), retrieval.autoRebookingResult(), retrieval.cancellationProtection());
 	}
 
 	public List<Result> results() {

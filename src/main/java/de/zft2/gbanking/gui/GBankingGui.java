@@ -631,6 +631,9 @@ public class GBankingGui extends Application implements BaseGui {
 			if (result.autoRebookingResult().hasActivity()) {
 				ruleSummaries.add(formatAccountName(bankAccount) + "\n" + result.autoRebookingResult().summary());
 			}
+			if (!result.cancellationProtection().isEmpty()) {
+				ruleSummaries.add(formatAccountName(bankAccount) + "\n" + result.cancellationProtection());
+			}
 		}
 	}
 

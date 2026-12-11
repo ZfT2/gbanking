@@ -33,6 +33,25 @@ class FileImportMT940BeanTest {
 	private final DBController dbController = database.controller();
 
 	@Test
+	void technicalReversalShouldBeMarkedWithoutPatternOrOriginal() throws Exception {
+		BankAccount account = createAccount("MT940 Konto", "DE11111111111111111111", "11111111");
+		Path file = writeMt940("""
+				:20:GBANKING
+				:25:DE11111111111111111111
+				:28C:1/1
+				:60F:C260410EUR0,00
+				:61:2604100410RD123,45NTRFNONREF//STORNO1
+				:86:166?00Storno?20No matching original
+				:62F:C260410EUR123,45
+				-
+				""");
+		new FileImportMT940Bean(null, account).importFileToDatabase(file.toString());
+		Booking booking = dbController.getAllByParentFull(Booking.class, account.getId()).get(0);
+		assertEquals(Boolean.TRUE, booking.getAdditionalDetails().getStorno());
+		assertEquals(BookingType.CANCEL, booking.getBookingType());
+	}
+
+	@Test
 	void importFileToDatabase_shouldImportMt940BookingAndSkipDuplicateOnSecondImport() throws Exception {
 		BankAccount account = createAccount("MT940 Konto", "DE11111111111111111111", "11111111");
 		Path mt940File = writeMt940("""

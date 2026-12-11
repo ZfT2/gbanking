@@ -169,6 +169,23 @@ class FileImportXMLBeanTest {
 	}
 
 	@Test
+	void cancellationImportShouldFindPreviouslyStoredXmlOriginal() throws Exception {
+		Path fixture = testResource("dummy_import.xml");
+		new FileImportBean(null).importFileToDatatbase(fixture.toString());
+		String xml = Files.readString(fixture).replace("<BETRAG>123,45", "<BETRAG>-123,45")
+				.replace("<ZWECK>Testbuchung</ZWECK>",
+						"<ZWECK>Retoure SEPA Ueberweisung vom 01.01.25 Rueckgabegrund: Test RETURN, Testbuchung IBAN: DE11 RETOUREN</ZWECK>");
+		Path file = database.directory().resolve("cancellation.xml");
+		Files.writeString(file, xml);
+		new FileImportBean(null).importFileToDatatbase(file.toString());
+		BankAccount account = dbController.getAll(BankAccount.class).get(0);
+		List<Booking> bookings = dbController.getAllByParentFull(Booking.class, account.getId());
+		assertEquals(2, bookings.size());
+		assertTrue(bookings.stream().allMatch(booking -> booking.getBookingType() == BookingType.CANCEL
+				&& booking.getCrossBookingId() == null));
+	}
+
+	@Test
 	void importFileToDatabase_shouldKeepExistingOnlineBookingInsteadOfImportDuplicate() throws Exception {
 		BankAccess bankAccess = dbController.insertOrUpdate(TestDataFactory.createSampleBankAccess("50015001"));
 		BankAccount onlineAccount = TestDataFactory.createSampleAccount(bankAccess.getId());

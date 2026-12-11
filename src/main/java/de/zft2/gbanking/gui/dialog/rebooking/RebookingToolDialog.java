@@ -22,6 +22,7 @@ import de.zft2.gbanking.rebooking.MissingRebookingRouteSummary;
 import de.zft2.gbanking.rebooking.RebookingAccountSummary;
 import de.zft2.gbanking.rebooking.RebookingAssignmentSummary;
 import de.zft2.gbanking.service.account.AccountTransactionService;
+import de.zft2.gbanking.service.account.CancellationService;
 import de.zft2.gbanking.service.GBankingService;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.exception.GBankingException;
@@ -61,6 +62,9 @@ public class RebookingToolDialog implements BaseGui {
 	private record MissingRebookingSummaryRow(String sourceAccountName, String targetAccountName, int missingRebookings) {
 	}
 
+	private record CancellationRow(String accountName, long pairs, long technical) {
+	}
+
 	public RebookingToolDialog(Stage stage, List<BankAccount> selectedAccounts) {
 		this.stage = stage;
 		this.selectedAccounts = selectedAccounts;
@@ -75,6 +79,61 @@ public class RebookingToolDialog implements BaseGui {
 	public void createRebookings() {
 		showRebookingAssignmentRequestDialog(getText("UI_DIALOG_REBOOKING_CREATE_TITLE"), getText("UI_DIALOG_REBOOKING_ASSIGN_HEADER"))
 				.ifPresent(this::startMissingRebookingDetection);
+	}
+
+	public void assignCancellations(Runnable onSaved) {
+		showRebookingAssignmentRequestDialog(getText("UI_MENU_EXECUTE_ASSIGN_CANCELLATIONS"), getText("UI_CANCELLATION_SCOPE"))
+				.ifPresent(request -> {
+					List<BankAccount> accounts = anchorAccounts(request);
+					if (!accounts.isEmpty()) {
+						runInBackground(() -> ServiceRegistry.getService(CancellationService.class)
+								.detect(request.dateFrom(), request.dateTo(), accounts),
+								summary -> handleCancellationSummary(summary, accounts, onSaved),
+								"ERROR_CANCELLATION_ACTION", "gbanking-cancellations-detect");
+					}
+				});
+	}
+
+	void handleCancellationSummary(CancellationService.Summary summary, List<BankAccount> accounts, Runnable onSaved) {
+		if (summary.matches().isEmpty()) {
+			showInfo(stage, getText("UI_CANCELLATION_NO_MATCHES") + "\n\n" + summary.protectionText());
+			return;
+		}
+		if (!showCancellationSummary(summary, accounts)) {
+			return;
+		}
+		runInBackground(() -> ServiceRegistry.getService(CancellationService.class).persist(summary), count -> {
+			onSaved.run();
+			showInfo(stage, getText("UI_CANCELLATION_SAVED", count) + "\n\n" + summary.protectionText());
+		}, "ERROR_CANCELLATION_ACTION", "gbanking-cancellations-save");
+	}
+
+	boolean showCancellationSummary(CancellationService.Summary summary, List<BankAccount> accounts) {
+		List<CancellationRow> rows = new ArrayList<>();
+		for (BankAccount account : accounts) {
+			long pairs = summary.matches().stream().filter(match -> match.cancellation().accountId() == account.getId()
+					&& match.original() != null).count();
+			long technical = summary.matches().stream().filter(match -> match.cancellation().accountId() == account.getId()
+					&& match.original() == null).count();
+			if (pairs + technical > 0) {
+				rows.add(new CancellationRow(account.getAccountName(), pairs, technical));
+			}
+		}
+		TableView<CancellationRow> table = new TableView<>(FXCollections.observableArrayList(rows));
+		table.getColumns().addAll(List.of(
+				TableColumnFactory.createValueColumn(getText("UI_TABLE_ACCOUNT"), (CancellationRow row) -> row.accountName(), 240),
+				TableColumnFactory.createValueColumn(getText("UI_CANCELLATION_PAIRS"), (CancellationRow row) -> row.pairs(), 130),
+				TableColumnFactory.createValueColumn(getText("UI_CANCELLATION_TECHNICAL"), (CancellationRow row) -> row.technical(), 160)));
+		GuiLayoutState.configureTable(table, "dialog.cancellationAssignment");
+		table.setPrefHeight(Math.min(280, 48 + rows.size() * 30));
+		Label explanation = new Label(getText("UI_CANCELLATION_PREVIEW", summary.pairCount(), summary.technicalCount())
+				+ "\n\n" + summary.protectionText());
+		explanation.setWrapText(true);
+		VBox content = new VBox(10, explanation, table);
+		content.setPrefWidth(560);
+		ButtonType confirm = new ButtonType(getText("UI_DIALOG_REBOOKING_ASSIGN_CONFIRM"), ButtonBar.ButtonData.OK_DONE);
+		return DialogWindowSupport.showConfirmation(stage, Alert.AlertType.CONFIRMATION, getText("UI_MENU_EXECUTE_ASSIGN_CANCELLATIONS"),
+				getText("UI_CANCELLATION_PREVIEW_HEADER"), content, confirm, ButtonType.CANCEL);
 	}
 
 	private Optional<RebookingAssignmentRequest> showRebookingAssignmentRequestDialog(String title, String header) {

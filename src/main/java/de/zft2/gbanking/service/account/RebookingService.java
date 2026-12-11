@@ -316,7 +316,7 @@ final class RebookingService extends AbstractDbService {
 	private static void prepareBookingsForBookingCore(BankAccount account, List<Booking> bookings,
 			Map<Integer, Integer> originalCrossBookingIds, Map<Integer, Integer> originalCrossAccountIds,
 			Map<Integer, String> originalPurposes) {
-		bookings.removeIf(booking -> booking.getForeignCurrencyDetails() != null);
+		bookings.removeIf(booking -> booking.getForeignCurrencyDetails() != null || RebookingRules.hasCancellationSignal(booking));
 		for (Booking booking : bookings) {
 			booking.setAccountName(account.getNamePP());
 			originalCrossBookingIds.put(booking.getId(), booking.getCrossBookingId());

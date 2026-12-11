@@ -69,6 +69,7 @@ import de.zft2.gbanking.rebooking.RebookingAssignmentSummary;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
 import de.zft2.gbanking.service.Service;
 import de.zft2.gbanking.service.ServiceRegistry;
+import de.zft2.gbanking.service.importproperties.ImportPropertiesSynchronizationService;
 import de.zft2.gbanking.service.booking.AutoSplitService;
 import de.zft2.gbanking.service.booking.BookingSplitService;
 import de.zft2.gbanking.exception.GBankingException;
@@ -125,6 +126,7 @@ class AccountTransactionServiceTest {
 
 		UmsLine bookingWithRecipient = createUmsLine(createKonto("Max Mustermann", "DE99999999999999999999", "TESTDEFFXXX", "99887766", "50010517"),
 				"Testbuchung 1", BigDecimal.valueOf(123.45));
+		bookingWithRecipient.isStorno = true;
 		UmsLine bookingWithoutRecipient = createUmsLine(null, "Testbuchung 2", BigDecimal.valueOf(67.89));
 
 		service.saveHbciBookingsForAccount(account, List.of(bookingWithRecipient, bookingWithoutRecipient));
@@ -141,7 +143,7 @@ class AccountTransactionServiceTest {
 		assertEquals(existingRecipient.getId(), booking01.getRecipientId());
 		assertEquals(existingRecipient.getIban(), booking01.getRecipient().getIban());
 		assertEquals(Source.ONLINE_NEW, booking01.getSource());
-		assertEquals(BookingType.DEPOSIT, booking01.getBookingType());
+		assertEquals(BookingType.CANCEL, booking01.getBookingType());
 		BookingAdditionalDetails details = booking01.getAdditionalDetails();
 		assertNotNull(details);
 		assertEquals("INST-REF-1", details.getInstref());
@@ -837,6 +839,39 @@ class AccountTransactionServiceTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
+	void retrievedCancellationShouldMarkOldestOriginalBeforeTransferAndSplitRules(boolean split) {
+		ServiceRegistry.getService(ImportPropertiesSynchronizationService.class).initializeAndSynchronize();
+		BankAccount account = createAccount("DE12345678901234567890", "Source");
+		Booking original = dbController.insertOrUpdate(createBooking(account, "Payment", new BigDecimal("-42"), Source.MANUELL));
+		Booking retry = dbController.insertOrUpdate(createBooking(account, "Payment", new BigDecimal("-42"), Source.MANUELL));
+		BankAccount target = createAccount("DE22222222222222222222", "Target");
+		target.setOfflineAccount(true);
+		dbController.insertOrUpdate(target);
+		AutoRebookingRule transfer = new AutoRebookingRule();
+		transfer.setTargetAccountId(target.getId());
+		transfer.getBookingRule().setFilterPurposes(List.of("Retoure"));
+		if (split) {
+			AutoSplitRule rule = new AutoSplitRule();
+			rule.setBookingRule(transfer.getBookingRule());
+			rule.setItems(List.of(new Item(AmountType.REMAINDER, null, null, null, null)));
+			dbController.insertOrUpdate(rule);
+		} else {
+			dbController.insertOrUpdate(transfer);
+		}
+		Booking incoming = createBooking(account,
+				"Retoure SEPA Ueberweisung vom 09.04.2026 Rueckgabegrund: Test RETURN, Payment IBAN: DE11 RETOUREN",
+				new BigDecimal("42"), Source.ONLINE);
+		var result = new AccountTransactionService().persistExternalAccountData(account, null, List.of(incoming));
+		assertEquals(1, result.newBookingCount());
+		assertEquals(BookingType.CANCEL, dbController.getById(Booking.class, original.getId()).getBookingType());
+		assertEquals(BookingType.CANCEL, dbController.getById(Booking.class, incoming.getId()).getBookingType());
+		assertEquals(BookingType.REMOVAL, dbController.getById(Booking.class, retry.getId()).getBookingType());
+		assertEquals(3, dbController.getAll(Booking.class).size());
+		assertEquals(0, result.autoRebookingResult().created() + result.autoRebookingResult().splitBookings());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
 	void newlyRetrievedBookingsShouldApplyRulesWithoutCountingCounterpartsOrReapplyingDuplicates(boolean split) {
 		BankAccount source = createAccount("DE12345678901234567890", "Source");
 		BankAccount target = createAccount("DE22222222222222222222", "Target");
@@ -931,7 +966,7 @@ class AccountTransactionServiceTest {
 		umsLine.text = "SEPA-Gutschrift";
 		umsLine.primanota = "PN123";
 		umsLine.addkey = "ADDKEY";
-		umsLine.isStorno = true;
+		umsLine.isStorno = false;
 		umsLine.orig_value = new Value(new BigDecimal("123.45"), "EUR");
 		umsLine.charge_value = new Value(new BigDecimal("1.23"), "EUR");
 		umsLine.additional = "raw bank data";

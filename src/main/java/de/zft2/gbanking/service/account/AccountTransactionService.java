@@ -77,7 +77,10 @@ public class AccountTransactionService extends AbstractDbService {
 
 	private static final Logger log = LogManager.getLogger(AccountTransactionService.class);
 
-	private record SavedBookings(int count, AutoRebookingService.Result rules) {
+	private record SavedBookings(int count, AutoRebookingService.Result rules, String cancellationProtection) {
+		private SavedBookings(int count, AutoRebookingService.Result rules) {
+			this(count, rules, "");
+		}
 	}
 
 	private static final String UMS_JOB_CAMT = "KUmsAllCamt";
@@ -257,7 +260,7 @@ public class AccountTransactionService extends AbstractDbService {
 			accountBalance.ifPresent(balance -> reconcileAccountBalance(bankAccount, balance));
 
 			AccountTransactionRetrievalResult result = AccountTransactionRetrievalResult.success(newBookingCount, pendingBookingCount)
-					.withAutoRebookingResult(saved.rules());
+					.withAutoRebookingResult(saved.rules()).withCancellationProtection(saved.cancellationProtection());
 			persistRetrievalStatus(bankAccount, result);
 			log.info("Processed {} account transaction result for account id {}, new={}, prenotified={}, success=true", providerName,
 					bankAccount.getId(), newBookingCount, pendingBookingCount);
@@ -377,10 +380,12 @@ public class AccountTransactionService extends AbstractDbService {
 		}
 
 		dbController.updateBookingsWithRecipients(recipientBookingMap);
+		String cancellationProtection = source.isPrenotification() ? ""
+				: ServiceRegistry.getService(CancellationService.class).applyToNewBookings(newBookingsList).protectionText();
 		AutoRebookingService.Result rules = source.isPrenotification() ? AutoRebookingService.Result.empty()
 				: ServiceRegistry.getService(AutoRebookingService.class).applyToNewBookings(newBookingsList);
 		linkNewOnlineCounterBookings(newBookingsList, source);
-		return new SavedBookings(newBookingsList.size(), rules);
+		return new SavedBookings(newBookingsList.size(), rules, cancellationProtection);
 	}
 
 	private void resolveBookingRecipient(Booking booking, Map<List<Object>, Recipient> resolvedRecipients) {

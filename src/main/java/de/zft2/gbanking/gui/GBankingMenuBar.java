@@ -172,6 +172,9 @@ final class GBankingMenuBar extends MenuBar implements BaseGui {
 			new RebookingToolDialog(stage, gui.getSelectedAccountsForRebooking()).createRebookings();
 			gui.refreshTransactionOverviews();
 		});
+		MenuItem assignCancellationsMenuItem = createMenuItem("UI_MENU_EXECUTE_ASSIGN_CANCELLATIONS",
+				() -> new RebookingToolDialog(stage, gui.getSelectedAccountsForRebooking())
+						.assignCancellations(() -> gui.refreshTransactionOverviews()));
 		SeparatorMenuItem rebookingSeparator = new SeparatorMenuItem();
 		Menu rulesMenu = new Menu(getText("UI_MENU_RULES"));
 		rulesMenu.getItems().add(createMenuItem("UI_MENU_APPLY_AUTO_REBOOKING_RULES",
@@ -179,7 +182,7 @@ final class GBankingMenuBar extends MenuBar implements BaseGui {
 		rulesMenu.getItems().add(createMenuItem("UI_MENU_APPLY_AUTO_SPLIT_RULES",
 				() -> new AutoRebookingRuleDialog(stage, gui.getSelectedAccountsForAutoRebooking(), true).show(() -> gui.refreshTransactionOverviews())));
 		List<MenuItem> standardExecuteItems = List.of(updateAccountsMenuItem, executeTransfersMenuItem, orderInventoryMenu,
-				rebookingSeparator, assignRebookingsMenuItem, createRebookingsMenuItem, rulesMenu);
+				rebookingSeparator, assignRebookingsMenuItem, createRebookingsMenuItem, assignCancellationsMenuItem, rulesMenu);
 		executeMenu.setOnShowing(event -> {
 			boolean openActionsActive = gui.isOpenActionsOverviewActive();
 			standardExecuteItems.forEach(item -> item.setVisible(!openActionsActive));
