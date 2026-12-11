@@ -45,7 +45,7 @@ INSERT OR IGNORE INTO setting (attribute, `value`, dataType, editable, visible, 
 ('pattern.bookings.INTEREST_CHARGE', 'Zinsabrechnung', 8, 1, 1, 'Muster fuer Sollzinsen', strftime('%Y-%m-%dT%H:%M:%f', 'now')),
 ('pattern.bookings.TAX', 'Steuerausgleich;Kapitalertragsteuer;Abgeltungssteuer;Solidaritaetszuschlag;Solidaritätszuschlag;Kirchensteuer;Abgeltungsteuer;Kirchensteuer', 8, 1, 1, 'Muster fuer Steuern', strftime('%Y-%m-%dT%H:%M:%f', 'now')),
 ('pattern.bookings.DIVIDENDS', 'Dividendenzahlung', 8, 1, 1, 'Muster fuer Dividenden', strftime('%Y-%m-%dT%H:%M:%f', 'now')),
-('pattern.accountCancel.DEFAULT', '^.*Retoure SEPA Ueberweisung vom .* Rueckgabegrund: .* RETURN, (.*) IBAN: .* RETOUREN', 8, 1, 1, 'Standardmuster fuer Rueckbuchungen', strftime('%Y-%m-%dT%H:%M:%f', 'now'));
+('pattern.accountCancel.DEFAULT', '^.*Retoure SEPA Ueberweisung vom .* Rueckgabegrund\: .* RETURN, (.*) IBAN\: .* RETOUREN;Storno der Buchung des Auftragsbetrages .* vom .* SVWZ\: (.*)', 8, 1, 1, 'Standardmuster fuer Rueckbuchungen', strftime('%Y-%m-%dT%H:%M:%f', 'now'));
 
 [SQL_MIGRATION_0_1_0_SETTING_DB_SCHEMA_VERSION]
 INSERT OR IGNORE INTO setting (attribute, value, dataType, editable, visible, comment, updatedAt)
