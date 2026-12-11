@@ -333,6 +333,7 @@ final class RebookingService extends AbstractDbService {
 			RebookingDetectionContext detectionContext) {
 		List<DetectedRebookingPair> detectedPairs = new ArrayList<>();
 		Set<String> processedPairs = new HashSet<>();
+		Map<Integer, Integer> pairCounts = new HashMap<>();
 
 		for (BankAccount account : detectionContext.accounts()) {
 			for (Booking booking : account.getBookings()) {
@@ -340,8 +341,17 @@ final class RebookingService extends AbstractDbService {
 						&& shouldPersistDetectedRebooking(booking, crossBooking, detectionContext)
 						&& processedPairs.add(pairKey(booking, crossBooking))) {
 					detectedPairs.add(new DetectedRebookingPair(booking, crossBooking));
+					pairCounts.merge(booking.getId(), 1, (count, increment) -> count + increment);
+					pairCounts.merge(crossBooking.getId(), 1, (count, increment) -> count + increment);
 				}
 			}
+		}
+		int detectedCount = detectedPairs.size();
+		detectedPairs.removeIf(pair -> pairCounts.get(pair.booking().getId()) > 1
+				|| pairCounts.get(pair.crossBooking().getId()) > 1);
+		if (detectedPairs.size() < detectedCount) {
+			log.warn("Skipped {} ambiguous rebooking pair(s); competing counterparts remain unlinked.",
+					detectedCount - detectedPairs.size());
 		}
 		return new RebookingAssignmentSummary(detectedPairs,
 				buildRebookingAccountSummaries(detectionContext.accounts(), detectedPairs));

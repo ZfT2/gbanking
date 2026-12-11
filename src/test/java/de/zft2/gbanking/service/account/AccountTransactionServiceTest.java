@@ -27,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -361,6 +362,71 @@ class AccountTransactionServiceTest {
 		assertNull(unlinkedCounterBooking.getCrossBookingId());
 		assertEquals(BookingType.REMOVAL, onlineBooking.getBookingType());
 		assertEquals(BookingType.DEPOSIT, unlinkedCounterBooking.getBookingType());
+	}
+
+	@ParameterizedTest
+	@CsvSource({"false, false", "true, false", "false, true", "true, true"})
+	void rebookingDetectionShouldLeaveAmbiguousCounterpartsOpen(boolean offlineFirst, boolean manual) {
+		AccountTransactionService service = new AccountTransactionService();
+		BankAccount first = createAccount("DE12345678901234567890", "12345678");
+		BankAccount second = createAccount("DE22222222222222222222", "22222222");
+		BankAccount online = offlineFirst ? second : first;
+		BankAccount offline = offlineFirst ? first : second;
+		BankAccess access = dbController.insertOrUpdate(TestDataFactory.createSampleBankAccess("50010517"));
+		online.setBankAccessId(access.getId());
+		dbController.insertOrUpdate(online);
+		offline.setOfflineAccount(true);
+		dbController.insertOrUpdate(offline);
+
+		Booking original = createBooking(offline, "Einzahlung", new BigDecimal("-6420.00"), Source.ONLINE);
+		Booking cancellation = createBooking(offline, "Storno der Buchung Einzahlung", new BigDecimal("6420.00"), Source.ONLINE);
+		Booking repeated = createBooking(offline, "Einzahlung", new BigDecimal("-6420.00"), Source.ONLINE);
+		Booking unique = createBooking(offline, "Eindeutige Umbuchung", new BigDecimal("-17.00"), Source.ONLINE);
+		List<Booking> existing = offlineFirst ? List.of(repeated, cancellation, original, unique)
+				: List.of(original, cancellation, repeated, unique);
+		for (Booking booking : existing) {
+			if (booking.getAmount().signum() < 0) {
+				booking.setCrossAccountId(online.getId());
+			}
+			dbController.insertOrUpdate(booking);
+		}
+
+		if (manual) {
+			Recipient recipient = dbController.insertOrUpdate(createRecipient("Offline", offline.getIban(), "TESTDEFFXXX",
+					offline.getNumber(), "50010517"));
+			for (Booking booking : List.of(
+					createBooking(online, "Einzahlung", new BigDecimal("6420.00"), Source.ONLINE),
+					createBooking(online, "Eindeutige Umbuchung", new BigDecimal("17.00"), Source.ONLINE))) {
+				booking.setRecipientId(recipient.getId());
+				dbController.insertOrUpdate(booking);
+			}
+			RebookingAssignmentSummary summary = service.detectRebookings(original.getDateBooking(),
+					original.getDateBooking(), List.of(online));
+			assertEquals(1, summary.pairCount());
+			assertEquals(1, service.persistDetectedRebookingLinks(summary));
+		} else {
+			Konto counterpart = createKonto("Offline", offline.getIban(), "TESTDEFFXXX", offline.getNumber(), "50010517");
+			UmsLine ambiguous = createUmsLine(counterpart, "Einzahlung", new BigDecimal("6420.00"));
+			UmsLine unambiguous = createUmsLine(counterpart, "Eindeutige Umbuchung", new BigDecimal("17.00"));
+			unambiguous.instref = "UNIQUE-REF";
+			service.saveHbciBookingsForAccount(online, offlineFirst ? List.of(unambiguous, ambiguous)
+					: List.of(ambiguous, unambiguous));
+		}
+
+		assertEquals(6, dbController.getAll(Booking.class).size());
+		for (Booking booking : List.of(original, cancellation, repeated)) {
+			Booking reloaded = dbController.getByIdFull(Booking.class, booking.getId());
+			assertNull(reloaded.getCrossBookingId());
+			assertEquals(booking.getCrossAccountId(), reloaded.getCrossAccountId());
+		}
+		List<Booking> received = dbController.getAllByParentFull(Booking.class, online.getId());
+		Booking ambiguous = received.stream().filter(booking -> booking.getAmount().intValueExact() == 6420)
+				.findFirst().orElseThrow();
+		Booking unambiguous = received.stream().filter(booking -> booking.getAmount().intValueExact() == 17)
+				.findFirst().orElseThrow();
+		assertNull(ambiguous.getCrossBookingId());
+		assertEquals(unique.getId(), unambiguous.getCrossBookingId());
+		assertEquals(unambiguous.getId(), dbController.getByIdFull(Booking.class, unique.getId()).getCrossBookingId());
 	}
 
 	@Test
