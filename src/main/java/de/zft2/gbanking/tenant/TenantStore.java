@@ -73,6 +73,27 @@ public class TenantStore implements BaseMessages {
 		return tenants;
 	}
 
+	public void validateExistingDataDirectory() throws IOException {
+		if (!Files.isDirectory(dataDirectory) || !Files.isReadable(registryFile) || !Files.isWritable(dataDirectory)
+				|| !Files.isWritable(registryFile)) {
+			throw new IOException(getText("UI_ERROR_EXISTING_DATA_DIRECTORY"));
+		}
+		Properties properties = loadProperties();
+		List<String> ids = getTenantIds(properties);
+		if (ids.isEmpty()) {
+			throw new IOException(getText("UI_ERROR_EXISTING_DATA_DIRECTORY"));
+		}
+		for (String id : ids) {
+			UUID.fromString(id);
+			TenantProfile tenant = toTenant(properties, id);
+			Path directory = getTenantDirectory(id);
+			if (tenant == null || tenant.username().isBlank() || tenant.encryptionIterations() <= 0
+					|| !Files.isDirectory(directory) || !Files.isReadable(directory) || !Files.isWritable(directory)) {
+				throw new IOException(getText("UI_ERROR_EXISTING_DATA_DIRECTORY"));
+			}
+		}
+	}
+
 	public Optional<TenantProfile> findById(String tenantId) {
 		if (tenantId == null || tenantId.isBlank()) {
 			return Optional.empty();

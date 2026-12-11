@@ -1346,6 +1346,15 @@ public class GBankingGui extends Application implements BaseGui {
 		}
 	}
 
+	public void storeDataDirectory(Path directory) throws IOException {
+		Map<String, String> updated = new LinkedHashMap<>(getOptionsMap());
+		updated.put(EnvironmentOptions.DATA_DIRECTORY, EnvironmentOptions.dataDirectorySetting(directory));
+		updated.remove("lastTenantId");
+		RestoreHandler.storeOptions(updated);
+		getOptionsMap().clear();
+		getOptionsMap().putAll(updated);
+	}
+
 	public Map<String, String> getOptionsMap() {
 		return optionsMap;
 	}

@@ -1,5 +1,6 @@
 package de.zft2.gbanking.gui.dialog.tenant;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -10,6 +11,7 @@ import org.apache.logging.log4j.Logger;
 
 import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.demo.DemoTenantManager;
+import de.zft2.gbanking.gui.EnvironmentOptions;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.logging.SensitiveDataMasker;
 import de.zft2.gbanking.messages.Messages;
@@ -22,9 +24,11 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.PasswordField;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
@@ -70,14 +74,18 @@ final class TenantSelectionDialog implements BaseMessages {
 	private final TenantStore tenantStore;
 	private final DemoTenantManager demoTenantManager;
 	private String selectedLanguageCode = Messages.toLanguageCode(Messages.getLocale());
+	private final Path dataDirectory;
+	private boolean dataDirectoryChangeRequested;
 
-	TenantSelectionDialog(Window parentWindow, TenantStore tenantStore) {
+	TenantSelectionDialog(Window parentWindow, TenantStore tenantStore, Path dataDirectory) {
 		this.parentWindow = parentWindow;
 		this.tenantStore = tenantStore;
+		this.dataDirectory = dataDirectory;
 		demoTenantManager = new DemoTenantManager(tenantStore);
 	}
 
 	Optional<TenantLoginResult> showAndWait(String lastSelectedTenantId, String initialLanguageCode) {
+		dataDirectoryChangeRequested = false;
 		applyLanguage(initialLanguageCode);
 		DialogState state = createDialogState();
 		initializeDialogState(state, lastSelectedTenantId);
@@ -88,6 +96,10 @@ final class TenantSelectionDialog implements BaseMessages {
 
 	String getSelectedLanguageCode() {
 		return selectedLanguageCode;
+	}
+
+	boolean isDataDirectoryChangeRequested() {
+		return dataDirectoryChangeRequested;
 	}
 
 	private TenantProfile selectTenant(ComboBox<TenantProfile> tenantBox, List<TenantProfile> tenants, String lastSelectedTenantId) {
@@ -357,13 +369,31 @@ final class TenantSelectionDialog implements BaseMessages {
 		messageBox.visibleProperty().bind(state.controls.hintLabel().visibleProperty().or(state.controls.errorLabel().visibleProperty()));
 		messageBox.managedProperty().bind(messageBox.visibleProperty());
 
-		var demoButtonBar = DialogWindowSupport.createButtonBar(state.controls.demoButton());
 		var buttonBar = DialogWindowSupport.createButtonBar(state.controls.loginButton(), state.controls.newButton(), state.controls.editButton(),
 				state.controls.deleteButton(), state.controls.cancelButton());
 		buttonBar.setAlignment(Pos.CENTER_RIGHT);
+		Hyperlink changeDirectory = new Hyperlink(dataDirectoryLinkText());
+		changeDirectory.setMinWidth(0);
+		changeDirectory.setMaxWidth(Double.MAX_VALUE);
+		changeDirectory.setAlignment(Pos.CENTER_LEFT);
+		HBox.setHgrow(changeDirectory, Priority.ALWAYS);
+		changeDirectory.setOnAction(event -> {
+			dataDirectoryChangeRequested = true;
+			state.dialog.close();
+		});
+		state.controls.languageBox().valueProperty().addListener((observable, previous, selected) ->
+				changeDirectory.setText(dataDirectoryLinkText()));
+		HBox demoButtonBar = new HBox(12, changeDirectory, state.controls.demoButton());
+		demoButtonBar.setAlignment(Pos.CENTER_LEFT);
 		VBox buttonArea = new VBox(12, demoButtonBar, buttonBar);
-		state.dialog.setScene(DialogWindowSupport.createScene(DialogWindowSupport.createDialogRoot(state.controls.grid(), messageBox, buttonArea), 520, 285));
+		state.dialog.setScene(DialogWindowSupport.createScene(
+				DialogWindowSupport.createDialogRoot(state.controls.grid(), messageBox, buttonArea), 560, 285));
 		state.dialog.showAndWait();
+	}
+
+	private String dataDirectoryLinkText() {
+		String directory = EnvironmentOptions.dataDirectorySetting(dataDirectory);
+		return EnvironmentOptions.DEFAULT_DATA_DIRECTORY.equals(directory) ? getText("UI_EXISTING_DATA_DIRECTORY") : directory;
 	}
 
 	private DialogControls createDialogControls() {

@@ -1,6 +1,8 @@
 package de.zft2.gbanking.gui.dialog.tenant;
 
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +32,7 @@ import de.zft2.gbanking.tenant.TenantStore;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 
 public class TenantLoginDialog implements BaseGui {
@@ -54,19 +57,29 @@ public class TenantLoginDialog implements BaseGui {
 
 		Messages.setLocale(Messages.localeFromCode(gui.getOptionsMap().get(LANGUAGE)));
 
-		Path dataDirectory = EnvironmentOptions.resolveDataDirectory(optionsMap);
-		Path workDirectory = EnvironmentOptions.usesExternalDataDirectory(optionsMap) ? EnvironmentOptions.resolveWorkDirectory() : null;
-		if (!acquireDataDirectoryLock(dataDirectory)) {
-			return false;
-		}
-		TenantStore tenantStore = new TenantStore(dataDirectory, workDirectory);
-		log.info("Opening tenant login dialog.");
-		log.debug("Using tenant data directory {} and local work directory {}", dataDirectory, workDirectory);
-		TenantSelectionDialog tenantDialog = new TenantSelectionDialog(gui.getStage(), tenantStore);
 		while (true) {
+			Path dataDirectory = null;
+			TenantStore tenantStore;
+			try {
+				dataDirectory = EnvironmentOptions.resolveDataDirectory(optionsMap);
+				tenantStore = prepareTenantStore(dataDirectory);
+			} catch (IOException | IllegalStateException | IllegalArgumentException exception) {
+				log.error("Could not access tenant data directory {}", dataDirectory, exception);
+				String directory = dataDirectory == null ? optionsMap.get(EnvironmentOptions.DATA_DIRECTORY) : dataDirectory.toString();
+				if (chooseAfterDirectoryFailure(directory, exception)) {
+					continue;
+				}
+				return false;
+			}
+			log.info("Opening tenant login dialog.");
+			TenantSelectionDialog tenantDialog = new TenantSelectionDialog(gui.getStage(), tenantStore, dataDirectory);
 			Optional<TenantSelectionDialog.TenantLoginResult> loginResult = tenantDialog.showAndWait(optionsMap.get(LAST_TENANT_ID), optionsMap.get(LANGUAGE));
 			if (loginResult.isEmpty()) {
 				optionsMap.put(LANGUAGE, tenantDialog.getSelectedLanguageCode());
+				if (tenantDialog.isDataDirectoryChangeRequested()) {
+					chooseExistingDataDirectory();
+					continue;
+				}
 				gui.storeOptionsQuietly();
 				log.info("Tenant login cancelled.");
 				return false;
@@ -132,27 +145,85 @@ public class TenantLoginDialog implements BaseGui {
 		}
 	}
 
-	private boolean acquireDataDirectoryLock(Path dataDirectory) {
-		if (tenantLock != null && tenantLock.isFor(dataDirectory)) {
-			return true;
+	private TenantStore prepareTenantStore(Path dataDirectory) throws IOException {
+		Path workDirectory = EnvironmentOptions.usesExternalDataDirectory(gui.getOptionsMap()) ? EnvironmentOptions.resolveWorkDirectory() : null;
+		if (workDirectory != null && (!Files.isDirectory(dataDirectory)
+				|| !Files.isReadable(dataDirectory.resolve("tenants.properties")))) {
+			throw new IOException(getText("UI_ERROR_EXISTING_DATA_DIRECTORY"));
 		}
+		acquireDataDirectoryLock(dataDirectory);
+		TenantStore store = new TenantStore(dataDirectory, workDirectory);
+		store.getTenants();
+		log.debug("Using tenant data directory {} and local work directory {}", dataDirectory, workDirectory);
+		return store;
+	}
 
-		try {
-			Optional<TenantLock> acquiredLock = TenantLock.tryAcquire(dataDirectory);
-			if (acquiredLock.isEmpty()) {
-				log.info("Tenant data directory is already active in another application instance.");
-				showInfo(gui.getStage(), getText("UI_INFO_DATA_DIRECTORY_ALREADY_ACTIVE"));
+	private void acquireDataDirectoryLock(Path dataDirectory) throws IOException {
+		if (tenantLock != null && tenantLock.isFor(dataDirectory)) {
+			return;
+		}
+		Optional<TenantLock> acquiredLock = TenantLock.tryAcquire(dataDirectory);
+		if (acquiredLock.isEmpty()) {
+			throw new IOException(getText("UI_INFO_DATA_DIRECTORY_ALREADY_ACTIVE"));
+		}
+		releaseLockOnly();
+		tenantLock = acquiredLock.get();
+		log.debug("Tenant data directory lock acquired for {}", dataDirectory);
+	}
+
+	private boolean chooseAfterDirectoryFailure(String directory, Exception failure) {
+		ButtonType choose = new ButtonType(getText("UI_EXISTING_DATA_DIRECTORY"), ButtonBar.ButtonData.OTHER);
+		return DialogWindowSupport.showChoice(gui.getStage(), Alert.AlertType.ERROR,
+				getText("UI_DATA_DIRECTORY_UNAVAILABLE_TITLE"), null,
+				getText("UI_DATA_DIRECTORY_UNAVAILABLE", directory, failure.getMessage()), choose, ButtonType.CANCEL)
+				.filter(button -> button == choose).isPresent() && chooseExistingDataDirectory();
+	}
+
+	private boolean chooseExistingDataDirectory() {
+		while (true) {
+			DirectoryChooser chooser = new DirectoryChooser();
+			chooser.setTitle(getText("UI_EXISTING_DATA_DIRECTORY"));
+			File selected = chooser.showDialog(gui.getStage());
+			if (selected == null) {
 				return false;
 			}
+			try {
+				useExistingDataDirectory(selected.toPath());
+				return true;
+			} catch (IOException | IllegalStateException | IllegalArgumentException exception) {
+				log.warn("Could not select existing data directory {}", selected, exception);
+				showWarning(gui.getStage(), getText("UI_EXISTING_DATA_DIRECTORY_FAILED", exception.getMessage()));
+			}
+		}
+	}
+
+	void useExistingDataDirectory(Path selected) throws IOException {
+		if (activeSession != null || gui.getOptionsMap().containsKey(EnvironmentOptions.PENDING_DATA_DIRECTORY)) {
+			throw new IllegalStateException(getText("UI_ERROR_DATA_DIRECTORY_CHANGE_ACTIVE"));
+		}
+		Path directory = selected.toRealPath();
+		if (!Files.isDirectory(directory) || !Files.isReadable(directory.resolve("tenants.properties"))) {
+			throw new IOException(getText("UI_ERROR_EXISTING_DATA_DIRECTORY"));
+		}
+		boolean current = tenantLock != null && tenantLock.isFor(directory);
+		TenantLock acquired = current ? tenantLock : TenantLock.tryAcquire(directory)
+				.orElseThrow(() -> new IOException(getText("UI_INFO_DATA_DIRECTORY_ALREADY_ACTIVE")));
+		try {
+			new TenantStore(directory).validateExistingDataDirectory();
+			gui.storeDataDirectory(directory);
+		} catch (IOException | IllegalStateException | IllegalArgumentException exception) {
+			if (!current) {
+				try {
+					acquired.close();
+				} catch (IOException closeFailure) {
+					exception.addSuppressed(closeFailure);
+				}
+			}
+			throw exception;
+		}
+		if (!current) {
 			releaseLockOnly();
-			tenantLock = acquiredLock.get();
-			log.debug("Tenant data directory lock acquired for {}", dataDirectory);
-			return true;
-		} catch (IOException e) {
-			log.error("Could not acquire tenant data directory lock", e);
-			log.debug("Tenant data directory lock path: {}", dataDirectory);
-			showWarning(gui.getStage(), getText("UI_ERROR_DATA_DIRECTORY_LOCK"));
-			return false;
+			tenantLock = acquired;
 		}
 	}
 

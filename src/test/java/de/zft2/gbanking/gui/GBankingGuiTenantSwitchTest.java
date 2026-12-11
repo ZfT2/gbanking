@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -45,6 +46,32 @@ import javafx.scene.control.ButtonType;
 import javafx.stage.Stage;
 
 class GBankingGuiTenantSwitchTest {
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void existingDirectoryShouldOnlyReplaceLocalOptionsAfterSuccessfulSave(boolean fail, @TempDir Path temporary) throws Exception {
+		GBankingGui gui = new GBankingGui();
+		Map<String, String> original = Map.of(EnvironmentOptions.DATA_DIRECTORY, "./data",
+				"lastTenantId", "old-tenant", "language", "en");
+		gui.getOptionsMap().putAll(original);
+		Map<String, String> expected = Map.of(EnvironmentOptions.DATA_DIRECTORY, temporary.toString(), "language", "en");
+		try (var restore = mockStatic(RestoreHandler.class)) {
+			restore.when(() -> RestoreHandler.storeOptions(expected)).thenAnswer(invocation -> {
+				assertEquals(original, gui.getOptionsMap());
+				if (fail) {
+					throw new IOException("Cannot save environment settings");
+				}
+				return null;
+			});
+			if (fail) {
+				assertThrows(IOException.class, () -> gui.storeDataDirectory(temporary));
+			} else {
+				gui.storeDataDirectory(temporary);
+			}
+			restore.verify(() -> RestoreHandler.storeOptions(expected));
+			assertEquals(fail ? original : expected, gui.getOptionsMap());
+		}
+	}
 
 	@Test
 	void migrationProgressShouldCloseOnSuccessAndFailure(@TempDir Path temporary) {
