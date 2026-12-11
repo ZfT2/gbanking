@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-11
+
+### Added
+- Add default cancellation pattern for order reversals
+- Unify cancellation detection for retrieval and imports
+- Add shared data directory session markers
+- Open existing shared data directories before login
+
+### Fixed
+- Skip ambiguous rebooking links during transaction retrieval
+
+### Maintenance
+- release: prepare next development version 0.12.1-SNAPSHOT
+
 ## [0.12.0] - 2026-12-10
 
 ### Added
