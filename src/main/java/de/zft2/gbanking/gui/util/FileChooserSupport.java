@@ -3,8 +3,12 @@ package de.zft2.gbanking.gui.util;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 
+import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.enu.FileType;
+import de.zft2.gbanking.messages.Messages;
+import javafx.scene.control.ButtonType;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
 
@@ -32,8 +36,32 @@ public final class FileChooserSupport {
 	 */
 	public static Path chooseFile(Window owner, FileType fileType, String directoryOption, boolean saveDialog) {
 		FileChooser chooser = createChooser(fileType, directoryOption);
-		File selectedFile = saveDialog ? chooser.showSaveDialog(owner) : chooser.showOpenDialog(owner);
-		return FileChooserDirectorySupport.remember(selectedFile, directoryOption);
+		return saveDialog ? chooseSaveFile(owner, chooser, directoryOption)
+				: FileChooserDirectorySupport.remember(chooser.showOpenDialog(owner), directoryOption);
+	}
+
+	/**
+	 * Opens a configured save chooser and completes the selected format's extension.
+	 * Confirms replacement if the completed filename identifies an existing file.
+	 */
+	public static Path chooseSaveFile(Window owner, FileChooser chooser, String directoryOption) {
+		File selectedFile = chooser.showSaveDialog(owner);
+		File targetFile = completeExtension(selectedFile, chooser.getSelectedExtensionFilter());
+		if (targetFile != null && !targetFile.equals(selectedFile) && targetFile.exists()
+				&& !DialogWindowSupport.showConfirmation(owner,
+						Messages.getInstance().getFormattedMessage("UI_EXPORT_OVERWRITE_CONFIRM", targetFile.getName()),
+						ButtonType.YES, ButtonType.NO)) {
+			return null;
+		}
+		return FileChooserDirectorySupport.remember(targetFile, directoryOption);
+	}
+
+	private static File completeExtension(File file, FileChooser.ExtensionFilter filter) {
+		if (file != null && filter.getExtensions().stream()
+				.noneMatch(pattern -> file.getName().toLowerCase(Locale.ROOT).endsWith(pattern.substring(1).toLowerCase(Locale.ROOT)))) {
+			return new File(file.getParentFile(), file.getName() + filter.getExtensions().get(0).substring(1));
+		}
+		return file;
 	}
 
 	/**

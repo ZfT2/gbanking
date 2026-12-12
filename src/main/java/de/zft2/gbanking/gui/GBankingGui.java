@@ -62,6 +62,7 @@ import de.zft2.gbanking.gui.panel.setting.SettingsDialog;
 import de.zft2.gbanking.gui.progress.DataDirectoryMigrationProgressBarPanel;
 import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.gui.util.FileChooserDirectorySupport;
+import de.zft2.gbanking.gui.util.FileChooserSupport;
 import de.zft2.gbanking.gui.util.FxThreadSupport;
 import de.zft2.gbanking.logging.DiagnosticPackageCreator;
 import de.zft2.gbanking.logging.LoggingSettings;
@@ -1011,8 +1012,7 @@ public class GBankingGui extends Application implements BaseGui {
 		diagnosticFileChooser.setInitialFileName(diagnosticPackageCreator.defaultFileName());
 		diagnosticFileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(getText("UI_DIAGNOSTIC_PACKAGE_FILE_TYPE"), "*.zip"));
 		FileChooserDirectorySupport.configure(diagnosticFileChooser, EnvironmentOptions.DEFAULT_DIR_EXPORT);
-		Path selectedFile = FileChooserDirectorySupport.remember(diagnosticFileChooser.showSaveDialog(primaryStage),
-				EnvironmentOptions.DEFAULT_DIR_EXPORT);
+		Path selectedFile = FileChooserSupport.chooseSaveFile(primaryStage, diagnosticFileChooser, EnvironmentOptions.DEFAULT_DIR_EXPORT);
 		if (selectedFile == null) {
 			return;
 		}
