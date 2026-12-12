@@ -105,7 +105,9 @@ public final class HbciSessionRunner {
 			resetHbciThreadContextIfInitialized();
 			BankAccessService hbciSupport = ServiceRegistry.getService(BankAccessService.class);
 			passport = hbciSupport.initBankConnection(bankAccess, hbciCallback);
-			try (HBCIHandler handle = hbciSupport.createHBCIHandler(BaseMessagesDb.getVersion().getId(), passport)) {
+			String version = bankAccess.getFints().getHbciVersion();
+			try (HBCIHandler handle = hbciSupport.createHBCIHandler(
+					version != null && !version.isBlank() ? version : BaseMessagesDb.getVersion().getId(), passport)) {
 				return operation.execute(new HbciSession(hbciCallback, passport, handle));
 			}
 		} catch (Exception e) {

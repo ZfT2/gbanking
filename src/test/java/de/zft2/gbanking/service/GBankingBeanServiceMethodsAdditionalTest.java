@@ -29,7 +29,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.kapott.hbci.manager.BankInfo;
 import org.kapott.hbci.manager.HBCIHandler;
 import org.kapott.hbci.manager.HBCIUtils;
 import org.kapott.hbci.passport.AbstractHBCIPassport;
@@ -331,13 +330,13 @@ class GBankingBeanServiceMethodsAdditionalTest {
 	}
 
 	@Test
-	void initBankConnection_shouldConfigurePinTanPassportFromBankInfoAndProductKey() {
+	void initBankConnectionShouldKeepConfiguredValuesAndProductKey() {
 		BankAccessService bean = new BankAccessService();
 		BankAccess bankAccess = TestDataFactory.createSampleBankAccess("50060070");
 		GBankingHBCICallback callback = mock(GBankingHBCICallback.class);
 		HBCIPassport passport = mock(HBCIPassport.class);
-		BankInfo bankInfo = mock(BankInfo.class);
-		when(bankInfo.getPinTanAddress()).thenReturn("https://fints.example.test");
+		bankAccess.getFints().setHbciURL("https://fints.example.test");
+		bankAccess.getFints().setPort(8443);
 		Setting productKey = new Setting();
 		productKey.setAttribute("productKey");
 		productKey.setValue("TestProduct");
@@ -351,8 +350,7 @@ class GBankingBeanServiceMethodsAdditionalTest {
 
 		try (MockedStatic<HBCIUtils> hbciUtils = mockStatic(HBCIUtils.class);
 				MockedStatic<AbstractHBCIPassport> passportFactory = mockStatic(AbstractHBCIPassport.class)) {
-			hbciUtils.when(() -> HBCIUtils.getBankInfo("50060070")).thenReturn(bankInfo);
-			passportFactory.when(() -> AbstractHBCIPassport.getInstance("PinTanDB", "50060070")).thenReturn(passport);
+			passportFactory.when(() -> AbstractHBCIPassport.getInstance("PinTanDB", bankAccess)).thenReturn(passport);
 
 			HBCIPassport initializedPassport = bean.initBankConnection(bankAccess, callback);
 
@@ -363,27 +361,21 @@ class GBankingBeanServiceMethodsAdditionalTest {
 			assertEquals("1", hbciProperties.getProperty(HbciProperties.PINTAN_INIT_PARAM));
 			assertEquals("4", hbciProperties.getProperty(HbciProperties.LOG_LEVEL_PARAM));
 			assertEquals("TestProduct", hbciProperties.getProperty(HbciProperties.PRODUCT_KEY_PARAM));
-			verify(passport).setCountry("DE");
-			verify(passport).setHost("https://fints.example.test");
-			verify(passport).setPort(443);
-			verify(passport).setFilterType(HbciEncodingFilterType.BASE64.toString());
+			assertEquals("https://fints.example.test", bankAccess.getFints().getHbciURL());
+			assertEquals(8443, bankAccess.getFints().getPort());
 		}
 	}
 
 	@Test
-	void initBankConnection_shouldFailWhenBankInfoHasNoFinTsAddress() {
+	void initBankConnectionShouldFailWithoutConfiguredOrDirectoryAddress() {
 		BankAccessService bean = new BankAccessService();
-		BankAccess bankAccess = TestDataFactory.createSampleBankAccess("60070080");
-		HBCIPassport passport = mock(HBCIPassport.class);
+		BankAccess bankAccess = TestDataFactory.createSampleBankAccess("00000001");
+		bankAccess.getFints().setHbciURL(null);
 
 		try (MockedStatic<HBCIUtils> hbciUtils = mockStatic(HBCIUtils.class);
 				MockedStatic<AbstractHBCIPassport> passportFactory = mockStatic(AbstractHBCIPassport.class)) {
-			BankInfo bankInfo = mock(BankInfo.class);
-			when(bankInfo.getPinTanAddress()).thenReturn(null);
-			hbciUtils.when(() -> HBCIUtils.getBankInfo("60070080")).thenReturn(bankInfo);
-			passportFactory.when(() -> AbstractHBCIPassport.getInstance("PinTanDB", "60070080")).thenReturn(passport);
-
 			assertThrows(GBankingException.class, () -> bean.initBankConnection(bankAccess, mock(GBankingHBCICallback.class)));
+			passportFactory.verifyNoInteractions();
 		}
 	}
 

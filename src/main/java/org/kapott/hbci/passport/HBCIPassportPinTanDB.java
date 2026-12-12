@@ -29,6 +29,7 @@ import de.zft2.gbanking.hbci.TanProcedureSupport;
  */
 public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMessagesDb {
 
+	private static final String DEFER_PERSISTENCE = "gbanking.deferPersistence";
 	/**
 	 * 
 	 */
@@ -72,20 +73,21 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 	 */
 	@Override
 	protected void read() {
-		create();
-
-		String blz = this.getBLZ();
-		if (blz == null)
-			throw new NullPointerException("client.passport.PinTan.db entry BLZ must not be null");
-
 		DBController dbController = getDBController();
-		BankAccess bankAccess = dbController.getBankAccessByBlz(blz);
+		BankAccess bankAccess;
+		if (getClientData("init") instanceof BankAccess suppliedAccess) {
+			bankAccess = suppliedAccess;
+			setClientData(DEFER_PERSISTENCE, bankAccess.getId() == 0);
+		} else {
+			create();
+			bankAccess = dbController.getBankAccessByBlz(getBLZ());
+		}
 		BankAccessFints fints = bankAccess.getFints();
 
 		this.setCountry(fints.getCountry());
 		this.setBLZ(fints.getBlz());
 		String url = fints.getHbciURL();
-		this.setHost(url != null && url.startsWith("https://") ? url : "https://" + url);
+		this.setHost(url != null && url.regionMatches(true, 0, "https://", 0, 8) ? url : "https://" + url);
 		this.setPort(fints.getPort());
 		
 		String userId = trimToNull(fints.getUserId());
@@ -94,8 +96,16 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 		this.setSysId(firstNonBlank(fints.getSysId(), "0"));
 		this.setHBCIVersion(trimToNull(fints.getHbciVersion()));
 
-		Properties bpd = toProperties(dbController.getAllByParent(Bpd.class, bankAccess.getId()));
-		Properties upd = toProperties(dbController.getAllByParent(Upd.class, bankAccess.getId()));
+		Properties bpd = fints.getBpd() != null ? fints.getBpd()
+				: toProperties(dbController.getAllByParent(Bpd.class, bankAccess.getId()));
+		Properties upd = fints.getUpd() != null ? fints.getUpd()
+				: toProperties(dbController.getAllByParent(Upd.class, bankAccess.getId()));
+		if (bpd.isEmpty() && trimToNull(fints.getBpdVersion()) != null) {
+			bpd.setProperty("BPA.version", fints.getBpdVersion());
+		}
+		if (upd.isEmpty() && trimToNull(fints.getUpdVersion()) != null) {
+			upd.setProperty("UPA.version", fints.getUpdVersion());
+		}
 		fints.setBpd(bpd);
 		fints.setUpd(upd);
 		this.setBPD(bpd);
@@ -147,7 +157,8 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 		try {
 
 			DBController dbController = getDBController();
-			BankAccess bankAccess = dbController.getBankAccessByBlz(this.getBLZ());
+			BankAccess bankAccess = getClientData("init") instanceof BankAccess suppliedAccess ? suppliedAccess
+					: dbController.getBankAccessByBlz(this.getBLZ());
 			if (bankAccess == null) {
 				bankAccess = new BankAccess();
 			}
@@ -155,7 +166,7 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 
 			fints.setCountry(this.getCountry());
 			fints.setBlz(this.getBLZ());
-			bankAccess.setBankName(this.getInstName() != null ? this.getInstName() : "unbekannt");			
+			bankAccess.setBankName(firstNonBlank(this.getInstName(), firstNonBlank(bankAccess.getBankName(), "unbekannt")));
 			
 			fints.setHbciURL(this.getHost());
 			fints.setPort(this.getPort());
@@ -178,8 +189,11 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 
 			setTANProcedure(bankAccess);
 
-			dbController.insertOrUpdate(bankAccess);
-			dbController.insertOrUpdatePD(bankAccess);
+			// Setup passports stay in memory until the account review is confirmed.
+			if (!Boolean.TRUE.equals(getClientData(DEFER_PERSISTENCE))) {
+				dbController.insertOrUpdate(bankAccess);
+				dbController.insertOrUpdatePD(bankAccess);
+			}
 
 		} catch (HBCI_Exception he) {
 			throw he;

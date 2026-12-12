@@ -21,6 +21,7 @@ import org.kapott.hbci.GV.HBCIJob;
 import org.kapott.hbci.GV_Result.GVRAccInfo;
 import org.kapott.hbci.GV_Result.GVRAccInfo.AccInfo;
 import org.kapott.hbci.GV_Result.HBCIJobResult;
+import org.kapott.hbci.manager.BankDirectoryLookup;
 import org.kapott.hbci.manager.BankInfo;
 import org.kapott.hbci.manager.HBCIHandler;
 import org.kapott.hbci.manager.HBCIUtils;
@@ -30,15 +31,21 @@ import org.kapott.hbci.status.HBCIDialogStatus;
 import org.kapott.hbci.status.HBCIExecStatus;
 import org.kapott.hbci.structures.Konto;
 
+import de.zft2.gbanking.BaseMessagesDb;
 import de.zft2.gbanking.cache.InstituteLookupCache;
 import de.zft2.gbanking.db.StatementsConfig;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccessFints;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.Bpd;
+import de.zft2.gbanking.db.dao.ParameterDataBankAccess;
+import de.zft2.gbanking.db.dao.Upd;
+import de.zft2.gbanking.db.dao.enu.BankAccessType;
 import de.zft2.gbanking.db.dao.enu.AccountState;
 import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.db.dao.enu.HbciEncodingFilterType;
 import de.zft2.gbanking.db.dao.enu.Source;
+import de.zft2.gbanking.db.dao.enu.TanProcedure;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
 import de.zft2.gbanking.hbci.HbciProperties;
@@ -83,6 +90,52 @@ public class BankAccessService extends AbstractDbService {
 		return initBankConnection(bankAccess, new GBankingHBCICallback(bankAccess));
 	}
 
+	public BankAccess prepareBankAccessSetup(String blz) {
+		BankAccess access = hasText(blz) ? dbController.getBankAccessByBlz(blz.trim()) : null;
+		if (access == null) {
+			access = new BankAccess();
+			access.setActive(true);
+			access.getFints().setBlz(trimToNull(blz));
+		} else {
+			access.getFints().setBpd(parameterProperties(dbController.getAllByParent(Bpd.class, access.getId())));
+			access.getFints().setUpd(parameterProperties(dbController.getAllByParent(Upd.class, access.getId())));
+			access.setId(0);
+		}
+		applyConnectionDefaults(access);
+		return access;
+	}
+
+	private Properties parameterProperties(List<? extends ParameterDataBankAccess> parameters) {
+		Properties properties = new Properties();
+		for (var parameter : parameters) {
+			if (hasText(parameter.getPdKey()) && hasText(parameter.getPdValue())) {
+				properties.setProperty(parameter.getPdKey(), parameter.getPdValue());
+			}
+		}
+		return properties;
+	}
+
+	private void applyConnectionDefaults(BankAccess access) {
+		BankAccessFints fints = access.getFints();
+		BankInfo info = hasText(fints.getBlz()) ? BankDirectoryLookup.find(fints.getBlz()) : null;
+		if (info != null) {
+			access.setBankName(firstNonBlank(access.getBankName(), info.getName()));
+			fints.setHbciURL(firstNonBlank(fints.getHbciURL(), info.getPinTanAddress()));
+		}
+		fints.setCountry(firstNonBlank(fints.getCountry(), "DE"));
+		fints.setPort(fints.getPort() != null ? fints.getPort() : 443);
+		fints.setSysId(firstNonBlank(fints.getSysId(), "0"));
+		fints.setBpdVersion(firstNonBlank(fints.getBpdVersion(), "0"));
+		fints.setUpdVersion(firstNonBlank(fints.getUpdVersion(), "0"));
+		fints.setHbciVersion(firstNonBlank(fints.getHbciVersion(), BaseMessagesDb.getVersion().getId()));
+		if (fints.getFilterType() == null) {
+			fints.setFilterType(HbciEncodingFilterType.BASE64);
+		}
+		if (fints.getTanProcedure() == null) {
+			fints.setTanProcedure(TanProcedure.APP_TAN);
+		}
+	}
+
 	public HBCIPassport initBankConnection(BankAccess bankAccess, GBankingHBCICallback hbciCallback) {
 		LoggingSettings.applyHbciLogLevel();
 		Properties props = HbciProperties.createBaseProperties();
@@ -94,22 +147,11 @@ public class BankAccessService extends AbstractDbService {
 		}
 		HBCIUtils.init(props, hbciCallback);
 
-		HBCIPassport passport = AbstractHBCIPassport.getInstance("PinTanDB", bankAccess.getFints().getBlz());
-		log.debug("Created HBCI passport for bank code {}", () -> SensitiveDataMasker.maskIdentifier(bankAccess.getFints().getBlz()));
-		passport.setCountry("DE");
-
-		BankInfo info = HBCIUtils.getBankInfo(bankAccess.getFints().getBlz());
-		if (info == null || info.getPinTanAddress() == null || info.getPinTanAddress().isBlank()) {
+		applyConnectionDefaults(bankAccess);
+		if (!hasText(bankAccess.getFints().getHbciURL())) {
 			throw new GBankingException("No FinTS address available for bank code: " + bankAccess.getFints().getBlz());
 		}
-		passport.setHost(info.getPinTanAddress());
-		passport.setPort(443);
-
-		/*
-		 * Art der Nachrichten-Codierung. Bei Chipkarte/Schluesseldatei wird "None"
-		 * verwendet. Bei PIN/TAN kommt "Base64" zum Einsatz.
-		 */
-		passport.setFilterType(HbciEncodingFilterType.BASE64.toString());
+		HBCIPassport passport = AbstractHBCIPassport.getInstance("PinTanDB", bankAccess);
 		log.info("Initialized HBCI bank connection for bank code {}", () -> SensitiveDataMasker.maskIdentifier(bankAccess.getFints().getBlz()));
 		return passport;
 	}
@@ -148,9 +190,24 @@ public class BankAccessService extends AbstractDbService {
 	}
 
 	public boolean addNewBankAccess(BankAccess bankAccess) {
+		return initializeBankAccess(bankAccess).successful();
+	}
+
+	public BankAccessSetupResult addNewBankAccessWithResult(BankAccess bankAccess) {
+		try {
+			return initializeBankAccess(bankAccess);
+		} catch (RuntimeException exception) {
+			log.error("Bank access setup failed", exception);
+			BankAccessSetupResult result = BankAccessSetupResult.failure(exception);
+			return PaypalSupport.isPaypal(bankAccess)
+					? new BankAccessSetupResult(false, result.error(), false) : result;
+		}
+	}
+
+	private BankAccessSetupResult initializeBankAccess(BankAccess bankAccess) {
 		if (PaypalSupport.isPaypal(bankAccess)) {
 			try {
-				return paypalAccountService.initialize(bankAccess);
+				return new BankAccessSetupResult(paypalAccountService.initialize(bankAccess), null, false);
 			} catch (InterruptedException exception) {
 				Thread.currentThread().interrupt();
 				throw new GBankingException(getText("EXCEPTION_ADD_BANKACCESS"), exception);
@@ -166,7 +223,7 @@ public class BankAccessService extends AbstractDbService {
 				session -> addNewBankAccess(bankAccess, session), getText("EXCEPTION_ADD_BANKACCESS"));
 	}
 
-	private boolean addNewBankAccess(BankAccess bankAccess, HbciSessionRunner.HbciSession session) {
+	private BankAccessSetupResult addNewBankAccess(BankAccess bankAccess, HbciSessionRunner.HbciSession session) {
 		HBCIPassport passport = session.passport();
 		logHandler.logRetrivedBankAccessInfo(passport, false);
 		BankAccess bankAccessDb = dbController.getBankAccessByBlz(
@@ -196,7 +253,7 @@ public class BankAccessService extends AbstractDbService {
 		}
 		log.info("Finished bank access setup for bank code {}, accounts={}, success={}",
 				() -> SensitiveDataMasker.maskIdentifier(bankAccess.getFints().getBlz()), bankAccountList::size, () -> success);
-		return success;
+		return success ? new BankAccessSetupResult(true, null, false) : BankAccessSetupResult.failure(status.getErrorString());
 	}
 
 	public boolean refreshBankAccessParameterData(BankAccess bankAccess, char[] pin) {
@@ -522,12 +579,15 @@ public class BankAccessService extends AbstractDbService {
 	public boolean saveBankAccessAccountsToDB(BankAccess bankAccess) {
 
 		boolean result = true;
-		if (bankAccess.getId() <= 0) {
+		if (bankAccess.getId() <= 0 || bankAccess.getAccessType() == BankAccessType.HBCI) {
 			BankAccess savedBankAccess = dbController.insertOrUpdate(bankAccess);
 			if (savedBankAccess == null || savedBankAccess.getId() <= 0) {
 				return false;
 			}
 			bankAccess.setId(savedBankAccess.getId());
+			if (bankAccess.getAccessType() == BankAccessType.HBCI) {
+				dbController.insertOrUpdatePD(bankAccess);
+			}
 		}
 		log.info("Saving {} accounts for bank access id {}.", bankAccess.getAccounts() != null ? bankAccess.getAccounts().size() : 0, bankAccess.getId());
 

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -111,6 +112,19 @@ class HbciSessionRunnerTest {
 		} finally {
 			executor.shutdownNow();
 		}
+	}
+
+	@Test
+	void runShouldUseExplicitProtocolVersion() throws Exception {
+		BankAccessService support = ServiceRegistry.getService(BankAccessService.class);
+		BankAccess access = TestDataFactory.createSampleBankAccess("10020030");
+		access.getFints().setHbciVersion("220");
+		doAnswer(invocation -> mock(HBCIPassport.class)).when(support)
+				.initBankConnection(eq(access), any(GBankingHBCICallback.class));
+		doAnswer(invocation -> mock(HBCIHandler.class)).when(support)
+				.createHBCIHandler(eq("220"), any(HBCIPassport.class));
+		new HbciSessionRunner(ignored -> mock(GBankingHBCICallback.class)).run(access, null, session -> true);
+		verify(support).createHBCIHandler(eq("220"), any(HBCIPassport.class));
 	}
 
 	@Test

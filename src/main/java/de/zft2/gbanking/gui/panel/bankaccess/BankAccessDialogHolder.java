@@ -8,11 +8,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.enu.BankAccessType;
-import de.zft2.gbanking.db.dao.enu.TanProcedure;
 import de.zft2.gbanking.gui.BackgroundActionCoordinator;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.dialog.stock.StockPortfolioAssignmentCoordinator;
@@ -25,27 +25,34 @@ import de.zft2.gbanking.gui.util.FxNodeSupport;
 import de.zft2.gbanking.gui.util.TableColumnFactory;
 import de.zft2.gbanking.paypal.PaypalSupport;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
+import de.zft2.gbanking.service.bankaccess.BankAccessSetupResult;
 import de.zft2.gbanking.service.bankaccess.BankAccountClosureService;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.service.ServiceRegistry;
+import de.zft2.gbanking.service.HbciSessionRunner;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
@@ -103,7 +110,7 @@ final class BankAccessDialogHolder extends BasePanel {
 		return DialogWindowSupport.createModalStageWithTitle(null, title);
 	}
 
-	private VBox createStep1(Stage dialog) {
+	VBox createStep1(Stage dialog) {
 		ComboBox<String> bankCombo = new ComboBox<>(FXCollections.observableArrayList(PaypalSupport.DISPLAY_NAME));
 		bankCombo.setEditable(true);
 		TextField userNameText = new TextField("");
@@ -143,15 +150,30 @@ final class BankAccessDialogHolder extends BasePanel {
 
 		Button okButton = new Button(getText("UI_BUTTON_OK"));
 		Button cancelButton = new Button(getText("UI_BUTTON_CANCEL"));
+		Hyperlink manualLink = new Hyperlink(getText("UI_LINK_BANK_ACCESS_MANUAL_NEW"));
+		manualLink.setId("manual-bank-access");
+		manualLink.visibleProperty().bind(apiUsernameText.visibleProperty().not());
+		manualLink.managedProperty().bind(manualLink.visibleProperty());
 		CredentialFields credentialFields = new CredentialFields(bankCombo, userNameText, pinText, apiUsernameText, apiSignatureText);
-		okButton.setOnAction(e -> submitBankAccess(dialog, credentialFields, okButton, cancelButton));
+		okButton.setOnAction(e -> submitBankAccess(dialog, credentialFields, okButton, cancelButton, manualLink));
+		manualLink.setOnAction(e -> {
+			BankAccess access = createBankAccess(credentialFields, bankCombo.getEditor().getText(), false);
+			HbciSessionRunner.clearSecret(access.getPin());
+			access.setPin(null);
+			pinText.clear();
+			showManualSetup(dialog, access);
+		});
 
 		cancelButton.setOnAction(e -> dialog.close());
 
-		return createDialogRoot(getText("UI_BANK_ACCESS_DIALOG_DATA"), grid, createButtonBar(okButton, cancelButton));
+		Region spacer = new Region();
+		HBox.setHgrow(spacer, Priority.ALWAYS);
+		HBox header = new HBox(DIALOG_SPACING, new Label(getText("UI_BANK_ACCESS_DIALOG_DATA")), spacer, manualLink);
+		header.setAlignment(Pos.CENTER_LEFT);
+		return createDialogRoot(header, grid, createButtonBar(okButton, cancelButton));
 	}
 
-	private void submitBankAccess(Stage dialog, CredentialFields fields, Button okButton, Button cancelButton) {
+	private void submitBankAccess(Stage dialog, CredentialFields fields, ButtonBase... buttons) {
 		String bankChoice = fields.bank().getEditor().getText();
 		boolean paypal = PaypalSupport.isPaypalChoice(bankChoice);
 		if (!hasRequiredCredentials(paypal, bankChoice, fields.userName().getText(), fields.pin().getText(),
@@ -160,12 +182,13 @@ final class BankAccessDialogHolder extends BasePanel {
 			return;
 		}
 		BankAccess bankAccess = createBankAccess(fields, bankChoice, paypal);
-		setButtonsDisabled(okButton, cancelButton, true);
-		startBankAccessTask(dialog, bankAccess, okButton, cancelButton);
+		fields.pin().clear();
+		startBankAccessTask(dialog, bankAccess, buttons);
 	}
 
 	private BankAccess createBankAccess(CredentialFields fields, String bankChoice, boolean paypal) {
-		BankAccess bankAccess = new BankAccess();
+		BankAccess bankAccess = paypal ? new BankAccess()
+				: ServiceRegistry.getService(BankAccessService.class).prepareBankAccessSetup(bankChoice);
 		bankAccess.setAccessType(paypal ? BankAccessType.PAYPAL : BankAccessType.HBCI);
 		bankAccess.setPin(fields.pin().getText().toCharArray());
 		if (paypal) {
@@ -173,36 +196,102 @@ final class BankAccessDialogHolder extends BasePanel {
 			bankAccess.getPaypal().setApiUsername(fields.apiUsername().getText().trim());
 			bankAccess.getPaypal().setApiSignature(fields.apiSignature().getText().trim());
 		} else {
+			if (!Objects.equals(bankAccess.getFints().getUserId(), fields.userName().getText())) {
+				bankAccess.getFints().setUpd(null);
+				bankAccess.getFints().setUpdVersion("0");
+				bankAccess.getFints().setSysId("0");
+				bankAccess.getFints().setAllowedTwostepMechanisms(List.of());
+			}
 			bankAccess.getFints().setBlz(bankChoice.trim());
 			bankAccess.getFints().setUserId(fields.userName().getText());
-			bankAccess.getFints().setTanProcedure(TanProcedure.APP_TAN);
 		}
 		return bankAccess;
 	}
 
-	private void startBankAccessTask(Stage dialog, BankAccess bankAccess, Button okButton, Button cancelButton) {
-		Task<Boolean> task = BackgroundActionCoordinator
-				.newTask(() -> ServiceRegistry.getService(BankAccessService.class).addNewBankAccess(bankAccess));
+	private void showManualSetup(Stage dialog, BankAccess bankAccess) {
+		ManualBankAccessForm form = new ManualBankAccessForm(bankAccess);
+		Button connect = new Button(getText("UI_BUTTON_OK"));
+		Button cancel = new Button(getText("UI_BUTTON_CANCEL"));
+		connect.setOnAction(event -> {
+			String error = form.validationError();
+			if (error != null) {
+				DialogWindowSupport.showAlert(dialog, AlertType.WARNING, getText(error));
+				return;
+			}
+			form.applyTo(bankAccess);
+			form.clearPin();
+			startBankAccessTask(dialog, bankAccess, connect, cancel);
+		});
+		cancel.setOnAction(event -> dialog.close());
+		ScrollPane scroll = new ScrollPane(form);
+		scroll.setFitToWidth(true);
+		Label hint = new Label(getText("UI_BANK_ACCESS_MANUAL_HINT"));
+		hint.setWrapText(true);
+		VBox root = createDialogRoot(getText("UI_BUTTON_BANK_ACCESS_MANUAL_NEW"),
+				hint, scroll, createButtonBar(connect, cancel));
+		VBox.setVgrow(scroll, Priority.ALWAYS);
+		dialog.setScene(new Scene(root, 760, 640));
+	}
+
+	private void startBankAccessTask(Stage dialog, BankAccess bankAccess, ButtonBase... buttons) {
+		if (bankAccess.getAccessType() == BankAccessType.HBCI) {
+			bankAccess.setId(0);
+		}
+		boolean active = bankAccess.isActive();
+		for (ButtonBase button : buttons) {
+			button.setDisable(true);
+		}
+		dialog.setOnCloseRequest(event -> event.consume());
+		Runnable finished = () -> {
+			if (bankAccess.getAccessType() == BankAccessType.HBCI) {
+				bankAccess.setActive(active);
+			}
+			HbciSessionRunner.clearSecret(bankAccess.getPin());
+			for (ButtonBase button : buttons) {
+				button.setDisable(false);
+			}
+			dialog.setOnCloseRequest(null);
+		};
+		Task<BankAccessSetupResult> task = BackgroundActionCoordinator
+				.newTask(() -> ServiceRegistry.getService(BankAccessService.class).addNewBankAccessWithResult(bankAccess));
 		task.setOnSucceeded(event -> {
-			setButtonsDisabled(okButton, cancelButton, false);
-			if (Boolean.TRUE.equals(task.getValue())) {
+			finished.run();
+			if (task.getValue().successful()) {
 				promptForPaypalAccountLink(dialog, bankAccess);
 				dialog.setScene(new Scene(createStep2(dialog, bankAccess), STEP2_WIDTH, STEP2_HEIGHT));
+			} else {
+				showSetupFailure(dialog, bankAccess, task.getValue());
 			}
 		});
 		task.setOnFailed(event -> {
-			setButtonsDisabled(okButton, cancelButton, false);
+			finished.run();
 			Throwable failure = task.getException();
-			String message = failure != null && hasText(failure.getMessage()) ? failure.getMessage() : getText("ERROR_BANK_ACCESS_SAVE");
-			DialogWindowSupport.showAlert(getOwnerWindow(), AlertType.WARNING, message);
+			showSetupFailure(dialog, bankAccess, failure != null ? BankAccessSetupResult.failure(failure)
+					: new BankAccessSetupResult(false, null, false));
 		});
 		task.setOnCancelled(event -> {
 			if (bankAccess.getPin() != null) {
 				Arrays.fill(bankAccess.getPin(), '\0');
 			}
-			setButtonsDisabled(okButton, cancelButton, false);
+			finished.run();
 		});
-		BackgroundActionCoordinator.getInstance().start(task, "gbanking-add-bank-access");
+		if (!BackgroundActionCoordinator.getInstance().start(task, "gbanking-add-bank-access")) {
+			HbciSessionRunner.clearSecret(bankAccess.getPin());
+			finished.run();
+		}
+	}
+
+	private void showSetupFailure(Stage dialog, BankAccess access, BankAccessSetupResult result) {
+		String message = hasText(result.error()) ? result.error() : getText("ERROR_BANK_ACCESS_SAVE");
+		if (result.manualSetupAvailable() && !PaypalSupport.isPaypal(access)) {
+			ButtonType manual = new ButtonType(getText("UI_BUTTON_BANK_ACCESS_MANUAL_NEW"));
+			if (DialogWindowSupport.showChoice(dialog, AlertType.WARNING, getText("ERROR_BANK_ACCESS_SAVE"), null,
+					message, manual, ButtonType.CLOSE).filter(choice -> choice.equals(manual)).isPresent()) {
+				showManualSetup(dialog, access);
+			}
+		} else {
+			DialogWindowSupport.showAlert(dialog, AlertType.WARNING, message);
+		}
 	}
 
 	private void promptForPaypalAccountLink(Stage owner, BankAccess bankAccess) {
@@ -226,11 +315,6 @@ final class BankAccessDialogHolder extends BasePanel {
 				getText("UI_PAYPAL_ACCOUNT_LINK_PROMPT"), newAccountChoice, choices)
 				.filter(account -> account.getId() > 0)
 				.ifPresent(account -> bankAccessService.linkPaypalAccount(bankAccess, account));
-	}
-
-	private void setButtonsDisabled(Button okButton, Button cancelButton, boolean disabled) {
-		okButton.setDisable(disabled);
-		cancelButton.setDisable(disabled);
 	}
 
 	private record CredentialFields(ComboBox<String> bank, TextField userName, PasswordField pin, TextField apiUsername,
@@ -317,9 +401,13 @@ final class BankAccessDialogHolder extends BasePanel {
 	}
 
 	private VBox createDialogRoot(String titleKey, Node... content) {
+		return createDialogRoot(new Label(titleKey), content);
+	}
+
+	private VBox createDialogRoot(Node title, Node... content) {
 		VBox root = new VBox(DIALOG_SPACING);
 		root.setPadding(new Insets(10));
-		root.getChildren().add(new Label(titleKey));
+		root.getChildren().add(title);
 		root.getChildren().addAll(content);
 		return root;
 	}
