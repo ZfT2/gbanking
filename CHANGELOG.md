@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-12
+
+### Added
+- Allow manual FinTS bank access setup
+
+### Fixed
+- Import Moneyplex XML without modifying source files
+
+### Changed
+- Simplify export file chooser handling
+
+### Maintenance
+- release: prepare next development version 0.12.2-SNAPSHOT
+
 ## [0.12.1] - 2026-12-11
 
 ### Added
