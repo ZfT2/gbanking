@@ -122,8 +122,13 @@ public class FileImportBean extends AbstractBookingImportBean {
 			Fp3BookingDateReader.applyDates(importPath, fp32CsvBookingList);
 		} else {
 			converter.getConfig().setWithEmptyAccounts(FileImportSettings.isEmptyXmlAccountImportEnabled());
-			converter.checkAndCorrectInputFile(importFilePath);
-			xml2CsvKontoList = converter.convertXmlToCsvEntries(importFilePath);
+			Path workingCopy = Files.createTempFile("gbanking-moneyplex-", ".xml");
+			try {
+				MoneyplexXmlInput.prepare(importPath, workingCopy);
+				xml2CsvKontoList = converter.convertXmlToCsvEntries(workingCopy.toString());
+			} finally {
+				Files.deleteIfExists(workingCopy);
+			}
 			Fp3XmlBookingProcessor bookingProcessor = new Fp3XmlBookingProcessor();
 			try {
 				bookingProcessor.generateCrossBookings(xml2CsvKontoList, false, 6);

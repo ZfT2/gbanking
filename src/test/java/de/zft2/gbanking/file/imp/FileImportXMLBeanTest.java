@@ -1,5 +1,6 @@
 package de.zft2.gbanking.file.imp;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -10,6 +11,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.math.BigDecimal;
 import java.net.URL;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.xml.sax.SAXException;
@@ -45,9 +48,11 @@ import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.InstituteStatus;
 import de.zft2.gbanking.db.dao.enu.Source;
+import de.zft2.gbanking.file.exp.FileExportXMLBean;
 import de.zft2.gbanking.gui.JavaFxTestSupport;
 import de.zft2.gbanking.gui.enu.ExportType;
 import de.zft2.gbanking.testdata.TestDataFactory;
+import de.zft2.gbanking.util.SecureXml;
 import javafx.concurrent.Worker.State;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -58,11 +63,71 @@ class FileImportXMLBeanTest {
 
 	private final DBController dbController = database.controller();
 
+	@Test
+	void exportedXmlShouldImportWithoutChangingTheFile() throws Exception {
+		new FileImportBean(null).importFileToDatatbase(testResource("dummy_import.xml").toString());
+		BankAccount account = dbController.getAll(BankAccount.class).get(0);
+		Booking original = dbController.getAllByParentFull(Booking.class, account.getId()).get(0);
+		original.setPurpose("Miete & Gebühren <Test>");
+		dbController.insertOrUpdate(original);
+		Path exported = database.directory().resolve("roundtrip.xml");
+		new FileExportXMLBean(null).exportFileFromDatatbase(List.of(account), exported.toString());
+		byte[] before = Files.readAllBytes(exported);
+		SecureXml.newDocumentBuilderFactory(false).newDocumentBuilder().parse(exported.toFile());
+		dbController.delete(original, null);
+
+		new FileImportBean(null).importFileToDatatbase(exported.toString());
+
+		List<Booking> bookings = dbController.getAllByParentFull(Booking.class, account.getId());
+		assertEquals(1, bookings.size());
+		assertEquals(original.getPurpose(), bookings.get(0).getPurpose());
+		assertEquals(original.getAmount(), bookings.get(0).getAmount());
+		assertEquals(original.getDateBooking(), bookings.get(0).getDateBooking());
+		assertArrayEquals(before, Files.readAllBytes(exported));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "root,UTF-8", "fragment,UTF-8", "fragmentWithoutDeclaration,UTF-8", "declaration,UTF-8",
+			"comment,UTF-8", "bom,UTF-8", "legacy,UTF-8", "legacyBom,UTF-8", "legacyWindows,windows-1252", "fragment,ISO-8859-1",
+			"declaration,ISO-8859-1", "fragment,UTF-16", "declaration,UTF-16", "bom,UTF-16" })
+	void moneyplexVariantsShouldImportWithoutChangingTheFile(String variant, String encoding) throws Exception {
+		String xml = Files.readString(testResource("dummy_import.xml"))
+				.replace("Testbuchung", "Miete &amp; Gebühren &lt;Test&gt;");
+		String declaration = "<?xml version=\"1.0\" encoding=\"" + encoding + "\"?>\n";
+		xml = switch (variant) {
+		case "fragment" -> declaration + xml.replace("<KONTEN>", "").replace("</KONTEN>", "");
+		case "fragmentWithoutDeclaration" -> xml.replace("<KONTEN>", "").replace("</KONTEN>", "");
+		case "declaration", "legacy" -> declaration + xml;
+		case "comment" -> "\n<!-- Moneyplex export -->\n" + xml;
+		case "bom" -> ("UTF-16".equals(encoding) ? "" : "\uFEFF") + declaration + "<!-- Moneyplex export -->\n" + xml;
+		case "legacyBom" -> "\uFEFF" + declaration + xml;
+		case "legacyWindows" -> "<KONTEN>\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + xml + "</KONTEN>";
+		default -> xml;
+		};
+		Path input = database.directory().resolve("variant.xml");
+		Files.writeString(input, xml, Charset.forName(encoding));
+		if ("legacy".equals(variant) || "legacyBom".equals(variant)) {
+			new Converter().checkAndCorrectInputFile(input.toString());
+		}
+		byte[] before = Files.readAllBytes(input);
+
+		new FileImportBean(null).importFileToDatatbase(input.toString());
+
+		List<BankAccount> accounts = dbController.getAll(BankAccount.class);
+		assertEquals(1, accounts.size());
+		List<Booking> bookings = dbController.getAllByParentFull(Booking.class, accounts.get(0).getId());
+		assertEquals(1, bookings.size());
+		assertEquals("Miete & Gebühren <Test>", bookings.get(0).getPurpose());
+		assertEquals(new BigDecimal("123.45"), bookings.get(0).getAmount());
+		assertArrayEquals(before, Files.readAllBytes(input));
+	}
+
 	@ParameterizedTest
 	@EnumSource(value = ExportType.class, names = { "BOOKINGS_XML", "BOOKINGS_FP3" })
 	void malformedXmlOrFp3ShouldFailTheTask(ExportType type) throws Exception {
 		Path input = database.directory().resolve("malformed.xml");
 		Files.writeString(input, "<broken>");
+		byte[] before = Files.readAllBytes(input);
 		FileImportTask task = new FileImportTask(input.toString(), type, null);
 
 		JavaFxTestSupport.runFx(task);
@@ -72,6 +137,8 @@ class FileImportXMLBeanTest {
 			assertInstanceOf(SAXException.class, task.getException());
 			assertTrue(task.getWorkerProgress() < 100);
 		});
+		assertArrayEquals(before, Files.readAllBytes(input));
+		assertTrue(dbController.getAll(BankAccount.class).isEmpty());
 	}
 
 	@ParameterizedTest
