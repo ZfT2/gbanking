@@ -29,7 +29,7 @@ public final class DiagnosticPackageCreator {
 	private final Path logDirectory;
 
 	public DiagnosticPackageCreator() {
-		this(AppPaths.resolveInApplicationDirectory("logs"));
+		this(AppPaths.resolveInUserDirectory("logs"));
 	}
 
 	DiagnosticPackageCreator(Path logDirectory) {

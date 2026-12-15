@@ -44,7 +44,7 @@ public class TenantStore implements BaseMessages {
 	private final TenantEncryptionManager encryptionManager = new TenantEncryptionManager();
 
 	public TenantStore() {
-		this(AppPaths.resolveInApplicationDirectory("data"));
+		this(AppPaths.resolveInUserDirectory("data"));
 	}
 
 	public TenantStore(Path dataDirectory) {

@@ -40,7 +40,9 @@ import de.zft2.gbanking.gui.BackgroundActionCoordinator.QuiesceResult;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.dialog.tenant.TenantLoginDialog;
 import de.zft2.gbanking.gui.progress.DataDirectoryMigrationProgressBarPanel;
+import de.zft2.gbanking.gui.progress.UserDataSetupProgressBarPanel;
 import de.zft2.gbanking.tenant.DataDirectoryMigration;
+import de.zft2.gbanking.tenant.FirstRunSetup;
 import javafx.application.Platform;
 import javafx.scene.control.ButtonType;
 import javafx.stage.Stage;
@@ -97,6 +99,29 @@ class GBankingGuiTenantSwitchTest {
 		});
 	}
 
+	@Test
+	void setupProgressShouldCloseOnSuccessAndFailure(@TempDir Path temporary) {
+		JavaFxTestSupport.callFx(() -> {
+			Path source = Files.createDirectory(temporary.resolve("old"));
+			Files.createDirectory(source.resolve("bin"));
+			Path data = Files.createDirectory(source.resolve("data"));
+			Files.writeString(data.resolve("tenants.properties"), "test registry");
+			FirstRunSetup setup = new FirstRunSetup(temporary.resolve("new"));
+			var progress = new UserDataSetupProgressBarPanel(null, setup, source);
+			progress.runAndWait();
+			assertNull(progress.getFailure());
+			assertTrue(setup.isComplete());
+			assertEquals("test registry", Files.readString(data.resolve("tenants.properties")));
+
+			FirstRunSetup rejectedSetup = new FirstRunSetup(temporary.resolve("other"));
+			var rejected = new UserDataSetupProgressBarPanel(null, rejectedSetup, temporary.resolve("missing"));
+			rejected.runAndWait();
+			assertNotNull(rejected.getFailure());
+			assertFalse(rejectedSetup.isComplete());
+			return null;
+		});
+	}
+
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
 	void migrationFailureShouldStopBeforeLoginAndAllowCancellingPendingChange(boolean cancel) {
@@ -107,6 +132,7 @@ class GBankingGuiTenantSwitchTest {
 				var layout = mockStatic(GuiLayoutState.class);
 				var environment = mockStatic(EnvironmentOptions.class);
 				var dialogs = mockStatic(DialogWindowSupport.class);
+				var setup = mockConstruction(UserDataSetupDialog.class, (dialog, context) -> when(dialog.run()).thenReturn(true));
 				var progress = mockConstruction(DataDirectoryMigrationProgressBarPanel.class,
 						(panel, context) -> when(panel.getFailure()).thenReturn(new IOException("Migration failed")));
 				var logins = mockConstruction(TenantLoginDialog.class)) {

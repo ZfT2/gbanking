@@ -47,11 +47,11 @@ class EnvironmentOptionsTest {
 	}
 
 	@Test
-	void resolveDataDirectory_shouldResolveRelativePathAgainstApplicationDirectory() {
+	void resolveDataDirectory_shouldResolveRelativePathAgainstUserDirectory() {
 		Map<String, String> options = new HashMap<>();
 		options.put(EnvironmentOptions.DATA_DIRECTORY, "custom-data");
 
-		assertEquals(AppPaths.resolveInApplicationDirectory("custom-data"), EnvironmentOptions.resolveDataDirectory(options));
+		assertEquals(AppPaths.resolveInUserDirectory("custom-data"), EnvironmentOptions.resolveDataDirectory(options));
 	}
 
 	@Test
@@ -65,13 +65,13 @@ class EnvironmentOptionsTest {
 
 	@Test
 	void importPropertiesDirectory_shouldResolveDefaultAndConfiguredPaths() {
-		assertEquals(AppPaths.resolveInApplicationDirectory(EnvironmentOptions.DEFAULT_IMPORT_PROPERTIES_DIRECTORY),
+		assertEquals(AppPaths.resolveInUserDirectory(EnvironmentOptions.DEFAULT_IMPORT_PROPERTIES_DIRECTORY),
 				EnvironmentOptions.resolveImportPropertiesDirectory(new HashMap<>()));
 
 		Map<String, String> options = new HashMap<>();
 		options.put(EnvironmentOptions.IMPORT_PROPERTIES_DIRECTORY, "custom-import-properties");
 
-		assertEquals(AppPaths.resolveInApplicationDirectory("custom-import-properties"),
+		assertEquals(AppPaths.resolveInUserDirectory("custom-import-properties"),
 				EnvironmentOptions.resolveImportPropertiesDirectory(options));
 	}
 
@@ -82,9 +82,9 @@ class EnvironmentOptionsTest {
 
 		EnvironmentOptions.applyRuntimeOptions(options);
 
-		assertEquals(AppPaths.resolveInApplicationDirectory("custom-import-properties").toString(),
+		assertEquals(AppPaths.resolveInUserDirectory("custom-import-properties").toString(),
 				System.getProperty(ImportProperties.IMPORT_PROPERTIES_DIRECTORY_PROPERTY));
-		assertEquals(AppPaths.resolveInApplicationDirectory("custom-import-properties"), AppPaths.getImportPropertiesDirectory());
+		assertEquals(AppPaths.resolveInUserDirectory("custom-import-properties"), AppPaths.getImportPropertiesDirectory());
 	}
 
 	@Test
@@ -101,9 +101,9 @@ class EnvironmentOptionsTest {
 	void pendingDirectoryShouldNotAffectRuntimeAndDefaultShouldStayRelative() {
 		Map<String, String> options = new HashMap<>();
 		options.put(EnvironmentOptions.PENDING_DATA_DIRECTORY, "future-data");
-		assertEquals(AppPaths.resolveInApplicationDirectory("./data"), EnvironmentOptions.resolveDataDirectory(options));
+		assertEquals(AppPaths.resolveInUserDirectory("./data"), EnvironmentOptions.resolveDataDirectory(options));
 		assertFalse(EnvironmentOptions.usesExternalDataDirectory(options));
-		assertEquals("./data", EnvironmentOptions.dataDirectorySetting(AppPaths.resolveInApplicationDirectory("./data")));
+		assertEquals("./data", EnvironmentOptions.dataDirectorySetting(AppPaths.resolveInUserDirectory("./data")));
 	}
 
 	@Test

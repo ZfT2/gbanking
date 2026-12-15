@@ -1,7 +1,9 @@
 package de.zft2.gbanking.update;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -22,6 +24,19 @@ class UpdateManagerTest {
 
 	@TempDir
 	Path installDirectory;
+
+	@Test
+	void shouldAllowUpdatesOnlyForReleaseLayout() throws Exception {
+		UpdateManager manager = new UpdateManager(HttpClient.newHttpClient(), OperatingSystem.current(), installDirectory,
+				null, null, null, null);
+		assertFalse(manager.canInstallUpdates());
+		Path bin = Files.createDirectory(installDirectory.resolve("bin"));
+		assertFalse(manager.canInstallUpdates());
+		Files.createDirectory(installDirectory.resolve("lib"));
+		assertTrue(manager.canInstallUpdates());
+		Files.delete(bin);
+		assertFalse(manager.canInstallUpdates());
+	}
 
 	@Test
 	void downloadAndPrepare_shouldRejectOversizedDownloadAndRemoveWorkDirectory() throws Exception {

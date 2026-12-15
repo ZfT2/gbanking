@@ -48,6 +48,24 @@
 			<fileMode>0755</fileMode>
 			<lineEnding>unix</lineEnding>
 		</fileSet>
+
+		<fileSet>
+			<directory>src/assembly/linux</directory>
+			<includes>
+				<include>GBanking.desktop</include>
+			</includes>
+			<outputDirectory>/</outputDirectory>
+			<fileMode>0755</fileMode>
+			<lineEnding>unix</lineEnding>
+		</fileSet>
+
+		<fileSet>
+			<directory>src/main/resources/logo</directory>
+			<includes>
+				<include>GBankingIcon256.png</include>
+			</includes>
+			<outputDirectory>/bin</outputDirectory>
+		</fileSet>
 	</fileSets>
 
 	<dependencySets>

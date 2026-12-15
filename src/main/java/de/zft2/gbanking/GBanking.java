@@ -10,7 +10,7 @@ import javafx.application.Application;
 public class GBanking {
 
 	static {
-		System.setProperty("gbanking.baseDir", AppPaths.getApplicationBaseDirectory().toString());
+		System.setProperty("gbanking.baseDir", AppPaths.getUserBaseDirectory().toString());
 	}
 
 	private static Logger log = LogManager.getLogger(GBanking.class);

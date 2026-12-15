@@ -28,7 +28,7 @@ public final class TenantFileEncryptionContext {
 		TenantSession newSession = Objects.requireNonNull(session, "session");
 		clearDecryptedStatements();
 		activeSession = newSession;
-		decryptedStatementsDirectory = AppPaths.resolveInApplicationDirectory("work", "tenant", newSession.profile().id(),
+		decryptedStatementsDirectory = AppPaths.resolveInUserDirectory("work", "tenant", newSession.profile().id(),
 				TenantPaths.ACCOUNT_STATEMENTS_DIRECTORY_NAME);
 		clearDecryptedStatements();
 	}

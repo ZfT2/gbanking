@@ -219,7 +219,7 @@ public class SettingsDialog implements BaseMessages {
 		change.setOnAction(event -> {
 			DirectoryChooser chooser = new DirectoryChooser();
 			chooser.setTitle(getText("UI_DATA_DIRECTORY_CHOOSE"));
-			Path initial = AppPaths.resolveInApplicationDirectory(field.getText());
+			Path initial = AppPaths.resolveInUserDirectory(field.getText());
 			if (Files.isDirectory(initial)) {
 				chooser.setInitialDirectory(initial.toFile());
 			}
@@ -247,7 +247,7 @@ public class SettingsDialog implements BaseMessages {
 		if (DataDirectoryMigration.isSameDirectory(source, target)) {
 			return EnvironmentOptions.getDataDirectory(environmentOptions);
 		}
-		new DataDirectoryMigration(AppPaths.resolveInApplicationDirectory("properties"),
+		new DataDirectoryMigration(AppPaths.resolveInUserDirectory("properties"),
 				EnvironmentOptions.resolveWorkDirectory()).validateSelection(source, target);
 		return EnvironmentOptions.dataDirectorySetting(target.toRealPath());
 	}
@@ -802,10 +802,10 @@ public class SettingsDialog implements BaseMessages {
 
 		Map<String, String> previous = new LinkedHashMap<>(environmentOptions);
 		try {
-			String selected = validateDataDirectory(AppPaths.resolveInApplicationDirectory(
+			String selected = validateDataDirectory(AppPaths.resolveInUserDirectory(
 					environmentSupplierMap.get(EnvironmentOptions.DATA_DIRECTORY).get()));
 			if (DataDirectoryMigration.isSameDirectory(EnvironmentOptions.resolveDataDirectory(environmentOptions),
-					AppPaths.resolveInApplicationDirectory(selected))) {
+					AppPaths.resolveInUserDirectory(selected))) {
 				environmentOptions.remove(EnvironmentOptions.PENDING_DATA_DIRECTORY);
 			} else {
 				environmentOptions.put(EnvironmentOptions.PENDING_DATA_DIRECTORY, selected);

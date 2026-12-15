@@ -88,6 +88,30 @@ public final class DataDirectoryMigration {
 	/** Returns false when activation succeeded but source entries need manual cleanup. */
 	public boolean execute(Path sourceDirectory, Path targetDirectory, Activation activation, DoubleConsumer progress)
 			throws IOException {
+		return execute(sourceDirectory, targetDirectory, activation, progress, false);
+	}
+
+	public void copyPreservingSource(Path sourceDirectory, Path targetDirectory, Activation activation, DoubleConsumer progress)
+			throws IOException {
+		execute(sourceDirectory, targetDirectory, activation, progress, true);
+	}
+
+	void inspectPreservingSource(Path sourceDirectory, Activation action) throws IOException {
+		Path source = checkedDirectory(sourceDirectory);
+		try (TenantLock ignored = acquire(source)) {
+			checkWorkDirectory(source);
+			for (Path path : tree(source)) {
+				if (!path.getParent().equals(source) || !TenantLock.isLockFile(path)) {
+					checkEntry(path);
+				}
+			}
+			action.activate(source);
+			checkWorkDirectory(source);
+		}
+	}
+
+	private boolean execute(Path sourceDirectory, Path targetDirectory, Activation activation, DoubleConsumer progress,
+			boolean preserveSource) throws IOException {
 		Path source = checkedDirectory(sourceDirectory);
 		Path target = checkedDirectory(targetDirectory);
 		validateSelection(source, target);
@@ -104,7 +128,7 @@ public final class DataDirectoryMigration {
 				checkWorkDirectory(source);
 				activation.activate(target);
 				log.info("Activated migrated data directory: {}", target);
-				return cleanSource(source, entries);
+				return preserveSource || cleanSource(source, entries);
 			}
 		}
 	}

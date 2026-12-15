@@ -59,12 +59,12 @@ public final class EnvironmentOptions {
 	}
 
 	public static Path resolveDataDirectory(Map<String, String> optionsMap) {
-		return AppPaths.resolveInApplicationDirectory(getDataDirectory(optionsMap));
+		return AppPaths.resolveInUserDirectory(getDataDirectory(optionsMap));
 	}
 
 	public static String dataDirectorySetting(Path directory) {
 		Path absolute = directory.toAbsolutePath().normalize();
-		return absolute.equals(AppPaths.resolveInApplicationDirectory(DEFAULT_DATA_DIRECTORY))
+		return absolute.equals(AppPaths.resolveInUserDirectory(DEFAULT_DATA_DIRECTORY))
 				? DEFAULT_DATA_DIRECTORY : absolute.toString();
 	}
 
@@ -80,15 +80,15 @@ public final class EnvironmentOptions {
 	}
 
 	public static Path resolveImportPropertiesDirectory(Map<String, String> optionsMap) {
-		return AppPaths.resolveInApplicationDirectory(getImportPropertiesDirectory(optionsMap));
+		return AppPaths.resolveInUserDirectory(getImportPropertiesDirectory(optionsMap));
 	}
 
 	public static Path resolveWorkDirectory() {
-		return AppPaths.resolveInApplicationDirectory(WORK_DIRECTORY);
+		return AppPaths.resolveInUserDirectory(WORK_DIRECTORY);
 	}
 
 	public static boolean usesExternalDataDirectory(Map<String, String> optionsMap) {
-		Path defaultDirectory = AppPaths.resolveInApplicationDirectory(DEFAULT_DATA_DIRECTORY);
+		Path defaultDirectory = AppPaths.resolveInUserDirectory(DEFAULT_DATA_DIRECTORY);
 		return !resolveDataDirectory(optionsMap).equals(defaultDirectory);
 	}
 

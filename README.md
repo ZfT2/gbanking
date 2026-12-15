@@ -51,6 +51,35 @@ Für den Betrieb wird benötigt:
 
 Die Anwendung liefert **keine eigene JRE** mit.
 
+## Installation und Benutzerdaten
+
+In entpackten ZIP-Distributionen liegen Benutzerdaten und Einstellungen
+unabhängig vom Programmverzeichnis:
+
+- Windows: `%LOCALAPPDATA%\GBanking`
+- macOS: `~/Library/Application Support/GBanking`
+- Linux: `$XDG_DATA_HOME/gbanking`, ersatzweise `~/.local/share/gbanking`
+
+Beim Start aus der Entwicklungsumgebung bleiben sie standardmäßig im
+Projektverzeichnis; eine einzelne JAR ohne ZIP-Struktur verwendet ihr
+Programmverzeichnis. Dabei erfolgt keine Ersteinrichtung oder automatische
+Migration in die oben genannten Benutzerverzeichnisse. Eine mit
+`-Dgbanking.userDir=<absoluter Pfad>` ausdrücklich gesetzte Basis gilt
+unabhängig von der Startart. Ein lokal erstelltes und entpacktes ZIP verhält
+sich wie eine Release-Distribution. Wird eine JAR aus `lib` gestartet und
+fehlt die ZIP-Verzeichnisstruktur, bricht das Programm mit einem Fehler ab.
+
+Beim ersten Start einer ZIP-Distribution können vorhandene Daten aus einem
+bisherigen Programm- oder Datenverzeichnis kopiert werden. Für ein externes
+Datenverzeichnis muss das bisherige Programmverzeichnis ausgewählt werden,
+damit auch dessen lokale Arbeitsdaten geprüft werden können. Die Originaldaten
+bleiben erhalten. Ein bereits konfiguriertes externes Datenverzeichnis wird
+weiterverwendet. Zum Kopieren muss die bisherige Anwendung geschlossen sein.
+Beim Entfernen des Programmverzeichnisses bleiben die Benutzerdaten erhalten.
+Meldet eine unterbrochene Einrichtung bereits vorhandene Zieldateien, müssen
+diese vor einem erneuten Versuch manuell geprüft und gesichert werden; die
+ursprünglichen Daten werden nicht entfernt.
+
 ## Anwendung starten
 
 Nach dem Entpacken eines Release-Archivs:
@@ -58,14 +87,37 @@ Nach dem Entpacken eines Release-Archivs:
 ### Windows
 
 ```
-bin\gbanking.bat
+bin\gbanking.vbs
 ```
+
+Dieser Starter öffnet kein Konsolenfenster. Für die Fehlersuche kann stattdessen
+`bin\gbanking.bat` verwendet werden.
 
 ### Linux
 
+Im entpackten Verzeichnis kann `GBanking.desktop` als grafischer Starter
+verwendet werden. Je nach Desktopumgebung muss die Datei zuerst als
+ausführbar oder vertrauenswürdig freigegeben werden; nicht alle Dateimanager
+unterstützen den Start direkt aus einem beliebigen Verzeichnis. Das Icon wird
+nicht systemweit installiert und möglicherweise nicht angezeigt. Es liegt für
+eine manuelle Zuordnung unter `bin/GBankingIcon256.png`. Der Starter muss im
+Programmverzeichnis neben `bin` bleiben; allein auf den Desktop kopiert
+funktioniert er nicht.
+
+Alternativ:
+
 ```
-bin/gbanking.sh
+bin/gbanking-gui.sh
 ```
+
+Für die Fehlersuche kann `bin/gbanking.sh` im Terminal gestartet werden. Der
+grafische Starter benötigt für Fehlermeldungen `zenity`, `kdialog` oder
+`xmessage`.
+
+Ein vorhandener Starter bleibt bei ZIP-Updates erhalten. Eine ältere
+Installation erhält die neue `.desktop`-Datei durch das Update nicht
+automatisch; sie kann aus dem aktuellen ZIP in das Programmverzeichnis kopiert
+werden. Das Icon kann bei Bedarf ebenfalls aus `bin` übernommen werden.
 
 ### macOS
 
@@ -90,6 +142,8 @@ Jedes Release enthält plattformspezifische Archive:
 ## Projekt selbst bauen
 
 Voraussetzung: Maven und Java 17 oder höher.
+Die Distribution muss auf dem jeweiligen Zielbetriebssystem gebaut werden,
+damit die passenden nativen JavaFX-Bibliotheken enthalten sind.
 
 ### Windows Distribution
 
@@ -201,6 +255,32 @@ To run the application you need:
 
 The application **does not bundle its own JRE**.
 
+## Installation and user data
+
+In extracted ZIP distributions, user data and settings are stored separately
+from the installation:
+
+- Windows: `%LOCALAPPDATA%\GBanking`
+- macOS: `~/Library/Application Support/GBanking`
+- Linux: `$XDG_DATA_HOME/gbanking`, or `~/.local/share/gbanking`
+
+When started from a development environment, the project directory remains
+the default; a standalone JAR outside a ZIP layout uses its application
+directory. These starts do not run first-time setup or migrate data to the
+user directories above. An explicitly configured absolute
+`-Dgbanking.userDir=<path>` applies regardless of how the application starts.
+A locally built and extracted ZIP behaves like a release distribution.
+Starting a JAR from `lib` with an incomplete ZIP layout fails with an error.
+
+On the first launch of a ZIP distribution, data can be copied from an
+existing application or data directory. For an external data directory, select
+the previous application directory so that its local working files can also be
+checked. The originals are retained. A previously configured external data
+directory continues to be used. Close the old application before copying.
+Removing the application directory does not remove user data.
+If an interrupted setup reports existing destination files, inspect and back
+them up before retrying; the original data is not removed.
+
 ## Starting the application
 
 After extracting a release archive:
@@ -208,14 +288,34 @@ After extracting a release archive:
 ### Windows
 
 ```
-bin\gbanking.bat
+bin\gbanking.vbs
 ```
+
+This launcher does not open a console window. For troubleshooting, use
+`bin\gbanking.bat` instead.
 
 ### Linux
 
+The extracted archive includes `GBanking.desktop` as a graphical launcher.
+Depending on the desktop environment, it may need to be marked executable or
+trusted first; not all file managers launch it from arbitrary directories.
+The icon is not installed system-wide and may not be displayed. It is
+available for manual selection as `bin/GBankingIcon256.png`. Keep the launcher
+in the application directory next to `bin`; copying it alone to the desktop
+will not work.
+
+Alternatively:
+
 ```
-bin/gbanking.sh
+bin/gbanking-gui.sh
 ```
+
+For troubleshooting, run `bin/gbanking.sh` in a terminal. The graphical
+launcher requires `zenity`, `kdialog` or `xmessage` to display errors.
+
+ZIP updates preserve an existing launcher. Older installations do not acquire
+the new `.desktop` file automatically; copy it from the current ZIP into the
+application directory. The icon can also be copied from `bin` if needed.
 
 ### macOS
 
@@ -240,6 +340,8 @@ Each release contains platform specific archives:
 ## Building from source
 
 Requirements: Maven and Java 17 or newer.
+Build the distribution on its target operating system so that it contains the
+appropriate native JavaFX libraries.
 
 ### Windows distribution
 

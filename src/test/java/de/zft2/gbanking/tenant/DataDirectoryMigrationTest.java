@@ -68,6 +68,18 @@ class DataDirectoryMigrationTest {
 		assertEquals(1d, progress.get());
 	}
 
+	@Test
+	void shouldPreserveSourceAfterCopyAndActivation() throws IOException {
+		migration.copyPreservingSource(source, target, destination -> {
+			assertEquals(original, contents(source));
+			assertEquals(original, contents(destination));
+			assertTrue(TenantLock.tryAcquire(source).isEmpty());
+			assertTrue(TenantLock.tryAcquire(target).isEmpty());
+		}, value -> {});
+		assertEquals(original, contents(source));
+		assertEquals(original, contents(target));
+	}
+
 	@ParameterizedTest
 	@CsvSource({ ".hidden", "new-file.txt" })
 	void shouldRejectDestinationFilledAfterSelection(String name) throws IOException {

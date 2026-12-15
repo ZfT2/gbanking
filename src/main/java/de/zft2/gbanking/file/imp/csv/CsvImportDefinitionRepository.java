@@ -23,7 +23,7 @@ public class CsvImportDefinitionRepository {
 	private final Path definitionFile;
 
 	public CsvImportDefinitionRepository() {
-		this(AppPaths.resolveInApplicationDirectory("properties", FILE_NAME));
+		this(AppPaths.resolveInUserDirectory("properties", FILE_NAME));
 	}
 
 	public CsvImportDefinitionRepository(Path definitionFile) {

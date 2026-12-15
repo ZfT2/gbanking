@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=GBanking
+Exec=sh -c "cd \\"\\$(dirname -- \\"\\$1\\")\\" && exec ./bin/gbanking-gui.sh" gbanking %k
+Icon=gbanking
+Terminal=false

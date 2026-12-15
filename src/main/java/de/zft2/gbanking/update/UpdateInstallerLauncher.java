@@ -192,7 +192,13 @@ public class UpdateInstallerLauncher {
 				    if ($restartApplication) {
 				        $script:lastOperation = 'Starting updated GBanking'
 				        Write-UpdateLog 'Starting updated GBanking.'
-				        Start-Process -FilePath (Join-Path (Join-Path $install 'bin') 'gbanking.bat') -WorkingDirectory $install
+				        $launcher = Join-Path (Join-Path $install 'bin') 'gbanking.vbs'
+				        if (Test-Path -LiteralPath $launcher) {
+				            $launcherProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\wscript.exe') -ArgumentList ('"' + $launcher + '"') -WorkingDirectory ([System.Management.Automation.WildcardPattern]::Escape($install)) -PassThru
+				        } else {
+				            $launcherProcess = Start-Process -FilePath (Join-Path (Join-Path $install 'bin') 'gbanking.bat') -WorkingDirectory ([System.Management.Automation.WildcardPattern]::Escape($install)) -PassThru
+				        }
+				        Write-UpdateLog ('Started launcher process: ' + $launcherProcess.Id)
 				    }
 				} catch {
 				    Write-UpdateLog ('Update failed: ' + $_.Exception.Message)
@@ -294,7 +300,12 @@ public class UpdateInstallerLauncher {
 				done
 
 				chmod +x "$INSTALL/bin/gbanking.sh" "$INSTALL/bin/gbanking.command" 2>/dev/null || true
-
+				if [ -f "$INSTALL/bin/gbanking-gui.sh" ]; then
+				    chmod +x "$INSTALL/bin/gbanking-gui.sh" || fail "Could not make the graphical launcher executable."
+				    if [ "$LAUNCHER" = "gbanking.sh" ]; then
+				        LAUNCHER=gbanking-gui.sh
+				    fi
+				fi
 				if [ "$RESTART_APPLICATION" -eq 1 ]; then
 				    log "Starting updated GBanking."
 				    cd "$INSTALL" || fail "Could not switch to installation directory."

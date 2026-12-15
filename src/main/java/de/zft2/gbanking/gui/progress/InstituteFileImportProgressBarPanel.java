@@ -4,6 +4,7 @@ import de.zft2.gbanking.file.imp.institute.InstituteFileImport;
 import de.zft2.gbanking.file.imp.institute.InstituteFileImportTask;
 import de.zft2.gbanking.gui.enu.ExportType;
 import de.zft2.gbanking.gui.panel.account.AccountListPanel;
+import de.zft2.gbanking.util.AppPaths;
 import javafx.stage.Window;
 
 public class InstituteFileImportProgressBarPanel extends BaseFileProgressBarPanel {
@@ -24,7 +25,7 @@ public class InstituteFileImportProgressBarPanel extends BaseFileProgressBarPane
 
 	@Override
 	public void startTask(String fileName, ExportType exportType, AccountListPanel accountListPanel) {
-		task = new InstituteFileImportTask(this.instituteFileImportType, ".", fileName, null);
+		task = new InstituteFileImportTask(this.instituteFileImportType, AppPaths.getUserBaseDirectory().toString(), fileName, null);
 		super.startTask(accountListPanel);
 	}
 }

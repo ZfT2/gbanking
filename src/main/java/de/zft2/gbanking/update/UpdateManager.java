@@ -48,7 +48,7 @@ public class UpdateManager {
 	}
 
 	public boolean canInstallUpdates() {
-		return Files.isDirectory(installDirectory.resolve("bin")) && Files.isDirectory(installDirectory.resolve("lib"));
+		return AppPaths.hasReleaseLayout(installDirectory);
 	}
 
 	public Optional<UpdateRelease> findUpdate() throws IOException, InterruptedException, UpdateException {

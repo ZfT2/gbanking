@@ -22,8 +22,8 @@ class RestoreHandler {
 	private RestoreHandler() {
 	}
 
-	public static final Path FILE_NAME = AppPaths.resolveInApplicationDirectory("properties", "gui.properties");
-	public static final Path ENV_FILE_NAME = AppPaths.resolveInApplicationDirectory("properties", "env.properties");
+	public static final Path FILE_NAME = AppPaths.resolveInUserDirectory("properties", "gui.properties");
+	public static final Path ENV_FILE_NAME = AppPaths.resolveInUserDirectory("properties", "env.properties");
 
 	public static void storeOptions(Map<String, String> optionsMap) throws IOException {
 		storeOptions(optionsMap, FILE_NAME, ENV_FILE_NAME);

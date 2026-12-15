@@ -13,7 +13,6 @@ import de.zft2.gbanking.tenant.DataDirectoryMigration;
 import de.zft2.gbanking.tenant.DataDirectoryMigration.Activation;
 import de.zft2.gbanking.util.AppPaths;
 import javafx.concurrent.Task;
-import javafx.stage.Stage;
 import javafx.stage.Window;
 
 public final class DataDirectoryMigrationProgressBarPanel extends BaseFileProgressBarPanel {
@@ -37,10 +36,7 @@ public final class DataDirectoryMigrationProgressBarPanel extends BaseFileProgre
 	}
 
 	public void runAndWait() {
-		Stage window = createNewFileImportProgressBarWindow();
-		window.setOnCloseRequest(event -> event.consume());
-		startTask(null, null, null);
-		window.showAndWait();
+		showModalTask();
 	}
 
 	@Override
@@ -51,8 +47,8 @@ public final class DataDirectoryMigrationProgressBarPanel extends BaseFileProgre
 				updateMessage(getText("UI_DATA_DIRECTORY_MIGRATION"));
 				updateProgress(-1, 1);
 				String pending = options.get(EnvironmentOptions.PENDING_DATA_DIRECTORY);
-				Path target = AppPaths.resolveInApplicationDirectory(pending);
-				cleanupComplete = new DataDirectoryMigration(AppPaths.resolveInApplicationDirectory("properties"),
+				Path target = AppPaths.resolveInUserDirectory(pending);
+				cleanupComplete = new DataDirectoryMigration(AppPaths.resolveInUserDirectory("properties"),
 						EnvironmentOptions.resolveWorkDirectory())
 						.execute(EnvironmentOptions.resolveDataDirectory(options), target, activation,
 								progress -> updateProgress(progress, 1));

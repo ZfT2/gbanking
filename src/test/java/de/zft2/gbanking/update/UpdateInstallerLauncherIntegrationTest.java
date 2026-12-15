@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -40,6 +41,8 @@ class UpdateInstallerLauncherIntegrationTest {
 		PreparedUpdate update = prepareUpdate();
 		Path installDirectory = update.installDirectory();
 		Path workDirectory = update.workDirectory();
+		Files.writeString(installDirectory.resolve("GBanking.desktop"), "existing launcher", UTF_8);
+		Files.writeString(update.sourceDirectory().resolve("GBanking.desktop"), "new launcher", UTF_8);
 		OperatingSystem operatingSystem = OperatingSystem.current();
 		Path script = new UpdateInstallerLauncher(operatingSystem).createInstallerScript(update, NON_EXISTING_PROCESS_ID, false);
 		Process installer = startInstaller(operatingSystem, script);
@@ -54,6 +57,7 @@ class UpdateInstallerLauncherIntegrationTest {
 		assertFalse(Files.exists(installDirectory.resolve("lib/dependency-1.0.jar")));
 		assertTrue(Files.isRegularFile(installDirectory.resolve("lib/dependency-2.0.jar")));
 		assertEquals("new institute database", Files.readString(installDirectory.resolve("data/institute.db"), UTF_8));
+		assertEquals("existing launcher", Files.readString(installDirectory.resolve("GBanking.desktop"), UTF_8));
 
 		Path backupDirectory = workDirectory.resolve("backup");
 		assertTrue(Files.isRegularFile(backupDirectory.resolve("lib/dependency-1.0.jar")));
@@ -65,6 +69,32 @@ class UpdateInstallerLauncherIntegrationTest {
 		assertFalse(Files.exists(script));
 		assertTrue(Files.isRegularFile(workDirectory.resolve("install-update.log")));
 		assertTrue(Files.isRegularFile(installDirectory.resolve("lib/dependency-2.0.jar")));
+	}
+
+	@EnabledOnOs(OS.WINDOWS)
+	@Test
+	void installerShouldRestartWithGraphicalLauncher() throws Exception {
+		PreparedUpdate update = prepareUpdate();
+		Path marker = update.installDirectory().resolve("started.txt");
+		Files.writeString(update.sourceDirectory().resolve("bin/gbanking.vbs"),
+				"CreateObject(\"Scripting.FileSystemObject\").CreateTextFile(\""
+						+ marker.toString().replace("\"", "\"\"") + "\").Close\r\n", UTF_8);
+		Path script = new UpdateInstallerLauncher().createInstallerScript(update, NON_EXISTING_PROCESS_ID, true);
+		Process installer = startInstaller(OperatingSystem.current(), script);
+		assertTrue(installer.waitFor(60, TimeUnit.SECONDS), "Update installer did not finish in time");
+		String log = Files.readString(update.workDirectory().resolve("install-update.log"));
+		assertEquals(0, installer.exitValue(), log);
+		var processId = Pattern.compile("Started launcher process: (\\d+)").matcher(log);
+		assertTrue(processId.find(), log);
+		var launcher = ProcessHandle.of(Long.parseLong(processId.group(1)));
+		if (launcher.isPresent()) {
+			launcher.get().onExit().get(10, TimeUnit.SECONDS);
+		}
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (!Files.exists(marker) && System.nanoTime() < deadline) {
+			Thread.sleep(50);
+		}
+		assertTrue(Files.isRegularFile(marker), "The graphical launcher was not started");
 	}
 
 	@EnabledOnOs(OS.WINDOWS)

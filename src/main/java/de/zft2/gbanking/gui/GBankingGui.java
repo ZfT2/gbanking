@@ -155,6 +155,11 @@ public class GBankingGui extends Application implements BaseGui {
 		GuiContext.setStockPortfolioNavigationHandler(portfolioId -> openStockPortfolio(portfolioId));
 		log.info("Starting GBanking application.");
 
+		if (!new UserDataSetupDialog(stage).run()) {
+			Platform.exit();
+			return;
+		}
+
 		if (!restoreOptions() || !migrateDataDirectory()) {
 			Platform.exit();
 			return;

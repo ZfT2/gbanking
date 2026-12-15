@@ -63,6 +63,13 @@ abstract class BaseFileProgressBarPanel implements BaseMessages {
 		progressWindow.show();
 	}
 
+	protected void showModalTask() {
+		Stage window = createNewFileImportProgressBarWindow();
+		window.setOnCloseRequest(event -> event.consume());
+		startTask(null, null, null);
+		window.showAndWait();
+	}
+
 	protected String getWindowTitle() {
 		return "Import";
 	}
