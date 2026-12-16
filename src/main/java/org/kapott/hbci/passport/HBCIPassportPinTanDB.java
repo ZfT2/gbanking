@@ -9,9 +9,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
+import org.kapott.hbci.dialog.DialogContext;
+import org.kapott.hbci.dialog.DialogEvent;
+import org.kapott.hbci.dialog.KnownDialogTemplate;
 import org.kapott.hbci.exceptions.HBCI_Exception;
 import org.kapott.hbci.manager.HBCIUtils;
 import org.kapott.hbci.manager.HBCIUtilsInternal;
+import org.kapott.hbci.status.HBCIMsgStatus;
+import org.kapott.hbci.tools.ParameterFinder;
 
 import de.zft2.gbanking.BaseMessagesDb;
 import de.zft2.gbanking.db.DBController;
@@ -30,6 +35,7 @@ import de.zft2.gbanking.hbci.TanProcedureSupport;
 public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMessagesDb {
 
 	private static final String DEFER_PERSISTENCE = "gbanking.deferPersistence";
+	private static final String SYNC_RESPONSE = "gbanking.syncResponse.";
 	/**
 	 * 
 	 */
@@ -115,6 +121,39 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 		this.setFilterType(filterType != null ? filterType.getDescription() : HbciEncodingFilterType.BASE64.getDescription());
 		this.setAllowedTwostepMechanisms(nonBlankList(fints.getAllowedTwostepMechanisms()));
 		this.setCurrentTANMethod(toTanMethod(bankAccess));
+	}
+
+	@Override
+	public void onDialogEvent(DialogEvent event, DialogContext context) {
+		HBCIMsgStatus status = context.getMsgStatus();
+		if (event == DialogEvent.MSG_SENT && !context.isAnonymous() && context.getDialogInit() != null
+				&& status != null && status.isOK() && !status.segStatus.hasErrors()) {
+			prepareSynchronizationResponse(context, status.getData());
+		}
+		super.onDialogEvent(event, context);
+	}
+
+	private void prepareSynchronizationResponse(DialogContext context, Properties data) {
+		KnownDialogTemplate template = context.getDialogInit().getTemplate();
+		if (template != KnownDialogTemplate.SYNC && template != KnownDialogTemplate.INIT_SCA) {
+			return;
+		}
+		for (String prefix : List.of("BPD", "UPD", "SyncRes")) {
+			Properties parameters = ParameterFinder.find(data, prefix);
+			String key = SYNC_RESPONSE + prefix;
+			if (template == KnownDialogTemplate.SYNC) {
+				// hbci4j installs BPD after synchronization, but an SCA repeat already needs them for signing.
+				if ("BPD".equals(prefix) && !parameters.isEmpty()) {
+					setBPD(parameters);
+				}
+				context.getMeta().put(key, parameters);
+			} else if (parameters.isEmpty() && context.getMeta().get(key) instanceof Properties previous) {
+				// Keep synchronization results across SCA without restoring old return codes or challenges.
+				for (String name : previous.stringPropertyNames()) {
+					data.setProperty(prefix + "." + name, previous.getProperty(name));
+				}
+			}
+		}
 	}
 
 	private Properties toProperties(List<? extends ParameterDataBankAccess> parameterDataList) {
