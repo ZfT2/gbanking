@@ -16,11 +16,14 @@ import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccessFints;
 import de.zft2.gbanking.db.dao.enu.HbciEncodingFilterType;
 import de.zft2.gbanking.db.dao.enu.TanProcedure;
+import de.zft2.gbanking.hbci.TanFallbackSettings;
+import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Control;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
@@ -42,6 +45,7 @@ final class ManualBankAccessForm extends VBox implements BaseMessages {
 			Arrays.stream(HBCIVersion.values()).map(value -> value.getId()).toList()));
 	private final ComboBox<HbciEncodingFilterType> filter = new ComboBox<>(FXCollections.observableArrayList(HbciEncodingFilterType.values()));
 	private final ComboBox<TanProcedure> tan = new ComboBox<>(FXCollections.observableArrayList(TanProcedure.values()));
+	private final ComboBox<TanProcedure> fallbackTan = new ComboBox<>();
 	private final TextField bpd = new TextField();
 	private final TextField upd = new TextField();
 	private final CheckBox active = new CheckBox();
@@ -58,11 +62,26 @@ final class ManualBankAccessForm extends VBox implements BaseMessages {
 				createField("UI_LABEL_FINTS_PORT", port, false), 100);
 		addRow(createField("UI_LABEL_TAN_PROCEDURE_SELECTED", tan, false),
 				createField("UI_LABEL_HBCI_VERSION", version, false), 140);
+		addRow(createField("UI_LABEL_TAN_PROCEDURE_FALLBACK", fallbackTan, false),
+				createField("UI_LABEL_ACTIVE", active, false), 90);
 		addRow(createField("UI_LABEL_HBCI_ENCRYPTION", filter, false),
 				createField("UI_LABEL_COUNTRY", country, false), 90);
 		addRow(createField("UI_LABEL_BPD_VERSION", bpd, false),
 				createField("UI_LABEL_UPD_VERSION", upd, false), 0);
-		getChildren().add(createField("UI_LABEL_ACTIVE", active, false));
+		fallbackTan.getItems().add(null);
+		fallbackTan.getItems().addAll(Arrays.stream(TanProcedure.values())
+				.filter(procedure -> TanFallbackSettings.isReaderless(procedure)).toList());
+		fallbackTan.setPromptText(getText("UI_LABEL_TAN_PROCEDURE_FALLBACK_NONE"));
+		fallbackTan.setCellFactory(comboBox -> new ListCell<>() {
+			@Override
+			protected void updateItem(TanProcedure item, boolean empty) {
+				super.updateItem(item, empty);
+				String label = item == null ? ManualBankAccessForm.this.getText("UI_LABEL_TAN_PROCEDURE_FALLBACK_NONE") : item.toString();
+				setText(empty ? "" : label);
+			}
+		});
+		fallbackTan.disableProperty().bind(Bindings.createBooleanBinding(
+				() -> tan.getValue() == null || !tan.getValue().requiresConfiguredCardReader(), tan.valueProperty()));
 		BankAccessFints fints = access.getFints();
 		blz.setText(nullToEmpty(fints.getBlz()));
 		bank.setText(nullToEmpty(access.getBankName()));
@@ -76,6 +95,7 @@ final class ManualBankAccessForm extends VBox implements BaseMessages {
 		version.setValue(fints.getHbciVersion());
 		filter.setValue(fints.getFilterType());
 		tan.setValue(fints.getTanProcedure());
+		fallbackTan.setValue(fints.getFallbackTanProcedure());
 		bpd.setText(nullToEmpty(fints.getBpdVersion()));
 		upd.setText(nullToEmpty(fints.getUpdVersion()));
 		active.setSelected(access.isActive());
@@ -176,6 +196,7 @@ final class ManualBankAccessForm extends VBox implements BaseMessages {
 		fints.setHbciVersion(version.getValue());
 		fints.setFilterType(filter.getValue());
 		fints.setTanProcedure(tan.getValue());
+		fints.setFallbackTanProcedure(fallbackTan.isDisabled() ? null : fallbackTan.getValue());
 		fints.setBpdVersion(trimToNull(bpd.getText()));
 		fints.setUpdVersion(trimToNull(upd.getText()));
 		if (fints.getBpd() != null) {

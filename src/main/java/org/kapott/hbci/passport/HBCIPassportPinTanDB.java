@@ -6,9 +6,12 @@ import static de.zft2.gbanking.util.TextValues.trimToNull;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.stream.Collectors;
 
+import org.kapott.hbci.callback.HBCICallback;
 import org.kapott.hbci.dialog.DialogContext;
 import org.kapott.hbci.dialog.DialogEvent;
 import org.kapott.hbci.dialog.KnownDialogTemplate;
@@ -27,7 +30,11 @@ import de.zft2.gbanking.db.dao.ParameterDataBankAccess;
 import de.zft2.gbanking.db.dao.Upd;
 import de.zft2.gbanking.db.dao.enu.HbciEncodingFilterType;
 import de.zft2.gbanking.db.dao.enu.TanProcedure;
+import de.zft2.gbanking.hbci.ChipTanUsbSupport;
+import de.zft2.gbanking.hbci.GBankingHBCICallback;
+import de.zft2.gbanking.hbci.TanFallbackSettings;
 import de.zft2.gbanking.hbci.TanProcedureSupport;
+import de.zft2.gbanking.hbci.TanProcedureSupport.SupportedTanProcedure;
 
 /**
  * Implementation of PIN/TAN-Passport, which is persisting the data in database.
@@ -36,6 +43,11 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 
 	private static final String DEFER_PERSISTENCE = "gbanking.deferPersistence";
 	private static final String SYNC_RESPONSE = "gbanking.syncResponse.";
+	private boolean readerFallback;
+	private boolean readerChecked;
+	private BankAccess sessionAccess;
+	private TanProcedure fallbackPreference;
+	private SupportedTanProcedure effectiveProcedure;
 	/**
 	 * 
 	 */
@@ -89,6 +101,7 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 			bankAccess = dbController.getBankAccessByBlz(getBLZ());
 		}
 		BankAccessFints fints = bankAccess.getFints();
+		sessionAccess = bankAccess;
 
 		this.setCountry(fints.getCountry());
 		this.setBLZ(fints.getBlz());
@@ -120,7 +133,92 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 		HbciEncodingFilterType filterType = fints.getFilterType();
 		this.setFilterType(filterType != null ? filterType.getDescription() : HbciEncodingFilterType.BASE64.getDescription());
 		this.setAllowedTwostepMechanisms(nonBlankList(fints.getAllowedTwostepMechanisms()));
-		this.setCurrentTANMethod(toTanMethod(bankAccess));
+		TanFallbackSettings.load(bankAccess);
+		fallbackPreference = fints.getFallbackTanProcedure();
+		checkReaderAvailability(fints.getTanProcedure());
+		this.setCurrentTANMethod(readerFallback ? null : toTanMethod(bankAccess));
+	}
+
+	private void checkReaderAvailability(TanProcedure procedure) {
+		if (!readerChecked && procedure != null && procedure.requiresConfiguredCardReader()) {
+			readerChecked = true;
+			readerFallback = !ChipTanUsbSupport.isConfiguredReaderAvailable();
+		}
+	}
+
+	public boolean isUsingReaderFallback() {
+		return readerFallback;
+	}
+
+	@Override
+	public String getCurrentTANMethod(boolean recheck) {
+		if (!readerFallback) {
+			String code = super.getCurrentTANMethod(recheck);
+			checkSelectedReader(code);
+			if (!readerFallback) {
+				return code;
+			}
+		}
+		// Keep hbci4j's neutral bootstrap until the bank supplies its mechanisms and user authorization.
+		if (getTwostepMechanisms().isEmpty() || (getAllowedTwostepMechanisms().isEmpty()
+				&& ParameterFinder.findAll(getBPD(), ParameterFinder.Query.BPD_PINTAN_CAN1STEP).containsValue("J"))) {
+			return "999";
+		}
+		List<SupportedTanProcedure> choices = readerlessProcedures();
+		SupportedTanProcedure selected = choices.stream().filter(choice -> choice.equals(effectiveProcedure)).findFirst()
+				.orElseGet(() -> choices.stream().filter(choice -> choice.procedure() == fallbackPreference).findFirst().orElse(null));
+		if (selected == null) {
+			selected = selectReaderlessProcedure(choices);
+		}
+		setCurrentTANMethod(selected.code());
+		if (!selected.equals(effectiveProcedure) && HBCIUtilsInternal.getCallback() instanceof GBankingHBCICallback callback) {
+			callback.reportTanFallback(selected.procedure());
+		}
+		effectiveProcedure = selected;
+		return selected.code();
+	}
+
+	private void checkSelectedReader(String code) {
+		if (!readerChecked && sessionAccess != null && getTwostepMechanisms().containsKey(code)) {
+			TanProcedure procedure = TanProcedureSupport.resolveProcedureForCode(code,
+					getTwostepMechanisms().get(code).getProperty("name"), sessionAccess).orElse(null);
+			checkReaderAvailability(procedure);
+			if (readerFallback) {
+				sessionAccess.getFints().setTanProcedure(procedure);
+			}
+		}
+	}
+
+	private SupportedTanProcedure selectReaderlessProcedure(List<SupportedTanProcedure> choices) {
+		if (choices.isEmpty()) {
+			throw new HBCI_Exception(getText("ERROR_HBCI_TAN_FALLBACK_UNAVAILABLE"));
+		}
+		if (choices.stream().map(choice -> choice.code()).distinct().count() == 1) {
+			return choices.get(0);
+		}
+		String options = choices.stream().map(choice -> choice.code() + ":" + choice.description()).distinct()
+				.collect(Collectors.joining("|"));
+		StringBuffer selection = new StringBuffer(options);
+		HBCIUtilsInternal.getCallback().callback(this, HBCICallback.NEED_PT_SECMECH,
+				getText("UI_DIALOG_HBCI_TAN_FALLBACK_SELECT"), HBCICallback.TYPE_TEXT, selection);
+		return choices.stream().filter(choice -> choice.code().contentEquals(selection)).findFirst()
+				.orElseThrow(() -> new HBCI_Exception("No readerless TAN procedure selected"));
+	}
+
+	private List<SupportedTanProcedure> readerlessProcedures() {
+		List<SupportedTanProcedure> choices = new ArrayList<>();
+		getTwostepMechanisms().forEach((code, properties) -> {
+			if (getAllowedTwostepMechanisms().isEmpty() || getAllowedTwostepMechanisms().contains(code)) {
+				String description = properties.getProperty("name", code);
+				for (TanProcedure procedure : TanProcedure.forCodeAndDescription(Integer.parseInt(code), description)) {
+					if (TanFallbackSettings.isReaderless(procedure)) {
+						choices.add(new SupportedTanProcedure(procedure, code, description));
+					}
+				}
+			}
+		});
+		choices.sort(Comparator.comparing(choice -> choice.code()));
+		return choices;
 	}
 
 	@Override
@@ -246,6 +344,9 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 		final List<String> l = nonBlankList(getAllowedTwostepMechanisms());
 		HBCIUtils.log("saving two step mechs: " + l, HBCIUtils.LOG_DEBUG);
 		bankAccess.getFints().setAllowedTwostepMechanisms(l);
+		if (readerFallback) {
+			return;
+		}
 
 		try {
 			final String s = this.getCurrentTANMethod(false);

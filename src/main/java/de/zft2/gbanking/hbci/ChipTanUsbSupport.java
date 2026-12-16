@@ -3,10 +3,12 @@ package de.zft2.gbanking.hbci;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.smartcardio.CardException;
 import javax.smartcardio.CardTerminal;
 import javax.smartcardio.CardTerminals;
 import javax.smartcardio.TerminalFactory;
 
+import org.apache.logging.log4j.LogManager;
 import org.kapott.hbci.smartcardio.ChipTanCardService;
 import org.kapott.hbci.smartcardio.SmartCardService;
 
@@ -57,19 +59,36 @@ public final class ChipTanUsbSupport {
 	}
 
 	public static List<String> getAvailableReaders() {
-		List<String> result = new ArrayList<>();
 		try {
-			CardTerminals terminals = TerminalFactory.getDefault().terminals();
-			if (terminals == null) {
-				return result;
-			}
+			return listReaders();
+		} catch (CardException | RuntimeException exception) {
+			LogManager.getLogger(ChipTanUsbSupport.class).warn("Could not enumerate optional chipTAN readers", exception);
+			return List.of();
+		}
+	}
+
+	public static boolean isConfiguredReaderAvailable() {
+		if (!isEnabled()) {
+			return false;
+		}
+		try {
+			List<String> readers = listReaders();
+			String name = getConfiguredReaderName();
+			return name.isBlank() ? !readers.isEmpty() : readers.contains(name);
+		} catch (CardException exception) {
+			throw new IllegalStateException("Could not detect connected chipTAN readers", exception);
+		}
+	}
+
+	private static List<String> listReaders() throws CardException {
+		List<String> result = new ArrayList<>();
+		CardTerminals terminals = TerminalFactory.getDefault().terminals();
+		if (terminals != null) {
 			for (CardTerminal terminal : terminals.list()) {
 				if (terminal != null && terminal.getName() != null && !terminal.getName().isBlank()) {
 					result.add(terminal.getName());
 				}
 			}
-		} catch (Exception ignored) {
-			// Kartenleser sind optional; ohne Enumeration bleibt die freie Eingabe möglich.
 		}
 		return result;
 	}

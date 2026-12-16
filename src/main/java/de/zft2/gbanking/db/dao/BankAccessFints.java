@@ -20,6 +20,7 @@ public class BankAccessFints implements Serializable {
 	private String customerId;
 	private String sysId;
 	private TanProcedure tanProcedure;
+	private TanProcedure fallbackTanProcedure;
 	private List<String> allowedTwostepMechanisms = new ArrayList<>();
 	private String hbciVersion;
 	private String bpdVersion;
@@ -90,6 +91,14 @@ public class BankAccessFints implements Serializable {
 
 	public void setTanProcedure(TanProcedure tanProcedure) {
 		this.tanProcedure = tanProcedure;
+	}
+
+	public TanProcedure getFallbackTanProcedure() {
+		return fallbackTanProcedure;
+	}
+
+	public void setFallbackTanProcedure(TanProcedure fallbackTanProcedure) {
+		this.fallbackTanProcedure = fallbackTanProcedure;
 	}
 
 	public List<String> getAllowedTwostepMechanisms() {

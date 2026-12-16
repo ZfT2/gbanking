@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.mock;
 
 import java.net.ConnectException;
@@ -24,9 +25,11 @@ import org.kapott.hbci.passport.HBCIPassportPinTanDB;
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.Bpd;
+import de.zft2.gbanking.db.dao.Setting;
 import de.zft2.gbanking.db.dao.enu.HbciEncodingFilterType;
 import de.zft2.gbanking.db.dao.enu.TanProcedure;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
+import de.zft2.gbanking.hbci.TanFallbackSettings;
 
 class BankAccessSetupTest {
 
@@ -40,6 +43,7 @@ class BankAccessSetupTest {
 		assertNull(database.controller().getBankAccessByBlz("00000000"));
 		assertNull(access.getFints().getTanProcedure());
 		access.getFints().setTanProcedure(TanProcedure.APP_SECUREGO);
+		access.getFints().setFallbackTanProcedure(TanProcedure.APP_SECUREGO_PLUS);
 		access.getFints().setHbciURL("https://fints.example.test/custom");
 		access.getFints().setPort(8443);
 		access.getFints().setUserId("manual-user");
@@ -63,6 +67,8 @@ class BankAccessSetupTest {
 			passport.setBPD(parameters);
 			passport.saveChanges();
 			assertNull(database.controller().getBankAccessByBlz("00000000"));
+			assertFalse(database.controller().getAll(Setting.class).stream()
+					.anyMatch(setting -> setting.getAttribute().endsWith(".tan.fallback")));
 		} finally {
 			passport.close();
 		}
@@ -72,6 +78,28 @@ class BankAccessSetupTest {
 		assertEquals("fints.example.test/custom", saved.getFints().getHbciURL());
 		assertEquals("12345", saved.getFints().getSysId());
 		assertEquals(1, database.controller().getAllByParent(Bpd.class, saved.getId()).size());
+		TanFallbackSettings.load(saved);
+		assertSame(TanProcedure.APP_SECUREGO_PLUS, saved.getFints().getFallbackTanProcedure());
+		saved.getFints().setTanProcedure(TanProcedure.APP_SECUREGO_PLUS);
+		TanFallbackSettings.save(saved);
+		assertNull(saved.getFints().getFallbackTanProcedure());
+		saved.getFints().setTanProcedure(TanProcedure.CHIP_TAN_USB);
+		saved.getFints().setFallbackTanProcedure(TanProcedure.APP_SECUREGO_PLUS);
+		TanFallbackSettings.save(saved);
+		Setting preference = database.controller().getAll(Setting.class).stream()
+				.filter(setting -> setting.getAttribute().endsWith(".tan.fallback")).findFirst().orElseThrow();
+		preference.setValue("99999");
+		database.controller().insertOrUpdate(preference);
+		TanFallbackSettings.load(saved);
+		assertNull(saved.getFints().getFallbackTanProcedure());
+		TanFallbackSettings.save(saved);
+		assertFalse(database.controller().getAll(Setting.class).stream()
+				.anyMatch(setting -> setting.getAttribute().endsWith(".tan.fallback")));
+		saved.getFints().setFallbackTanProcedure(TanProcedure.APP_SECUREGO_PLUS);
+		TanFallbackSettings.save(saved);
+		assertTrue(service.deleteBankAccessFromDB(saved));
+		assertFalse(database.controller().getAll(Setting.class).stream()
+				.anyMatch(setting -> setting.getAttribute().endsWith(".tan.fallback")));
 	}
 
 	@Test

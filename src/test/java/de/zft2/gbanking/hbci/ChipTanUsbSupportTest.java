@@ -3,15 +3,25 @@ package de.zft2.gbanking.hbci;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+
+import javax.smartcardio.CardException;
+import javax.smartcardio.CardTerminal;
+import javax.smartcardio.CardTerminals;
+import javax.smartcardio.TerminalFactory;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.kapott.hbci.smartcardio.ChipTanCardService;
 import org.kapott.hbci.smartcardio.SmartCardService;
 import org.mockito.MockedStatic;
@@ -28,6 +38,44 @@ class ChipTanUsbSupportTest {
 	static final TestDatabaseExtension database = new TestDatabaseExtension();
 
 	private final DBController dbController = database.controller();
+
+	@ParameterizedTest
+	@CsvSource({ "false,,true,false,false", "true,,true,true,false", "true,Reader 01,true,true,false",
+			"true,Other reader,true,false,false", "true,,false,false,false", "true,,true,false,true" })
+	void availabilityShouldRequireEnabledMatchingReaderAndReportDetectionErrors(boolean enabled, String readerName,
+			boolean connected, boolean expectedAvailable, boolean detectionError) throws CardException {
+		ChipTanUsbSupport.ensureSettingsExist();
+		for (Setting setting : dbController.getAll(Setting.class)) {
+			if (setting.getAttribute().equals(ChipTanUsbSupport.SETTING_ENABLED)) {
+				setting.setValue(Boolean.toString(enabled));
+			} else if (setting.getAttribute().equals(ChipTanUsbSupport.SETTING_READER_NAME)) {
+				setting.setValue(readerName != null ? readerName : "");
+			} else {
+				continue;
+			}
+			dbController.insertOrUpdate(setting);
+		}
+		TerminalFactory factory = mock(TerminalFactory.class);
+		CardTerminals terminals = mock(CardTerminals.class);
+		CardTerminal reader = mock(CardTerminal.class);
+		when(factory.terminals()).thenReturn(terminals);
+		when(reader.getName()).thenReturn("Reader 01");
+		when(terminals.list()).thenReturn(connected ? List.of(reader) : List.of());
+		if (detectionError) {
+			when(terminals.list()).thenThrow(new CardException("PC/SC unavailable"));
+		}
+		try (MockedStatic<TerminalFactory> factories = Mockito.mockStatic(TerminalFactory.class)) {
+			factories.when(() -> TerminalFactory.getDefault()).thenReturn(factory);
+			if (detectionError) {
+				assertThrows(IllegalStateException.class, () -> ChipTanUsbSupport.isConfiguredReaderAvailable());
+			} else {
+				assertEquals(expectedAvailable, ChipTanUsbSupport.isConfiguredReaderAvailable());
+			}
+			if (!enabled) {
+				Mockito.verifyNoInteractions(factory);
+			}
+		}
+	}
 
 	@Test
 	void shouldCreateChipTanSettingsOnlyOnce() {

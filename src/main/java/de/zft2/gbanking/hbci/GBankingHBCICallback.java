@@ -31,6 +31,7 @@ import org.kapott.hbci.manager.QRCode;
 import org.kapott.hbci.passport.AbstractHBCIPassport;
 import org.kapott.hbci.passport.HBCIPassport;
 import org.kapott.hbci.passport.HBCIPassportInternal;
+import org.kapott.hbci.passport.HBCIPassportPinTanDB;
 
 import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.db.dao.BankAccess;
@@ -76,6 +77,7 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 	private boolean submissionAbortedByUser;
 	private VoPStatus vopStatus;
 	private MoneyTransfer currentMoneyTransfer;
+	private TanProcedure fallbackTanProcedure;
 
 	public GBankingHBCICallback(BankAccess bankAccess) {
 		this.bankAccess = bankAccess;
@@ -105,7 +107,10 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 			retDataBuilder.replace(0, retDataBuilder.length(), requestTan(reason, msg, retDataBuilder.toString()));
 		}
 		case NEED_PT_SECMECH -> {
-			String selectedSecurityMechanism = requestSecurityMechanism(msg, retDataBuilder.toString());
+			boolean readerFallback = passport instanceof HBCIPassportPinTanDB dbPassport && dbPassport.isUsingReaderFallback();
+			String selectedSecurityMechanism = readerFallback
+					? requestSelection(msg, retDataBuilder.toString(), "UI_DIALOG_HBCI_FEEDBACK_SELECT_SECMECH")
+					: requestSecurityMechanism(msg, retDataBuilder.toString());
 			if (selectedSecurityMechanism == null || selectedSecurityMechanism.isBlank()) {
 				throw new HBCI_Exception("No TAN security mechanism selected");
 			}
@@ -353,7 +358,10 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 	}
 
 	private boolean isFlickerTanProcedure() {
-		TanProcedure procedure = bankAccess != null ? bankAccess.getFints().getTanProcedure() : null;
+		TanProcedure procedure = fallbackTanProcedure;
+		if (procedure == null && bankAccess != null) {
+			procedure = bankAccess.getFints().getTanProcedure();
+		}
 		return procedure == TanProcedure.CHIP_TAN || procedure == TanProcedure.CHIP_TAN_OPTICAL;
 	}
 
@@ -366,7 +374,7 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 	}
 
 	private String tryChipTanReader(String payload) {
-		if (!ChipTanUsbSupport.isEnabled() || !ChipTanUsbSupport.isChipTanPayload(payload)) {
+		if (fallbackTanProcedure != null || !ChipTanUsbSupport.isEnabled() || !ChipTanUsbSupport.isChipTanPayload(payload)) {
 			return null;
 		}
 
@@ -386,6 +394,11 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 			appendFeedback(List.of(getText("UI_DIALOG_HBCI_FEEDBACK_CHIPTAN_FALLBACK", ex.getMessage())), payload);
 			return null;
 		}
+	}
+
+	public void reportTanFallback(TanProcedure procedure) {
+		fallbackTanProcedure = procedure;
+		appendFeedback(List.of(getText("UI_DIALOG_HBCI_TAN_FALLBACK_ACTIVE", procedure)), null);
 	}
 
 	private String requestSelection(String message, String rawOptions, String emptyOptionsMessageKey) {

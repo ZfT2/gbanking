@@ -49,6 +49,7 @@ import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
 import de.zft2.gbanking.hbci.HbciProperties;
 import de.zft2.gbanking.hbci.InstantPaymentStatusSyntaxExtension;
+import de.zft2.gbanking.hbci.TanFallbackSettings;
 import de.zft2.gbanking.logging.GBankingLoggingHandler;
 import de.zft2.gbanking.logging.LoggingSettings;
 import de.zft2.gbanking.logging.SensitiveDataMasker;
@@ -96,6 +97,7 @@ public class BankAccessService extends AbstractDbService {
 			access.setActive(true);
 			access.getFints().setBlz(trimToNull(blz));
 		} else {
+			TanFallbackSettings.load(access);
 			access.getFints().setBpd(parameterProperties(dbController.getAllByParent(Bpd.class, access.getId())));
 			access.getFints().setUpd(parameterProperties(dbController.getAllByParent(Upd.class, access.getId())));
 			access.setId(0);
@@ -566,7 +568,13 @@ public class BankAccessService extends AbstractDbService {
 		if (!accounts.isEmpty()) {
 			result &= dbController.executeSimpleUpdate(accounts, StatementsConfig.StatementType.UPDATE_ACCOUNT_SOURCE, BankAccount.class) >= 0;
 		}
-		result &= dbController.delete(bankAccess, StatementsConfig.StatementType.DELETE_BANKACCESS_BY_ID);
+		result &= dbController.executeInTransaction(() -> {
+			if (!dbController.delete(bankAccess, StatementsConfig.StatementType.DELETE_BANKACCESS_BY_ID)) {
+				return false;
+			}
+			TanFallbackSettings.remove(bankAccess);
+			return true;
+		});
 		log.info("Deleted bank access id {}, success={}", bankAccess.getId(), result);
 
 		return result;
@@ -600,6 +608,9 @@ public class BankAccessService extends AbstractDbService {
 			}
 		}
 
+		if (result && bankAccess.getAccessType() == BankAccessType.HBCI) {
+			TanFallbackSettings.save(bankAccess);
+		}
 		log.info("Saved accounts for bank access id {}, success={}", bankAccess.getId(), result);
 		return result;
 	}

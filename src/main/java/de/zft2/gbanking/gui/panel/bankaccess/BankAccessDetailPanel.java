@@ -32,13 +32,14 @@ import de.zft2.gbanking.gui.util.FormFields;
 import de.zft2.gbanking.gui.util.FormGridHelper;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
 import de.zft2.gbanking.gui.util.FxNodeSupport;
-import de.zft2.gbanking.hbci.ChipTanUsbSupport;
+import de.zft2.gbanking.hbci.TanFallbackSettings;
 import de.zft2.gbanking.hbci.TanProcedureSupport;
 import de.zft2.gbanking.hbci.TanProcedureSupport.SupportedTanProcedure;
 import de.zft2.gbanking.paypal.PaypalSupport;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
 import de.zft2.gbanking.util.TypeConverter;
+import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
@@ -66,6 +67,7 @@ public class BankAccessDetailPanel extends AbstractReadonlyDetailPanel {
 	private final TextField portText = FormFields.textXs();
 	private final TextField systemIdText = FormFields.textS();
 	private final ComboBox<TanProcedure> tanProcedureBox = new ComboBox<>();
+	private final ComboBox<TanProcedure> fallbackTanProcedureBox = new ComboBox<>();
 
 	private final TextField hbciVersionText = FormFields.textS();
 	private final ComboBox<HbciEncodingFilterType> hbciFilterTypeBox = new ComboBox<>();
@@ -135,8 +137,16 @@ public class BankAccessDetailPanel extends AbstractReadonlyDetailPanel {
 	private void configureComboBoxes() {
 		tanProcedureBox.setMaxWidth(Double.MAX_VALUE);
 		tanProcedureBox.setConverter(FormControlUtils.displayConverter(value -> value.toString()));
-		tanProcedureBox.setCellFactory(comboBox -> createTanProcedureCell());
-		tanProcedureBox.setButtonCell(createTanProcedureCell());
+		tanProcedureBox.setCellFactory(comboBox -> createTanProcedureCell(false));
+		tanProcedureBox.setButtonCell(createTanProcedureCell(false));
+		fallbackTanProcedureBox.setMaxWidth(Double.MAX_VALUE);
+		fallbackTanProcedureBox.setConverter(FormControlUtils.displayConverter(value -> value.toString()));
+		fallbackTanProcedureBox.setPromptText(getText("UI_LABEL_TAN_PROCEDURE_FALLBACK_NONE"));
+		fallbackTanProcedureBox.setCellFactory(comboBox -> createTanProcedureCell(true));
+		fallbackTanProcedureBox.disableProperty().bind(Bindings.createBooleanBinding(
+				() -> tanProcedureBox.isDisabled() || tanProcedureBox.getValue() == null
+						|| !tanProcedureBox.getValue().requiresConfiguredCardReader(),
+				tanProcedureBox.disableProperty(), tanProcedureBox.valueProperty()));
 
 		hbciFilterTypeBox.setItems(FXCollections.observableArrayList(HbciEncodingFilterType.values()));
 		hbciFilterTypeBox.setMaxWidth(Double.MAX_VALUE);
@@ -153,6 +163,7 @@ public class BankAccessDetailPanel extends AbstractReadonlyDetailPanel {
 		addFieldInline("UI_LABEL_FINTS_PORT", portText, 1, 1);
 		addFieldInline("UI_LABEL_SYSTEM_ID", systemIdText, 1, 2);
 		addFieldInline("UI_LABEL_TAN_PROCEDURE_SELECTED", tanProcedureBox, 1, 3);
+		addFieldInline("UI_LABEL_TAN_PROCEDURE_FALLBACK", fallbackTanProcedureBox, 1, 4);
 
 		addFieldInline("UI_LABEL_HBCI_VERSION", hbciVersionText, 2, 0);
 		addFieldInline("UI_LABEL_HBCI_ENCRYPTION", hbciFilterTypeBox, 2, 1);
@@ -323,6 +334,13 @@ public class BankAccessDetailPanel extends AbstractReadonlyDetailPanel {
 
 		refreshSupportedTanProcedures(fints ? access : null);
 		tanProcedureBox.setValue(fints ? fintsData.getTanProcedure() : null);
+		fallbackTanProcedureBox.getItems().setAll(tanProcedureBox.getItems().stream()
+				.filter(procedure -> TanFallbackSettings.isReaderless(procedure)).toList());
+		fallbackTanProcedureBox.getItems().add(0, null);
+		if (fints) {
+			TanFallbackSettings.load(access);
+		}
+		fallbackTanProcedureBox.setValue(fints ? fintsData.getFallbackTanProcedure() : null);
 
 		hbciVersionText.setText(fints ? fintsData.getHbciVersion() : "");
 		hbciFilterTypeBox.setValue(fints ? fintsData.getFilterType() : null);
@@ -351,6 +369,7 @@ public class BankAccessDetailPanel extends AbstractReadonlyDetailPanel {
 		fints.setPort(parseAndValidatePostiveInt(portText.getText()));
 		fints.setSysId(trimToNull(systemIdText.getText()));
 		fints.setTanProcedure(tanProcedureBox.getValue());
+		fints.setFallbackTanProcedure(fallbackTanProcedureBox.isDisabled() ? null : fallbackTanProcedureBox.getValue());
 
 		fints.setHbciVersion(trimToNull(hbciVersionText.getText()));
 		fints.setFilterType(hbciFilterTypeBox.getValue());
@@ -376,7 +395,19 @@ public class BankAccessDetailPanel extends AbstractReadonlyDetailPanel {
 
 		applyFormTo(currentBankAccess);
 
-		BankAccess savedBankAccess = dbController.insertOrUpdate(currentBankAccess);
+		BankAccess savedBankAccess;
+		try {
+			savedBankAccess = dbController.executeInTransaction(() -> {
+				BankAccess saved = dbController.insertOrUpdate(currentBankAccess);
+				if (saved != null) {
+					TanFallbackSettings.save(currentBankAccess);
+				}
+				return saved;
+			});
+		} catch (RuntimeException exception) {
+			DialogWindowSupport.showAlert(getOwnerWindow(), AlertType.WARNING, exception.getMessage());
+			return;
+		}
 		if (savedBankAccess != null) {
 			currentBankAccess = savedBankAccess;
 			parentPanel.setCurrentBankAccess(savedBankAccess);
@@ -439,19 +470,16 @@ public class BankAccessDetailPanel extends AbstractReadonlyDetailPanel {
 		return procedure.getCode();
 	}
 
-	private ListCell<TanProcedure> createTanProcedureCell() {
+	private ListCell<TanProcedure> createTanProcedureCell(boolean alternative) {
 		return new ListCell<>() {
 			@Override
 			protected void updateItem(TanProcedure item, boolean empty) {
 				super.updateItem(item, empty);
-				setText(empty || item == null ? "" : item.toString());
-				setDisable(!empty && isTanProcedureUnavailable(item));
+				String noValue = alternative ? BankAccessDetailPanel.this.getText("UI_LABEL_TAN_PROCEDURE_FALLBACK_NONE") : "";
+				String label = item == null ? noValue : item.toString();
+				setText(empty ? "" : label);
 			}
 		};
-	}
-
-	private boolean isTanProcedureUnavailable(TanProcedure procedure) {
-		return procedure != null && procedure.requiresConfiguredCardReader() && !ChipTanUsbSupport.isEnabled();
 	}
 
 	private void setEditMode(boolean editMode) {

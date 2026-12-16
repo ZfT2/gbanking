@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.contains;
@@ -27,6 +28,8 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.kapott.hbci.callback.HBCICallback;
 import org.kapott.hbci.dialog.DialogContext;
 import org.kapott.hbci.dialog.HBCIDialogSync;
@@ -42,6 +45,8 @@ import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.enu.TanProcedure;
 import de.zft2.gbanking.testdata.TestDataFactory;
+import de.zft2.gbanking.hbci.ChipTanUsbSupport;
+import de.zft2.gbanking.hbci.TanFallbackSettings;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class HBCIPassportPinTanDBTest {
@@ -64,6 +69,119 @@ class HBCIPassportPinTanDBTest {
 	@AfterEach
 	void closeHbci() {
 		HBCIUtils.doneThread();
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "true,APP_SECUREGO,912", "false,APP_SECUREGO,944", "false,APP_SECUREGO_PLUS,946",
+			"false,CHIP_TAN_OPTICAL,946", "false,,946" })
+	void fallbackShouldRespectAvailabilityAndAuthorizationWithoutReplacingPrimary(boolean readerAvailable,
+			TanProcedure alternative, String expectedCode) {
+		BankAccess access = readerAccess();
+		access.getFints().setFallbackTanProcedure(alternative);
+		access = dbController.insertOrUpdate(access);
+		dbController.insertOrUpdatePD(access);
+		TanFallbackSettings.save(access);
+		try (MockedStatic<ChipTanUsbSupport> readers = Mockito.mockStatic(ChipTanUsbSupport.class)) {
+			readers.when(() -> ChipTanUsbSupport.isConfiguredReaderAvailable()).thenReturn(readerAvailable);
+			doAnswer(invocation -> {
+				StringBuffer options = invocation.getArgument(4, StringBuffer.class);
+				assertEquals("944:SecureGo|946:SecureGo plus", options.toString());
+				options.replace(0, options.length(), "946");
+				return null;
+			}).when(callback).callback(any(), eq(HBCICallback.NEED_PT_SECMECH), any(), eq(HBCICallback.TYPE_TEXT), any());
+			HBCIPassportPinTanDB passport = new HBCIPassportPinTanDB(access);
+			try {
+				assertEquals(expectedCode, passport.getCurrentTANMethod(false));
+				passport.saveChanges();
+				assertSame(TanProcedure.CHIP_TAN_USB, access.getFints().getTanProcedure());
+				BankAccess stored = dbController.getBankAccessById(access.getId());
+				assertSame(TanProcedure.CHIP_TAN_USB, stored.getFints().getTanProcedure());
+				TanFallbackSettings.load(stored);
+				assertSame(alternative, stored.getFints().getFallbackTanProcedure());
+				passport.setAllowedTwostepMechanisms(List.of("912", "946"));
+				assertEquals(readerAvailable ? "912" : "946", passport.getCurrentTANMethod(true));
+				readers.when(() -> ChipTanUsbSupport.isConfiguredReaderAvailable()).thenReturn(true);
+				HBCIPassportPinTanDB nextComputer = new HBCIPassportPinTanDB(stored);
+				try {
+					assertEquals("912", nextComputer.getCurrentTANMethod(false));
+				} finally {
+					nextComputer.close();
+				}
+				readers.verify(() -> ChipTanUsbSupport.isConfiguredReaderAvailable(), times(2));
+			} finally {
+				passport.close();
+			}
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void fallbackShouldAlsoHandleReaderProcedureSelectedDuringInitialNegotiation(boolean readerAvailable) {
+		BankAccess access = readerAccess();
+		access.getFints().setTanProcedure(null);
+		access.getFints().setFallbackTanProcedure(TanProcedure.APP_SECUREGO);
+		doAnswer(invocation -> {
+			StringBuffer selection = invocation.getArgument(4, StringBuffer.class);
+			selection.replace(0, selection.length(), "912");
+			return null;
+		}).when(callback).callback(any(), eq(HBCICallback.NEED_PT_SECMECH), any(), eq(HBCICallback.TYPE_TEXT), any());
+		try (MockedStatic<ChipTanUsbSupport> readers = Mockito.mockStatic(ChipTanUsbSupport.class)) {
+			readers.when(() -> ChipTanUsbSupport.isConfiguredReaderAvailable()).thenReturn(readerAvailable);
+			HBCIPassportPinTanDB passport = new HBCIPassportPinTanDB(access);
+			try {
+				assertEquals(readerAvailable ? "912" : "944", passport.getCurrentTANMethod(false));
+				assertEquals(!readerAvailable, passport.isUsingReaderFallback());
+				readers.when(() -> ChipTanUsbSupport.isConfiguredReaderAvailable()).thenReturn(!readerAvailable);
+				assertEquals(readerAvailable ? "912" : "944", passport.getCurrentTANMethod(false));
+				readers.verify(() -> ChipTanUsbSupport.isConfiguredReaderAvailable(), times(1));
+			} finally {
+				passport.close();
+			}
+		}
+	}
+
+	@Test
+	void fallbackShouldBootstrapThenRejectMissingChoicesOrCancelledSelection() {
+		BankAccess access = readerAccess();
+		Properties bpd = access.getFints().getBpd();
+		access.getFints().setBpd(new Properties());
+		access.getFints().setAllowedTwostepMechanisms(List.of());
+		try (MockedStatic<ChipTanUsbSupport> readers = Mockito.mockStatic(ChipTanUsbSupport.class)) {
+			readers.when(() -> ChipTanUsbSupport.isConfiguredReaderAvailable()).thenReturn(false);
+			HBCIPassportPinTanDB passport = new HBCIPassportPinTanDB(access);
+			try {
+				assertEquals("999", passport.getCurrentTANMethod(false));
+				passport.setBPD(bpd);
+				passport.setAllowedTwostepMechanisms(List.of("912"));
+				assertThrows(HBCI_Exception.class, () -> passport.getCurrentTANMethod(true));
+				passport.setAllowedTwostepMechanisms(List.of("912", "944", "946"));
+				doAnswer(invocation -> {
+					invocation.getArgument(4, StringBuffer.class).setLength(0);
+					return null;
+				}).when(callback).callback(any(), eq(HBCICallback.NEED_PT_SECMECH), any(), eq(HBCICallback.TYPE_TEXT), any());
+				assertThrows(HBCI_Exception.class, () -> passport.getCurrentTANMethod(true));
+				assertSame(TanProcedure.CHIP_TAN_USB, access.getFints().getTanProcedure());
+				assertTrue(passport.isUsingReaderFallback());
+			} finally {
+				passport.close();
+			}
+		}
+	}
+
+	private BankAccess readerAccess() {
+		BankAccess access = TestDataFactory.createSampleBankAccess("12345671");
+		access.getFints().setTanProcedure(TanProcedure.CHIP_TAN_USB);
+		access.getFints().setAllowedTwostepMechanisms(List.of("912", "944", "946"));
+		Properties bpd = new Properties();
+		String prefix = "Params_1.TAN2StepPar6.ParTAN2Step.TAN2StepParams_";
+		String[] codes = { "912", "944", "946" };
+		String[] names = { "chipTAN USB", "SecureGo", "SecureGo plus" };
+		for (int i = 0; i < codes.length; i++) {
+			bpd.setProperty(prefix + (i + 1) + ".secfunc", codes[i]);
+			bpd.setProperty(prefix + (i + 1) + ".name", names[i]);
+		}
+		access.getFints().setBpd(bpd);
+		return access;
 	}
 
 	@Test

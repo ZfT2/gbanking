@@ -20,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.kapott.hbci.GV.HBCIJob;
 import org.kapott.hbci.exceptions.HBCI_Exception;
+import org.kapott.hbci.passport.HBCIPassportPinTanDB;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -30,6 +31,32 @@ import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.dialog.hbci.HbciCallbackMessageDialog;
 
 class GBankingHBCICallbackTest {
+
+	@Test
+	void readerlessFallbackShouldNotChangePrimaryOrRequestTanFromReader() {
+		try (MockedStatic<DialogWindowSupport> dialogSupport = mockStatic(DialogWindowSupport.class);
+				MockedStatic<ChipTanUsbSupport> readers = mockStatic(ChipTanUsbSupport.class);
+				MockedConstruction<HbciCallbackMessageDialog> dialogs = Mockito.mockConstruction(HbciCallbackMessageDialog.class,
+						(dialog, context) -> when(dialog.requestSecretInput(Mockito.anyString(), Mockito.anyString(),
+								Mockito.anyString(), Mockito.anyString())).thenReturn("123456"))) {
+			dialogSupport.when(() -> DialogWindowSupport.findBestOwnerWindow()).thenReturn(Optional.empty());
+			BankAccess access = bankAccess(42);
+			access.getFints().setTanProcedure(TanProcedure.CHIP_TAN_USB);
+			GBankingHBCICallback callback = new GBankingHBCICallback(access);
+			HBCIPassportPinTanDB passport = mock(HBCIPassportPinTanDB.class);
+			when(passport.isUsingReaderFallback()).thenReturn(true);
+			StringBuffer selection = new StringBuffer("944:SecureGo");
+			callback.callback(passport, GBankingHBCICallback.NEED_PT_SECMECH, "TAN-Verfahren", 0, selection);
+			assertEquals("944", selection.toString());
+			assertSame(TanProcedure.CHIP_TAN_USB, access.getFints().getTanProcedure());
+			callback.reportTanFallback(TanProcedure.APP_SECUREGO);
+			StringBuffer tan = new StringBuffer("0FA1BC");
+			callback.callback(passport, GBankingHBCICallback.NEED_PT_TAN, "TAN", 0, tan);
+			assertEquals("123456", tan.toString());
+			readers.verifyNoInteractions();
+			verify(dialogs.constructed().get(0)).appendMessages(Mockito.contains("SecureGo"));
+		}
+	}
 
 	@Test
 	void statusShouldUpdateCurrentActionForRegisteredJob() {

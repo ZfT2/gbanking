@@ -7,19 +7,27 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.when;
 
 import java.util.Properties;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.BankAccess;
+import de.zft2.gbanking.db.dao.enu.TanProcedure;
 import de.zft2.gbanking.gui.JavaFxTestSupport;
 import de.zft2.gbanking.gui.enu.ButtonContext;
 import de.zft2.gbanking.gui.panel.overview.BankAccessOverviewPanel;
+import de.zft2.gbanking.hbci.TanFallbackSettings;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
+import de.zft2.gbanking.testdata.TestDataFactory;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Control;
 import javafx.scene.control.Hyperlink;
@@ -60,7 +68,7 @@ class ManualBankAccessFormTest {
 			for (double width : new double[] { form.getWidth(), form.getWidth() + 200 }) {
 				form.resize(width, form.getHeight());
 				form.layout();
-				for (int row = 0; row < 7; row++) {
+				for (int row = 0; row < 8; row++) {
 					var fields = ((HBox) form.getChildren().get(row)).getChildren();
 					Control left = (Control) ((VBox) fields.get(0)).getChildren().get(1);
 					Control right = (Control) ((VBox) fields.get(1)).getChildren().get(1);
@@ -109,15 +117,69 @@ class ManualBankAccessFormTest {
 			field(form, "UI_LABEL_FINTS_URL").setText("https://fints.example.test:8443/path");
 			assertEquals("UI_BANK_ACCESS_MANUAL_INVALID_URL", form.validationError());
 			field(form, "UI_LABEL_FINTS_URL").setText("https://fints.example.test/path");
+			ComboBox<?> primary = (ComboBox<?>) form.lookup("#UI_LABEL_TAN_PROCEDURE_SELECTED");
+			ComboBox<?> alternative = (ComboBox<?>) form.lookup("#UI_LABEL_TAN_PROCEDURE_FALLBACK");
+			assertTrue(alternative.isDisabled());
+			primary.getSelectionModel().select(primary.getItems().indexOf(TanProcedure.CHIP_TAN_USB));
+			assertFalse(alternative.isDisabled());
+			assertFalse(alternative.getItems().contains(TanProcedure.CHIP_TAN_USB));
+			assertFalse(alternative.getItems().contains(TanProcedure.UNKNOWN));
+			alternative.getSelectionModel().select(alternative.getItems().indexOf(TanProcedure.APP_SECUREGO));
 			form.applyTo(draft);
 			form.clearPin();
 			assertEquals(8443, draft.getFints().getPort());
 			assertEquals("https://fints.example.test/path", draft.getFints().getHbciURL());
 			assertNull(draft.getFints().getBpd());
 			assertEquals("0", draft.getFints().getSysId());
+			assertSame(TanProcedure.APP_SECUREGO, draft.getFints().getFallbackTanProcedure());
+			alternative.getSelectionModel().select(0);
+			form.applyTo(draft);
+			assertNull(draft.getFints().getFallbackTanProcedure());
 			assertEquals("", field(form, "UI_LABEL_PIN").getText());
 			assertNull(database.controller().getBankAccessByBlz("12030000"));
 		});
+	}
+
+	@Test
+	void detailFormShouldKeepCancelledAlternativeAndPersistExplicitRemoval() {
+		BankAccess access = TestDataFactory.createSampleBankAccess("12345671");
+		access.getFints().setTanProcedure(TanProcedure.CHIP_TAN_USB);
+		database.controller().insertOrUpdate(access);
+		access.getFints().setFallbackTanProcedure(TanProcedure.APP_SECUREGO_PLUS);
+		TanFallbackSettings.save(access);
+		JavaFxTestSupport.runFx(() -> {
+			BankAccessOverviewPanel overview = mock(BankAccessOverviewPanel.class);
+			when(overview.getBankAccessListPanel()).thenReturn(mock(BankAccessListPanel.class));
+			BankAccessDetailPanel panel = new BankAccessDetailPanel(overview);
+			new Scene(panel);
+			panel.applyCss();
+			panel.updatePanelFieldValues(access);
+			ComboBox<?> alternative = panel.lookupAll(".combo-box").stream().map(node -> (ComboBox<?>) node)
+					.filter(box -> box.getItems().contains(null)).findFirst().orElseThrow();
+			assertTrue(alternative.isDisabled());
+			assertSame(TanProcedure.APP_SECUREGO_PLUS, alternative.getValue());
+			try (var dialogs = mockConstruction(BankAccessDialogHolder.class,
+					(dialog, context) -> when(dialog.showManualEditConfirmationDialog()).thenReturn(true))) {
+				click(panel, "UI_BUTTON_BANK_ACCESS_EDIT");
+				assertFalse(alternative.isDisabled());
+				alternative.getSelectionModel().select(0);
+				click(panel, "UI_BUTTON_CANCEL");
+				assertSame(TanProcedure.APP_SECUREGO_PLUS, alternative.getValue());
+				click(panel, "UI_BUTTON_BANK_ACCESS_EDIT");
+				alternative.getSelectionModel().select(0);
+				click(panel, "UI_BUTTON_SAVE");
+			}
+			assertTrue(alternative.isDisabled());
+			TanFallbackSettings.load(access);
+			assertNull(access.getFints().getFallbackTanProcedure());
+			assertSame(TanProcedure.CHIP_TAN_USB,
+					database.controller().getBankAccessById(access.getId()).getFints().getTanProcedure());
+		});
+	}
+
+	private void click(Parent panel, String key) {
+		panel.lookupAll(".button").stream().map(node -> (Button) node)
+				.filter(button -> button.getText().equals(BaseMessages.getTextStatic(key))).findFirst().orElseThrow().fire();
 	}
 
 	private TextField field(ManualBankAccessForm form, String id) {
