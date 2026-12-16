@@ -19,13 +19,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.kapott.hbci.passport.HBCIPassport;
 import org.kapott.hbci.passport.HBCIPassportPinTanDB;
 
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.Bpd;
 import de.zft2.gbanking.db.dao.enu.HbciEncodingFilterType;
+import de.zft2.gbanking.db.dao.enu.TanProcedure;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
 
 class BankAccessSetupTest {
@@ -38,6 +38,8 @@ class BankAccessSetupTest {
 		BankAccessService service = new BankAccessService();
 		BankAccess access = service.prepareBankAccessSetup("00000000");
 		assertNull(database.controller().getBankAccessByBlz("00000000"));
+		assertNull(access.getFints().getTanProcedure());
+		access.getFints().setTanProcedure(TanProcedure.APP_SECUREGO);
 		access.getFints().setHbciURL("https://fints.example.test/custom");
 		access.getFints().setPort(8443);
 		access.getFints().setUserId("manual-user");
@@ -48,6 +50,7 @@ class BankAccessSetupTest {
 		HBCIPassportPinTanDB passport = assertInstanceOf(HBCIPassportPinTanDB.class,
 				service.initBankConnection(access, mock(GBankingHBCICallback.class)));
 		try {
+			assertEquals("944", passport.getCurrentTANMethod(false));
 			assertEquals("fints.example.test/custom", passport.getHost());
 			assertEquals(8443, passport.getPort());
 			assertEquals("manual-user", passport.getUserId());
@@ -79,15 +82,28 @@ class BankAccessSetupTest {
 		assertNotNull(access.getFints().getHbciURL());
 		assertEquals(443, access.getFints().getPort());
 		assertEquals(HbciEncodingFilterType.BASE64, access.getFints().getFilterType());
+		assertNull(access.getFints().getTanProcedure());
 		access.getFints().setUserId("user");
+		HBCIPassportPinTanDB initialPassport = assertInstanceOf(HBCIPassportPinTanDB.class,
+				service.initBankConnection(access, mock(GBankingHBCICallback.class)));
+		try {
+			assertNull(access.getFints().getTanProcedure());
+			assertEquals("999", initialPassport.getCurrentTANMethod(false));
+		} finally {
+			initialPassport.close();
+		}
+		access.getFints().setTanProcedure(TanProcedure.APP_SECUREGO_PLUS);
 		access.getFints().setHbciURL("https://fints.example.test/override");
 		access.getFints().setPort(8443);
 		access = database.controller().insertOrUpdate(access);
 		BankAccess draft = service.prepareBankAccessSetup("12030000");
 		assertEquals(0, draft.getId());
+		assertEquals(TanProcedure.APP_SECUREGO_PLUS, draft.getFints().getTanProcedure());
 		draft.getFints().setHbciURL("https://fints.example.test/corrected");
-		HBCIPassport passport = service.initBankConnection(draft, mock(GBankingHBCICallback.class));
+		HBCIPassportPinTanDB passport = assertInstanceOf(HBCIPassportPinTanDB.class,
+				service.initBankConnection(draft, mock(GBankingHBCICallback.class)));
 		try {
+			assertEquals("946", passport.getCurrentTANMethod(false));
 			assertEquals("fints.example.test/corrected", passport.getHost());
 			assertEquals(8443, passport.getPort());
 			draft.setId(access.getId());

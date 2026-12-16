@@ -45,7 +45,6 @@ import de.zft2.gbanking.db.dao.enu.AccountState;
 import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.db.dao.enu.HbciEncodingFilterType;
 import de.zft2.gbanking.db.dao.enu.Source;
-import de.zft2.gbanking.db.dao.enu.TanProcedure;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
 import de.zft2.gbanking.hbci.HbciProperties;
@@ -130,9 +129,6 @@ public class BankAccessService extends AbstractDbService {
 		fints.setHbciVersion(firstNonBlank(fints.getHbciVersion(), BaseMessagesDb.getVersion().getId()));
 		if (fints.getFilterType() == null) {
 			fints.setFilterType(HbciEncodingFilterType.BASE64);
-		}
-		if (fints.getTanProcedure() == null) {
-			fints.setTanProcedure(TanProcedure.APP_TAN);
 		}
 	}
 

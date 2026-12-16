@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.kapott.hbci.callback.HBCICallback;
 import org.kapott.hbci.dialog.DialogContext;
@@ -162,6 +164,42 @@ class HBCIPassportPinTanDBTest {
 
 			BankAccess storedBankAccess = dbController.getBankAccessByBlz("12345679");
 			assertSame(TanProcedure.APP_TAN, storedBankAccess.getFints().getTanProcedure());
+		} finally {
+			passport.close();
+		}
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "946,,false", "907;944;946,,true", "907;944;946,APP_SECUREGO,false" })
+	void initialTanSelectionShouldUseAuthorizedMethodsAndPreserveExplicitChoice(String authorizedCodes,
+			TanProcedure selectedProcedure, boolean selectionRequired) {
+		BankAccess access = TestDataFactory.createSampleBankAccess("12345672");
+		access.getFints().setTanProcedure(selectedProcedure);
+		access.getFints().setAllowedTwostepMechanisms(List.of(authorizedCodes.split(";")));
+		Properties bpd = new Properties();
+		String prefix = "Params_1.TAN2StepPar6.ParTAN2Step.TAN2StepParams_";
+		String[] codes = { "907", "944", "946" };
+		String[] names = { "App TAN", "SecureGo", "SecureGo plus" };
+		for (int i = 0; i < codes.length; i++) {
+			bpd.setProperty(prefix + (i + 1) + ".secfunc", codes[i]);
+			bpd.setProperty(prefix + (i + 1) + ".name", names[i]);
+		}
+		access.getFints().setBpd(bpd);
+		HBCIPassportPinTanDB passport = new HBCIPassportPinTanDB(access);
+		try {
+			doAnswer(invocation -> {
+				StringBuffer options = invocation.getArgument(4, StringBuffer.class);
+				assertEquals("907:App TAN|944:SecureGo|946:SecureGo plus", options.toString());
+				options.setLength(0);
+				options.append("946");
+				return null;
+			}).when(callback).callback(eq(passport), eq(HBCICallback.NEED_PT_SECMECH), any(String.class),
+					eq(HBCICallback.TYPE_TEXT), any(StringBuffer.class));
+
+			assertEquals(selectedProcedure == null ? "946" : "944", passport.getCurrentTANMethod(false));
+			verify(callback, times(selectionRequired ? 1 : 0)).callback(eq(passport),
+					eq(HBCICallback.NEED_PT_SECMECH), any(String.class), eq(HBCICallback.TYPE_TEXT),
+					any(StringBuffer.class));
 		} finally {
 			passport.close();
 		}
