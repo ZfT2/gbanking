@@ -52,7 +52,7 @@ import de.zft2.gbanking.util.Hashes;
 
 public class EnablebankingAccountTransactionService extends AbstractDbService {
 
-	private static final int RETRIEVAL_OVERLAP_DAYS = 7;
+	private static final int RETRIEVAL_OVERLAP_DAYS = 1;
 	private static final int RATE_LIMIT_COOLDOWN_HOURS = 6;
 	private static final int REAUTHORIZATION_OFFER_DAYS = 90;
 	private static final List<Integer> INITIAL_LOOKBACK_DAYS = List.of(1440, 1080, 720, 360, 180, 90);
@@ -114,12 +114,9 @@ public class EnablebankingAccountTransactionService extends AbstractDbService {
 				return result;
 			}
 			updateStatus(statusDialog, 0.1d, "UI_DIALOG_ENABLEBANKING_STATUS_SESSION");
-			String previousSessionId = accessData.getSessionId();
 			EnablebankingSession session = ensureAuthorizedSession(bankAccess, configuration, client, statusDialog);
-			LocalDate from = previousSessionId != null && previousSessionId.equals(session.sessionId())
-					? resolveStart(bankAccount) : null;
 			AccountTransactionRetrievalResult result = retrieve(bankAccount, bankAccess, client, session,
-					from, statusDialog);
+					statusDialog);
 			successful = result.successful();
 			return result;
 		} catch (EnablebankingException exception) {
@@ -185,7 +182,7 @@ public class EnablebankingAccountTransactionService extends AbstractDbService {
 			updateStatus(statusDialog, 0.25d, "UI_DIALOG_ENABLEBANKING_STATUS_ACCOUNT_RETRIEVAL",
 					index + 1, accounts.size(), account.getAccountName());
 			try {
-				AccountTransactionRetrievalResult result = retrieve(account, bankAccess, client, session, null, statusDialog);
+				AccountTransactionRetrievalResult result = retrieve(account, bankAccess, client, session, statusDialog);
 				results.put(account.getId(), result);
 				successful &= result.successful();
 			} catch (EnablebankingException exception) {
@@ -208,7 +205,7 @@ public class EnablebankingAccountTransactionService extends AbstractDbService {
 	}
 
 	private AccountTransactionRetrievalResult retrieve(BankAccount bankAccount, BankAccess bankAccess,
-			EnablebankingApiClient client, EnablebankingSession session, LocalDate from,
+			EnablebankingApiClient client, EnablebankingSession session,
 			HbciCallbackMessageDialog statusDialog) {
 		BankAccessEnablebanking accessData = bankAccess.getEnablebanking();
 		updateStatus(statusDialog, 0.3d, "UI_DIALOG_ENABLEBANKING_STATUS_ACCOUNT");
@@ -218,7 +215,7 @@ public class EnablebankingAccountTransactionService extends AbstractDbService {
 		EnablebankingSetupService.mapAccountDetails(accessData.getAspspName(), accessData.getAspspCountry(),
 				remoteAccount, bankAccount);
 		dbController.insertOrUpdate(bankAccount);
-		TransactionRetrieval retrieval = retrieveTransactions(client, accountUid, from, statusDialog);
+		TransactionRetrieval retrieval = retrieveTransactions(client, accountUid, resolveStart(bankAccount), statusDialog);
 		updateStatus(statusDialog, 0.7d, "UI_DIALOG_ENABLEBANKING_STATUS_PROCESSING");
 		MappedTransactions mapped = mapTransactions(bankAccount, retrieval.transactions(), retrieval.from());
 		updateStatus(statusDialog, 0.8d, "UI_DIALOG_ENABLEBANKING_STATUS_BALANCE");
@@ -352,6 +349,10 @@ public class EnablebankingAccountTransactionService extends AbstractDbService {
 
 	private LocalDate resolveStart(BankAccount bankAccount) {
 		LocalDate lastBookingDate = accountTransactionService.getLastOnlineBookingDate(bankAccount);
+		LocalDate today = LocalDate.now(clock);
+		if (lastBookingDate != null && lastBookingDate.isAfter(today)) {
+			lastBookingDate = today;
+		}
 		return lastBookingDate != null ? lastBookingDate.minusDays(RETRIEVAL_OVERLAP_DAYS) : null;
 	}
 

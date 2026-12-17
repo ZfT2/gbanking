@@ -234,7 +234,7 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 		withoutDate.remove("value_date");
 		when(client.getSession(SESSION_ID)).thenReturn(session(SESSION_ID, AUTHORIZED, remote));
 		when(client.getAccountDetails(remote.uid())).thenReturn(remote);
-		when(accountTransactionService.getLastOnlineBookingDate(account)).thenReturn(from.plusDays(7));
+		when(accountTransactionService.getLastOnlineBookingDate(account)).thenReturn(from.plusDays(1));
 		when(client.getTransactions(remote.uid(), from, null, null)).thenReturn(new EnablebankingTransactionPage(
 				List.of(transaction("BOOK", "CRDT", "10.50", "booked"), outdated), "next-page"));
 		when(client.getTransactions(remote.uid(), from, null, "next-page")).thenReturn(new EnablebankingTransactionPage(
@@ -263,9 +263,10 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "AUTHORIZED, 0, 0", "PENDING, 60, 0", "AUTHORIZED, 60, 401" })
-	void retrieveShouldAuthorizeNewSessionAndRetrieveLongestHistoryIfStoredSessionIsUnusable(String status,
-			long validMinutes, int httpStatus) {
+	@CsvSource({ "AUTHORIZED, 0, 0, 2026-08-21, 2026-08-20",
+			"PENDING, 60, 0, 2026-09-09, 2026-09-07", "AUTHORIZED, 60, 401,," })
+	void retrieveShouldHonorBookingHistoryAfterSessionRenewal(String status,
+			long validMinutes, int httpStatus, LocalDate lastBookingDate, LocalDate from) {
 		BankAccess access = createAccess();
 		BankAccount account = createAccount(access, HASH);
 		EnablebankingRemoteAccount remote = remote(HASH);
@@ -276,16 +277,27 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 					OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(validMinutes), List.of(remote)));
 		}
 		stubAuthorization(session(NEW_SESSION_ID, AUTHORIZED, remote), "Other Bank", ASPSP_NAME);
-		stubLongestRetrieval(remote);
+		when(accountTransactionService.getLastOnlineBookingDate(account)).thenReturn(lastBookingDate);
+		when(client.getAccountDetails(remote.uid())).thenReturn(remote);
+		Map<String, Object> booked = transaction("BOOK", "CRDT", "10.50", "booked");
+		if (from != null) {
+			booked.put("booking_date", from.toString());
+		}
+		when(client.getTransactions(remote.uid(), from, from == null ? LONGEST : null, null))
+				.thenReturn(new EnablebankingTransactionPage(List.of(booked), null));
 
 		AccountTransactionRetrievalResult result = withMockedUi(() -> service.retrieve(account));
 
 		assertEquals(AccountTransactionRetrievalResult.success(1, 0), result);
 		assertEquals(NEW_SESSION_ID, dbController.getBankAccessById(access.getId()).getEnablebanking().getSessionId());
 		verify(accountTransactionService).persistExternalAccountSnapshot(eq(account), eq(Optional.empty()),
-				argThat(bookings -> bookings.size() == 1), eq(Optional.of(new PendingBookingSnapshot(List.of(), null))),
+				argThat(bookings -> bookings.size() == 1), eq(Optional.of(new PendingBookingSnapshot(List.of(), from))),
 				eq("Enablebanking"));
-		verify(accountTransactionService, never()).getLastOnlineBookingDate(any());
+		verify(accountTransactionService).getLastOnlineBookingDate(account);
+		verify(client).getTransactions(remote.uid(), from, from == null ? LONGEST : null, null);
+		if (from != null) {
+			verify(client, never()).getTransactions(any(), isNull(), eq(LONGEST), any());
+		}
 	}
 
 	@ParameterizedTest
@@ -339,23 +351,33 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 		verify(accountTransactionService, times(4)).persistExternalRetrievalStatus(any(), eq(expected));
 	}
 
-	@Test
-	void retrieveShouldReauthorizeDueAccessAndServeBatchResultsToRemainingAccounts() {
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void reauthorizationShouldRespectEachAccountsBookingHistory(boolean explicit) {
 		BankAccess access = createAccess();
 		BankAccount account = createAccount(access, HASH);
 		BankAccount otherAccount = createAccount(access, "other-hash");
 		markRetrievedLongAgo(account);
 		when(dialog.requestConfirmation(any(), any(), any(), any())).thenReturn(true);
 		stubAuthorization(session(NEW_SESSION_ID, AUTHORIZED, remote(HASH), remote("other-hash")), ASPSP_NAME);
-		stubLongestRetrieval(remote(HASH));
+		LocalDate from = LocalDate.of(2026, Month.AUGUST, 20);
+		when(accountTransactionService.getLastOnlineBookingDate(argThat(value -> value.getId() == account.getId())))
+				.thenReturn(from.plusDays(1));
+		when(client.getAccountDetails(remote(HASH).uid())).thenReturn(remote(HASH));
+		when(client.getTransactions(remote(HASH).uid(), from, null, null)).thenReturn(
+				new EnablebankingTransactionPage(List.of(transaction("BOOK", "CRDT", "10.50", "booked")), null));
 		stubLongestRetrieval(remote("other-hash"));
 
-		AccountTransactionRetrievalResult result = withMockedUi(() -> service.retrieve(account));
-		AccountTransactionRetrievalResult batchResult = service.retrieve(otherAccount);
+		boolean successful = withMockedUi(() -> explicit
+				? service.reauthorizeAndRetrieve(access) : service.retrieve(account).successful());
 
-		assertEquals(AccountTransactionRetrievalResult.success(1, 0), result);
-		assertEquals(AccountTransactionRetrievalResult.success(1, 0), batchResult);
+		assertTrue(successful);
+		if (!explicit) {
+			assertEquals(AccountTransactionRetrievalResult.success(1, 0), service.retrieve(otherAccount));
+		}
 		assertEquals(NEW_SESSION_ID, dbController.getBankAccessById(access.getId()).getEnablebanking().getSessionId());
+		verify(client).getTransactions(remote(HASH).uid(), from, null, null);
+		verify(client).getTransactions(remote("other-hash").uid(), null, LONGEST, null);
 		verify(client, never()).getSession(any());
 		verify(authorizationService).authorize(any(), any(), any(), any());
 		verify(accountTransactionService, times(2)).persistExternalAccountSnapshot(any(), any(), any(), any(), any());
