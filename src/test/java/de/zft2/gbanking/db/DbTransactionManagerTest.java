@@ -5,12 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CancellationException;
@@ -34,6 +36,20 @@ import de.zft2.gbanking.tenant.TenantPaths;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
 class DbTransactionManagerTest extends DBControllerIntegrationBaseTest {
+
+	@Test
+	void successfulCommitShouldUpdateTimestampButReadsShouldNot() {
+		LocalDateTime before = LocalDateTime.now();
+
+		db.insertOrUpdate(TestDataFactory.createSampleBankAccess("11111111"));
+
+		LocalDateTime committedAt = db.getLastCommittedAt();
+		assertNotNull(committedAt);
+		assertFalse(committedAt.isBefore(before));
+		assertFalse(committedAt.isAfter(LocalDateTime.now()));
+		db.getAll(BankAccess.class);
+		assertEquals(committedAt, db.getLastCommittedAt());
+	}
 
 	@Test
 	void databaseAccessShouldBeSerializedAcrossThreads() throws Exception {
@@ -64,6 +80,7 @@ class DbTransactionManagerTest extends DBControllerIntegrationBaseTest {
 
 	@Test
 	void caughtNestedFailureShouldRollBackWholeTransactionAndRestoreIds() {
+		LocalDateTime committedAt = db.getLastCommittedAt();
 		BankAccess validBankAccess = TestDataFactory.createSampleBankAccess("11111111");
 		BankAccess invalidBankAccess = TestDataFactory.createSampleBankAccess("22222222");
 		invalidBankAccess.setBankName(null);
@@ -80,6 +97,7 @@ class DbTransactionManagerTest extends DBControllerIntegrationBaseTest {
 		assertEquals(0, validBankAccess.getId());
 		assertEquals(0, invalidBankAccess.getId());
 		assertTrue(db.getAll(BankAccess.class).isEmpty());
+		assertEquals(committedAt, db.getLastCommittedAt());
 	}
 
 	@Test
@@ -141,12 +159,15 @@ class DbTransactionManagerTest extends DBControllerIntegrationBaseTest {
 
 	@Test
 	void currentDatabaseShouldBeReopenableAfterReset() {
+		db.insertOrUpdate(TestDataFactory.createSampleBankAccess("11111111"));
+		assertNotNull(db.getLastCommittedAt());
 		DBController.resetConnection();
 
 		db = DBController.getInstance(".");
 
 		assertNotNull(DBController.getConnection());
-		assertTrue(db.getAll(BankAccess.class).isEmpty());
+		assertNull(db.getLastCommittedAt());
+		assertEquals(1, db.getAll(BankAccess.class).size());
 	}
 
 	@Test

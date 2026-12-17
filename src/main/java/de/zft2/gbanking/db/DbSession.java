@@ -3,6 +3,7 @@ package de.zft2.gbanking.db;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -22,6 +23,7 @@ public final class DbSession implements AutoCloseable {
 	private String instituteDatabaseVersion;
 	private boolean closed;
 	private boolean invalidated;
+	private LocalDateTime lastCommittedAt;
 
 	DbSession(Path databaseFile, Connection connection) {
 		this(databaseFile, connection, false);
@@ -39,6 +41,14 @@ public final class DbSession implements AutoCloseable {
 
 	Path databaseFile() {
 		return databaseFile;
+	}
+
+	LocalDateTime lastCommittedAt() {
+		return lastCommittedAt;
+	}
+
+	void recordCommit() {
+		lastCommittedAt = LocalDateTime.now();
 	}
 
 	Connection connection() {

@@ -24,6 +24,8 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.gui.BackgroundActionCoordinator.QuiesceMode;
 import de.zft2.gbanking.gui.BackgroundActionCoordinator.QuiesceResult;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
@@ -45,9 +48,38 @@ import de.zft2.gbanking.tenant.DataDirectoryMigration;
 import de.zft2.gbanking.tenant.FirstRunSetup;
 import javafx.application.Platform;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
 import javafx.stage.Stage;
 
 class GBankingGuiTenantSwitchTest {
+
+	@Test
+	void dataTimestampShouldUseStartupUntilCurrentSessionHasCommitted() {
+		JavaFxTestSupport.callFx(() -> {
+			LocalDateTime before = LocalDateTime.now().withNano(0);
+			GBankingGui gui = new GBankingGui();
+			Label label = new Label();
+			setField(gui, "dataTimestampLabel", label);
+			DBController db = mock(DBController.class);
+			try (var controller = mockStatic(DBController.class)) {
+				controller.when(() -> DBController.getInstance(".")).thenReturn(db);
+				gui.updateDataTimestamp();
+				String initialText = label.getText();
+				LocalDateTime displayed = LocalDateTime.parse(initialText.substring(initialText.length() - 19),
+						DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss"));
+				assertFalse(displayed.isBefore(before));
+				assertFalse(displayed.isAfter(LocalDateTime.now()));
+
+				when(db.getLastCommittedAt()).thenReturn(LocalDateTime.parse("2026-12-17T17:02:58"));
+				gui.updateDataTimestamp();
+				assertEquals(gui.getText("UI_STATUS_DATA_AS_OF", "17.12.2026 17:02:58"), label.getText());
+				when(db.getLastCommittedAt()).thenReturn(null);
+				gui.updateDataTimestamp();
+				assertEquals(initialText, label.getText());
+			}
+			return null;
+		});
+	}
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })

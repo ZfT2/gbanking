@@ -130,6 +130,7 @@ final class DbTransactionManager {
 		try {
 			T result = executeOperation(connection, oldAutoCommit, state, operation);
 			commitTransaction(connection, state);
+			session.recordCommit();
 			restoreAfterCommit(connection, oldAutoCommit, state);
 			return result;
 		} finally {

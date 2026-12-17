@@ -20,6 +20,7 @@ class DateFormatUtilsTest {
 		assertEquals("10.04.26", DateFormatUtils.formatShort(date));
 		assertEquals("10.04.2026", DateFormatUtils.formatLong(date));
 		assertEquals("10.04.2026 14:35", DateFormatUtils.formatDateTime(LocalDateTime.of(2026, Month.APRIL, 10, 14, 35)));
+		assertEquals("10.04.2026 14:35:08", DateFormatUtils.formatDateTimeWithSeconds(LocalDateTime.of(2026, Month.APRIL, 10, 14, 35, 8)));
 	}
 
 	@Test

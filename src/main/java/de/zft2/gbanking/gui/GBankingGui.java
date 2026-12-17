@@ -2,6 +2,7 @@ package de.zft2.gbanking.gui;
 
 import static de.zft2.gbanking.gui.PinRequestCoordinator.clearPins;
 import static de.zft2.gbanking.gui.PinRequestCoordinator.copyPin;
+import static de.zft2.gbanking.gui.util.DateFormatUtils.formatDateTimeWithSeconds;
 import static de.zft2.gbanking.util.FileNames.fileName;
 
 import java.awt.Desktop;
@@ -120,6 +121,7 @@ public class GBankingGui extends Application implements BaseGui {
 	static final PageContext START_PAGE = PageContext.ACCOUNTS_TRANSACTIONS;
 
 	private final DiagnosticPackageCreator diagnosticPackageCreator = new DiagnosticPackageCreator();
+	private final LocalDateTime startedAt = LocalDateTime.now();
 
 	private final Map<String, String> optionsMap = new HashMap<>();
 
@@ -132,6 +134,7 @@ public class GBankingGui extends Application implements BaseGui {
 
 	private BorderPane root;
 	private Label statusLabel;
+	private Label dataTimestampLabel;
 	private ProgressBar updateProgressBar;
 	private Label updateProgressLabel;
 	private Label versionLabel;
@@ -272,6 +275,9 @@ public class GBankingGui extends Application implements BaseGui {
 		BorderPane bottom = new BorderPane();
 		bottom.setPadding(new Insets(4));
 		bottom.setLeft(statusBox);
+		dataTimestampLabel = new Label();
+		updateDataTimestamp();
+		bottom.setCenter(dataTimestampLabel);
 
 		versionLabel = new Label(getText("UI_DIALOG_ABOUT_VERSION", BuildInfo.getProgramVersion()) + " (JavaFX " + BuildInfo.getJavaFxVersion()
 				+ "), running on Java " + BuildInfo.getJavaVersion() + ".");
@@ -326,7 +332,14 @@ public class GBankingGui extends Application implements BaseGui {
 		panelToActivate.setDisable(false);
 		root.setCenter(panelToActivate);
 		panelToActivate.refreshOnShow();
+		updateDataTimestamp();
 		return panelToActivate;
+	}
+
+	void updateDataTimestamp() {
+		LocalDateTime committedAt = DBController.getInstance(".").getLastCommittedAt();
+		dataTimestampLabel.setText(getText("UI_STATUS_DATA_AS_OF",
+				formatDateTimeWithSeconds(committedAt != null ? committedAt : startedAt)));
 	}
 
 	void activateCategories(boolean showRules) {
@@ -1319,6 +1332,7 @@ public class GBankingGui extends Application implements BaseGui {
 		bean = null;
 		root = null;
 		statusLabel = null;
+		dataTimestampLabel = null;
 		updateProgressBar = null;
 		updateProgressLabel = null;
 		applicationUpdateCoordinator = null;

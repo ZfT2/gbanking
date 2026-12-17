@@ -111,6 +111,10 @@ public class DBController extends DbExecutor {
 		return withDbTransaction(operation);
 	}
 
+	public LocalDateTime getLastCommittedAt() {
+		return withDbAccess(() -> getSession().lastCommittedAt());
+	}
+
 	public void executeInTransaction(Runnable operation) {
 		withDbTransaction(operation);
 	}

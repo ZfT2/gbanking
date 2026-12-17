@@ -13,6 +13,7 @@ public final class DateFormatUtils {
 	private static final DateTimeFormatter SHORT_INPUT = DateTimeFormatter.ofPattern("dd.MM.uu").withResolverStyle(ResolverStyle.STRICT);
 	private static final DateTimeFormatter LONG_DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT);
 	private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+	private static final DateTimeFormatter DATE_TIME_SECONDS = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
 	private DateFormatUtils() {
@@ -45,6 +46,10 @@ public final class DateFormatUtils {
 
 	public static String formatDateTime(LocalDateTime dateTime) {
 		return dateTime == null ? "" : DATE_TIME.format(dateTime);
+	}
+
+	public static String formatDateTimeWithSeconds(LocalDateTime dateTime) {
+		return dateTime == null ? "" : DATE_TIME_SECONDS.format(dateTime);
 	}
 
 	public static String formatRetrievalAt(LocalDateTime retrievedAt, LocalDate updatedAt, LocalDate today) {
