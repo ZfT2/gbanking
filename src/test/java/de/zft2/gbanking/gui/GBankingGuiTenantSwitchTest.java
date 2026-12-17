@@ -25,7 +25,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +43,7 @@ import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.dialog.tenant.TenantLoginDialog;
 import de.zft2.gbanking.gui.progress.DataDirectoryMigrationProgressBarPanel;
 import de.zft2.gbanking.gui.progress.UserDataSetupProgressBarPanel;
+import de.zft2.gbanking.service.account.AccountTransactionService;
 import de.zft2.gbanking.tenant.DataDirectoryMigration;
 import de.zft2.gbanking.tenant.FirstRunSetup;
 import javafx.application.Platform;
@@ -53,29 +53,41 @@ import javafx.stage.Stage;
 
 class GBankingGuiTenantSwitchTest {
 
-	@Test
-	void dataTimestampShouldUseStartupUntilCurrentSessionHasCommitted() {
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void dataTimestampShouldUseStoredRetrievalUntilAfterInitialization(boolean hasRetrieval) {
 		JavaFxTestSupport.callFx(() -> {
-			LocalDateTime before = LocalDateTime.now().withNano(0);
+			LocalDateTime retrievedAt = LocalDateTime.parse("2026-12-16T17:02:58");
+			LocalDateTime startupCommit = retrievedAt.plusDays(1);
 			GBankingGui gui = new GBankingGui();
 			Label label = new Label();
 			setField(gui, "dataTimestampLabel", label);
 			DBController db = mock(DBController.class);
-			try (var controller = mockStatic(DBController.class)) {
+			try (var controller = mockStatic(DBController.class);
+					var retrieval = mockStatic(AccountTransactionService.class)) {
 				controller.when(() -> DBController.getInstance(".")).thenReturn(db);
+				when(db.getLastCommittedAt()).thenReturn(startupCommit);
+				retrieval.when(() -> AccountTransactionService.getLastSuccessfulRetrievalAt())
+						.thenReturn(hasRetrieval ? retrievedAt : null);
 				gui.updateDataTimestamp();
-				String initialText = label.getText();
-				LocalDateTime displayed = LocalDateTime.parse(initialText.substring(initialText.length() - 19),
-						DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss"));
-				assertFalse(displayed.isBefore(before));
-				assertFalse(displayed.isAfter(LocalDateTime.now()));
-
-				when(db.getLastCommittedAt()).thenReturn(LocalDateTime.parse("2026-12-17T17:02:58"));
-				gui.updateDataTimestamp();
-				assertEquals(gui.getText("UI_STATUS_DATA_AS_OF", "17.12.2026 17:02:58"), label.getText());
-				when(db.getLastCommittedAt()).thenReturn(null);
-				gui.updateDataTimestamp();
+				String initialText = gui.getText("UI_STATUS_DATA_AS_OF", hasRetrieval ? "16.12.2026 17:02:58" : "–");
 				assertEquals(initialText, label.getText());
+				gui.initializeDataTimestamp();
+				assertEquals(initialText, label.getText());
+
+				when(db.getLastCommittedAt()).thenReturn(startupCommit.plusMinutes(1));
+				gui.updateDataTimestamp();
+				assertEquals(gui.getText("UI_STATUS_DATA_AS_OF", "17.12.2026 17:03:58"), label.getText());
+
+				Method reset = GBankingGui.class.getDeclaredMethod("resetMainWindowState");
+				reset.setAccessible(true);
+				reset.invoke(gui);
+				setField(gui, "dataTimestampLabel", label);
+				retrieval.when(() -> AccountTransactionService.getLastSuccessfulRetrievalAt()).thenReturn(null);
+				gui.updateDataTimestamp();
+				assertEquals(gui.getText("UI_STATUS_DATA_AS_OF", "–"), label.getText());
+				gui.initializeDataTimestamp();
+				assertEquals(gui.getText("UI_STATUS_DATA_AS_OF", "–"), label.getText());
 			}
 			return null;
 		});

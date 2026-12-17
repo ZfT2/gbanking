@@ -121,7 +121,6 @@ public class GBankingGui extends Application implements BaseGui {
 	static final PageContext START_PAGE = PageContext.ACCOUNTS_TRANSACTIONS;
 
 	private final DiagnosticPackageCreator diagnosticPackageCreator = new DiagnosticPackageCreator();
-	private final LocalDateTime startedAt = LocalDateTime.now();
 
 	private final Map<String, String> optionsMap = new HashMap<>();
 
@@ -135,6 +134,8 @@ public class GBankingGui extends Application implements BaseGui {
 	private BorderPane root;
 	private Label statusLabel;
 	private Label dataTimestampLabel;
+	private LocalDateTime initialCommittedAt;
+	private boolean dataTimestampInitialized;
 	private ProgressBar updateProgressBar;
 	private Label updateProgressLabel;
 	private Label versionLabel;
@@ -321,6 +322,7 @@ public class GBankingGui extends Application implements BaseGui {
 		stockPortfolioFinTsService = ServiceRegistry.getService(StockPortfolioFinTsService.class);
 		log.info("Main window initialization completed.");
 		applicationUpdateCoordinator.cleanupStaleUpdateFiles();
+		initializeDataTimestamp();
 	}
 
 	OverviewBasePanel activateOverview(PageContext pageContext) {
@@ -336,10 +338,21 @@ public class GBankingGui extends Application implements BaseGui {
 		return panelToActivate;
 	}
 
+	void initializeDataTimestamp() {
+		initialCommittedAt = DBController.getInstance(".").getLastCommittedAt();
+		dataTimestampInitialized = true;
+		updateDataTimestamp();
+	}
+
 	void updateDataTimestamp() {
+		LocalDateTime timestamp = AccountTransactionService.getLastSuccessfulRetrievalAt();
 		LocalDateTime committedAt = DBController.getInstance(".").getLastCommittedAt();
+		if (dataTimestampInitialized && committedAt != null
+				&& (initialCommittedAt == null || committedAt.isAfter(initialCommittedAt))) {
+			timestamp = committedAt;
+		}
 		dataTimestampLabel.setText(getText("UI_STATUS_DATA_AS_OF",
-				formatDateTimeWithSeconds(committedAt != null ? committedAt : startedAt)));
+				timestamp != null ? formatDateTimeWithSeconds(timestamp) : "–"));
 	}
 
 	void activateCategories(boolean showRules) {
@@ -1333,6 +1346,8 @@ public class GBankingGui extends Application implements BaseGui {
 		root = null;
 		statusLabel = null;
 		dataTimestampLabel = null;
+		initialCommittedAt = null;
+		dataTimestampInitialized = false;
 		updateProgressBar = null;
 		updateProgressLabel = null;
 		applicationUpdateCoordinator = null;

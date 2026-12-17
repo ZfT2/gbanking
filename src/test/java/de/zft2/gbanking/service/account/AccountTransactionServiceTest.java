@@ -13,6 +13,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneId;
 import java.util.Collection;
@@ -61,6 +62,7 @@ import de.zft2.gbanking.db.dao.ImportHistory;
 import de.zft2.gbanking.db.dao.Institute;
 import de.zft2.gbanking.db.dao.Recipient;
 import de.zft2.gbanking.db.DBController;
+import de.zft2.gbanking.db.DBControllerTestUtil;
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.rebooking.DetectedRebookingPair;
 import de.zft2.gbanking.rebooking.MissingRebookingCreationSummary;
@@ -835,6 +837,45 @@ class AccountTransactionServiceTest {
 	private BankAccount createAccount(String iban, String number) {
 		BankAccount account = TestDataFactory.createImportedAccount(iban, number);
 		return dbController.insertOrUpdate(account);
+	}
+
+	@Test
+	void emptySuccessfulRetrievalShouldPersistTimestampAcrossFailuresAndDatabaseReopening() {
+		AccountTransactionService service = new AccountTransactionService();
+		BankAccount account = createAccount("DE12345678901234567890", "Source");
+		assertNull(AccountTransactionService.getLastSuccessfulRetrievalAt());
+		LocalDateTime before = LocalDateTime.now();
+		AccountTransactionRetrievalResult result = service.persistExternalAccountData(account, null, List.of());
+		assertTrue(result.successful());
+		assertEquals(0, result.newBookingCount());
+		LocalDateTime retrievedAt = AccountTransactionService.getLastSuccessfulRetrievalAt();
+		assertNotNull(retrievedAt);
+		assertTrue(!retrievedAt.isBefore(before) && !retrievedAt.isAfter(LocalDateTime.now()));
+		for (AccountTransactionRetrievalResult failed : List.of(AccountTransactionRetrievalResult.failure(),
+				AccountTransactionRetrievalResult.wrongPinFailure(), AccountTransactionRetrievalResult.cancelled("Cancelled"))) {
+			service.persistExternalRetrievalStatus(account, failed);
+			assertEquals(retrievedAt, AccountTransactionService.getLastSuccessfulRetrievalAt());
+		}
+		DBControllerTestUtil.closeAndNullifyConnection();
+		database.controller();
+		assertEquals(retrievedAt, AccountTransactionService.getLastSuccessfulRetrievalAt());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void rolledBackRetrievalShouldNotReplaceLastSuccessfulTimestamp(boolean hasPreviousRetrieval) {
+		AccountTransactionService service = new AccountTransactionService();
+		BankAccount account = createAccount("DE12345678901234567890", "Source");
+		if (hasPreviousRetrieval) {
+			service.persistExternalAccountData(account, null, List.of());
+		}
+		LocalDateTime previous = AccountTransactionService.getLastSuccessfulRetrievalAt();
+		assertThrows(GBankingException.class, () -> dbController.executeInTransaction(() -> {
+			service.persistExternalAccountData(account, null, List.of());
+			assertNotNull(AccountTransactionService.getLastSuccessfulRetrievalAt());
+			throw new GBankingException("Rollback after retrieval");
+		}));
+		assertEquals(previous, AccountTransactionService.getLastSuccessfulRetrievalAt());
 	}
 
 	@ParameterizedTest

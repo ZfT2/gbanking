@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -49,6 +50,7 @@ import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.Recipient;
 import de.zft2.gbanking.db.dao.enu.BookingType;
 import de.zft2.gbanking.db.dao.enu.Currency;
+import de.zft2.gbanking.db.dao.enu.DataType;
 import de.zft2.gbanking.db.dao.enu.BankAccessType;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.enablebanking.EnablebankingAccountTransactionService;
@@ -72,6 +74,8 @@ import de.zft2.gbanking.service.account.BookingDuplicateChecker.Candidates;
 import de.zft2.gbanking.service.booking.AutoRebookingService;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
 import de.zft2.gbanking.service.stock.StockSettlementLinkService;
+import de.zft2.gbanking.service.settings.SettingDefinition;
+import de.zft2.gbanking.service.settings.SettingsStore;
 
 public class AccountTransactionService extends AbstractDbService {
 
@@ -90,6 +94,10 @@ public class AccountTransactionService extends AbstractDbService {
 	private static final String ERROR_RETRIEVAL_FAILED = "ERROR_ACCOUNT_TRANSACTION_RETRIEVAL_FAILED";
 	private static final int BOOKING_RETRIEVAL_OVERLAP_DAYS = 1;
 	private static final int MAX_RETRIEVAL_ERROR_LENGTH = 1000;
+	private static final String SETTING_LAST_SUCCESSFUL_RETRIEVAL = "accounttransaction.last.successful.retrieval";
+	private static final SettingDefinition LAST_SUCCESSFUL_RETRIEVAL = new SettingDefinition(
+			SETTING_LAST_SUCCESSFUL_RETRIEVAL, "", DataType.STRING, false, false,
+			"Last successfully persisted account transaction retrieval");
 
 	private final GBankingLoggingHandler logHandler;
 	private final HbciSessionRunner hbciSessionRunner;
@@ -107,6 +115,19 @@ public class AccountTransactionService extends AbstractDbService {
 
 	public boolean retrieveAccountTransactions(BankAccount bankAccount, char[] pin) {
 		return retrieveAccountTransactionsWithResult(bankAccount, pin).successful();
+	}
+
+	public static LocalDateTime getLastSuccessfulRetrievalAt() {
+		String value = SettingsStore.current().getString(SETTING_LAST_SUCCESSFUL_RETRIEVAL, "");
+		if (value.isBlank()) {
+			return null;
+		}
+		try {
+			return LocalDateTime.parse(value);
+		} catch (DateTimeParseException exception) {
+			log.warn("Invalid stored timestamp for last successful account transaction retrieval", exception);
+			return null;
+		}
 	}
 
 	public AccountTransactionRetrievalResult retrieveAccountTransactionsWithResult(BankAccount bankAccount, char[] pin) {
@@ -262,6 +283,7 @@ public class AccountTransactionService extends AbstractDbService {
 			AccountTransactionRetrievalResult result = AccountTransactionRetrievalResult.success(newBookingCount, pendingBookingCount)
 					.withAutoRebookingResult(saved.rules()).withCancellationProtection(saved.cancellationProtection());
 			persistRetrievalStatus(bankAccount, result);
+			SettingsStore.current().save(LAST_SUCCESSFUL_RETRIEVAL, LocalDateTime.now().toString());
 			log.info("Processed {} account transaction result for account id {}, new={}, prenotified={}, success=true", providerName,
 					bankAccount.getId(), newBookingCount, pendingBookingCount);
 			return result;
