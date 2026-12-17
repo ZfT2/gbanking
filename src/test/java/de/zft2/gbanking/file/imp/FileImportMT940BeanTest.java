@@ -2,18 +2,25 @@ package de.zft2.gbanking.file.imp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.hbci4java.HBCI4JavaClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.kapott.hbci.callback.HBCICallbackConsole;
+import org.kapott.hbci.manager.HBCIUtils;
 
 import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.TestDatabaseExtension;
@@ -32,8 +39,9 @@ class FileImportMT940BeanTest {
 
 	private final DBController dbController = database.controller();
 
-	@Test
-	void technicalReversalShouldBeMarkedWithoutPatternOrOriginal() throws Exception {
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void technicalReversalShouldBeMarkedWithoutPatternOrOriginal(boolean initializedParser) throws Exception {
 		BankAccount account = createAccount("MT940 Konto", "DE11111111111111111111", "11111111");
 		Path file = writeMt940("""
 				:20:GBANKING
@@ -45,7 +53,17 @@ class FileImportMT940BeanTest {
 				:62F:C260410EUR123,45
 				-
 				""");
-		new FileImportMT940Bean(null, account).importFileToDatabase(file.toString());
+		HBCI4JavaClient previous = HBCI4JavaClient.getCurrent(false);
+		HBCI4JavaClient parser = initializedParser
+				? HBCIUtils.initThread(new Properties(), new HBCICallbackConsole()) : previous;
+		try {
+			new FileImportMT940Bean(null, account).importFileToDatabase(file.toString());
+			assertSame(parser, HBCI4JavaClient.getCurrent(false));
+		} finally {
+			if (initializedParser && previous == null) {
+				HBCIUtils.doneThread();
+			}
+		}
 		Booking booking = dbController.getAllByParentFull(Booking.class, account.getId()).get(0);
 		assertEquals(Boolean.TRUE, booking.getAdditionalDetails().getStorno());
 		assertEquals(BookingType.CANCEL, booking.getBookingType());

@@ -16,12 +16,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
+import org.hbci4java.HBCI4JavaClient;
 import org.kapott.hbci.GV_Result.GVRKUms;
 import org.kapott.hbci.GV_Result.GVRKUms.BTag;
 import org.kapott.hbci.GV_Result.GVRKUms.UmsLine;
 import org.kapott.hbci.callback.HBCICallbackConsole;
 import org.kapott.hbci.manager.HBCIUtils;
-import org.kapott.hbci.manager.HBCIUtilsInternal;
 import org.kapott.hbci.structures.Konto;
 import org.kapott.hbci.structures.Value;
 
@@ -78,7 +78,7 @@ public class FileImportMT940Bean extends AbstractBookingImportBean {
 	}
 
 	private boolean ensureHbciParserInitialized() {
-		if (HBCIUtilsInternal.locMsgs == null || HBCIUtilsInternal.locMsgs.get(Thread.currentThread().getThreadGroup()) == null) {
+		if (HBCI4JavaClient.getCurrent(false) == null) {
 			HBCIUtils.initThread(new Properties(), new HBCICallbackConsole());
 			return true;
 		}
