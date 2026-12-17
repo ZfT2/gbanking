@@ -514,32 +514,43 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "BBAN, , 123456", "OTHR, , ", ", , ", "BBAN, 654321, 654321" })
-	void shouldMapOnlyNestedBbanAsAccountNumberFallback(String scheme, String flatNumber, String expectedNumber) {
+	@CsvSource({ "CRDT, other, BBAN, 123456, , 123456,",
+			"CRDT, other, OTHR, 123456, , ,", "CRDT, other, , 123456, , ,",
+			"CRDT, bban, BBAN, 654321, , 654321,",
+			"DBIT, bban, , DE89370400440532013000, , , DE89370400440532013000",
+			"CRDT, identification, , DE89370400440532013000, , , DE89370400440532013000",
+			"DBIT, other, BBAN, 'de89 3704 0044 0532 0130 00', , , DE89370400440532013000",
+			"CRDT, other, BBAN, DE89370400440532013000, DE02120300000000202051, , DE02120300000000202051",
+			"DBIT, bban, , 123456, DE89370400440532013000, 123456, DE89370400440532013000" })
+	void shouldMapCounterpartyAccountIdentifiersToTheirCorrectFields(String indicator, String field, String scheme,
+			String number, String explicitIban, String expectedNumber, String expectedIban) {
 		BankAccount account = createAccount(createAccess(), ACCOUNT_UID);
-		Map<String, Object> credit = transaction("BOOK", "CRDT", "10.00", "deposit");
+		Map<String, Object> payment = transaction("BOOK", indicator, "10.00", "payment");
 		Map<String, Object> other = new HashMap<>();
 		other.put("scheme_name", scheme);
-		other.put("identification", "123456");
-		Map<String, Object> debtorAccount = new HashMap<>();
-		debtorAccount.put("other", other);
-		debtorAccount.put("bban", flatNumber);
-		credit.put("debtor_account", debtorAccount);
-		credit.put("remittance_information", List.of("Deposit details", "Von Depositor"));
-		var mapped = service.mapTransactions(account, List.of(credit), null);
+		other.put("identification", "other".equals(field) ? number : "123456");
+		Map<String, Object> counterpartyAccount = new HashMap<>();
+		counterpartyAccount.put("other", other);
+		counterpartyAccount.put("iban", explicitIban);
+		if (!"other".equals(field)) {
+			counterpartyAccount.put(field, number);
+		}
+		payment.put(("DBIT".equals(indicator) ? "creditor" : "debtor") + "_account", counterpartyAccount);
+		payment.put("remittance_information", List.of("Payment details", "Counterparty details"));
+		var mapped = service.mapTransactions(account, List.of(payment), null);
 
 		new AccountTransactionService().persistExternalAccountSnapshot(
 				account, Optional.empty(), mapped.booked(), Optional.empty(), "ENABLEBANKING");
 
 		Booking reloaded = dbController.getAllByParentFull(Booking.class, account.getId()).get(0);
-		assertEquals("Deposit details\nVon Depositor", reloaded.getPurpose());
-		if (expectedNumber == null) {
+		assertEquals("Payment details\nCounterparty details", reloaded.getPurpose());
+		if (expectedNumber == null && expectedIban == null) {
 			assertNull(reloaded.getRecipient());
 		} else {
 			assertNotNull(reloaded.getRecipient());
 			assertEquals(expectedNumber, reloaded.getRecipient().getAccountNumber());
 			assertNull(reloaded.getRecipient().getName());
-			assertNull(reloaded.getRecipient().getIban());
+			assertEquals(expectedIban, reloaded.getRecipient().getIban());
 		}
 	}
 

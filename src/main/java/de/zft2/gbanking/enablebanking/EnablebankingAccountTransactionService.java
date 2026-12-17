@@ -49,6 +49,7 @@ import de.zft2.gbanking.service.account.AccountTransactionRetrievalResult;
 import de.zft2.gbanking.service.account.AccountTransactionService;
 import de.zft2.gbanking.service.account.PendingBookingSnapshot;
 import de.zft2.gbanking.util.Hashes;
+import de.zft2.gbanking.util.IbanStructure;
 
 public class EnablebankingAccountTransactionService extends AbstractDbService {
 
@@ -500,6 +501,11 @@ public class EnablebankingAccountTransactionService extends AbstractDbService {
 		Map<String, Object> other = object(account.get("other"));
 		if (number == null && "BBAN".equals(firstText(other, "scheme_name"))) {
 			number = firstText(other, "identification");
+		}
+		String numberIban = IbanStructure.normalizeIban(number);
+		if (numberIban != null) {
+			iban = iban != null ? iban : numberIban;
+			number = null;
 		}
 		String bic = firstText(agent, "bic_fi", "bic");
 		if (name == null && iban == null && number == null) {
