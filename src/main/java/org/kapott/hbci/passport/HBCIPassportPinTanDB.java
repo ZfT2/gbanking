@@ -154,6 +154,8 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 	public String getCurrentTANMethod(boolean recheck) {
 		if (!readerFallback) {
 			String code = super.getCurrentTANMethod(recheck);
+			// hbci4j can return a bootstrap method without updating its cached selection.
+			setCurrentTANMethod(code);
 			checkSelectedReader(code);
 			if (!readerFallback) {
 				return code;

@@ -35,6 +35,7 @@ import org.kapott.hbci.dialog.DialogContext;
 import org.kapott.hbci.dialog.HBCIDialogSync;
 import org.kapott.hbci.dialog.HBCIDialogSync.Mode;
 import org.kapott.hbci.exceptions.HBCI_Exception;
+import org.kapott.hbci.manager.Feature;
 import org.kapott.hbci.manager.HBCIKernelImpl;
 import org.kapott.hbci.manager.HBCIUser;
 import org.kapott.hbci.manager.HBCIUtils;
@@ -287,6 +288,37 @@ class HBCIPassportPinTanDBTest {
 		}
 	}
 
+	@Test
+	void bootstrapShouldUseRecheckedMethodForSigningAndThenSelectAuthorizedMethod() {
+		BankAccess access = TestDataFactory.createSampleBankAccess("12345673");
+		access.getFints().setTanProcedure(TanProcedure.APP_TAN);
+		access.getFints().setAllowedTwostepMechanisms(List.of());
+		Properties bpd = new Properties();
+		bpd.setProperty("BPA.version", "0");
+		access.getFints().setBpd(bpd);
+		HBCIPassportPinTanDB passport = new HBCIPassportPinTanDB(access);
+		try {
+			assertEquals("907", passport.getCurrentTANMethod(false));
+			assertTrue(passport.isSupported());
+			assertEquals("999", passport.getCurrentTANMethod(false));
+			assertEquals("999", passport.getSigFunction());
+			assertEquals("1", passport.getProfileVersion());
+
+			Properties bankParameters = new Properties();
+			String prefix = "Params_1.TAN2StepPar6.ParTAN2Step.TAN2StepParams_1.";
+			bankParameters.setProperty(prefix + "secfunc", "931");
+			bankParameters.setProperty(prefix + "name", "pushTAN");
+			passport.setBPD(bankParameters);
+			passport.setAllowedTwostepMechanisms(List.of("931"));
+			assertTrue(passport.isSupported());
+			assertEquals("931", passport.getCurrentTANMethod(false));
+			assertEquals("931", passport.getSigFunction());
+			assertEquals("2", passport.getProfileVersion());
+		} finally {
+			passport.close();
+		}
+	}
+
 	@ParameterizedTest
 	@CsvSource({ "946,,false", "907;944;946,,true", "907;944;946,APP_SECUREGO,false" })
 	void initialTanSelectionShouldUseAuthorizedMethodsAndPreserveExplicitChoice(String authorizedCodes,
@@ -326,6 +358,8 @@ class HBCIPassportPinTanDBTest {
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
 	void synchronizationShouldRequestSmsTanAndRespectCancellation(boolean cancelled) {
+		// Exercise the bank flow that requests SCA during synchronization.
+		Feature.INIT_FLIP_USER_INST.setEnabled(false);
 		BankAccess access = TestDataFactory.createSampleBankAccess("12345670");
 		access.getFints().setSysId("0");
 		access.getFints().setTanProcedure(TanProcedure.M_TAN);
@@ -376,6 +410,9 @@ class HBCIPassportPinTanDBTest {
 	private HBCIMsgStatus synchronizationResponse() {
 		Properties data = new Properties();
 		data.setProperty("RetGlob.RetVal.code", "3060");
+		data.setProperty("RetSeg.SegHead.ref", "4");
+		data.setProperty("RetSeg.RetVal.code", "3920");
+		data.setProperty("RetSeg.RetVal.parm", "901");
 		data.setProperty("SyncRes.sysid", "new-system-id");
 		data.setProperty("BPD.BPA.version", "27");
 		data.setProperty("UPD.UPA.version", "42");
