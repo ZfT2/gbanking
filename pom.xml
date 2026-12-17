@@ -58,7 +58,7 @@
 		<log4j.version>2.26.1</log4j.version>
 		<sqlitejdbc.version>3.54.1.0</sqlitejdbc.version>
 		<commonscsv.version>1.14.1</commonscsv.version>
-		<hbci4j.version>4.1.12</hbci4j.version>
+		<hbci4j.version>4.1.18</hbci4j.version>
 
 		<fp3xmlextract.version>0.7.9</fp3xmlextract.version>
 		<bookingcore.version>0.2.6</bookingcore.version>
@@ -71,8 +71,8 @@
 		<maven.jar.plugin.version>3.5.1</maven.jar.plugin.version>
 		<maven.assembly.plugin.version>3.8.0</maven.assembly.plugin.version>
 		<maven.resources.plugin.version>3.5.0</maven.resources.plugin.version>
-		<maven.surefire.plugin.version>3.6.1</maven.surefire.plugin.version>
-		<maven.enforcer.plugin.version>3.6.3</maven.enforcer.plugin.version>
+		<maven.surefire.plugin.version>3.7.0</maven.surefire.plugin.version>
+		<maven.enforcer.plugin.version>3.7.0</maven.enforcer.plugin.version>
 
 		<project.build.outputTimestamp>${maven.build.timestamp}</project.build.outputTimestamp>
 
@@ -332,7 +332,7 @@
 			<plugin>
 				<groupId>org.codehaus.mojo</groupId>
 				<artifactId>versions-maven-plugin</artifactId>
-				<version>2.23.0</version>
+				<version>2.26.0</version>
 				<configuration>
 					<showNewestPerSegment>false</showNewestPerSegment>
 					<allowMajorUpdates>false</allowMajorUpdates>
