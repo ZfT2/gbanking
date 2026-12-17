@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingAdditionalDetails;
@@ -24,6 +25,9 @@ import de.zft2.gbanking.service.account.BookingDuplicateChecker.Candidates;
 class BookingDuplicateCheckerTest {
 
 	private static final LocalDate BOOKING_DATE = LocalDate.of(2026, Month.JUNE, 1);
+	private static final String PURPOSE_CORE = "Einzahlung 01 BankNorwegian Spar32";
+	private static final String IMPORT_PURPOSE = PURPOSE_CORE + " SecureGo plus IBAN: NO1234567816618 BIC: NORWNOK1XXX";
+	private static final String RECIPIENT_IBAN = "NO1234567816618";
 
 	private final BookingDuplicateChecker checker = new BookingDuplicateChecker();
 
@@ -176,8 +180,80 @@ class BookingDuplicateCheckerTest {
 		assertFalse(isDuplicate(onlineBooking, List.of(manualBooking), List.of()));
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "IMPORT,Von Max,false", "IMPORT_NEW,An Bank,false",
+			"IMPORT_INITIAL,von Max,true", "IMPORT_INITIAL_NEW,an Bank,true" })
+	void shouldMatchEnablebankingCoreAgainstImport(Source source, String suffix, boolean reverse) {
+		Booking online = createEnablebankingBooking(PURPOSE_CORE + "\r\n" + suffix);
+		online.setSource(reverse ? Source.ONLINE : Source.ONLINE_NEW);
+		Booking imported = createBooking(source, IMPORT_PURPOSE);
+		imported.setRecipient(createRecipient(RECIPIENT_IBAN));
+		Booking incoming = reverse ? imported : online;
+		Booking existing = reverse ? online : imported;
+		assertTrue(isDuplicate(incoming, List.of(existing), List.of()));
+		online.getRecipient().setName("Different payer");
+		assertFalse(isDuplicate(incoming, List.of(existing), List.of()));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Other purpose\nVon Max", "Einzahlung 01 BankNorwegian Spar3\nVon Max",
+			PURPOSE_CORE + "\nDetails", PURPOSE_CORE + "\nVon", PURPOSE_CORE + "\nVonage Max",
+			PURPOSE_CORE + "\nVon Max\nRechnung 42" })
+	void shouldNotDiscardOtherPurposeDetails(String purpose) {
+		Booking imported = createBooking(Source.IMPORT, IMPORT_PURPOSE);
+		imported.setRecipient(createRecipient(RECIPIENT_IBAN));
+		assertFalse(isDuplicate(createEnablebankingBooking(purpose), List.of(imported), List.of()));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "OTHER:ref,IMPORT,NO1234567816618", "ENABLEBANKING:ref,MANUELL,NO1234567816618",
+			"ENABLEBANKING:ref,ONLINE,NO1234567816618", "ENABLEBANKING:ref,IMPORT,",
+			"ENABLEBANKING:ref,IMPORT,NO9999999999999" })
+	void shouldRequireEnablebankingImportPairAndSameIban(String reference, Source source, String iban) {
+		Booking online = createEnablebankingBooking(PURPOSE_CORE + "\nVon Max");
+		setInstituteReference(online, reference);
+		Booking existing = createBooking(source, IMPORT_PURPOSE);
+		existing.setRecipient(createRecipient(iban));
+		assertFalse(isDuplicate(online, List.of(existing), List.of()));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "1,false,false", "2,false,false", "1,true,false", "2,true,false",
+			"1,false,true", "2,false,true" })
+	void shouldPreserveMultiplicityAcrossDifferentEnablebankingDetails(int storedCount,
+			boolean fullPurposeFirst, boolean fullPurposeSecond) {
+		Booking first = createEnablebankingBooking(fullPurposeFirst ? IMPORT_PURPOSE : PURPOSE_CORE + "\nVon Max");
+		Booking second = createEnablebankingBooking(fullPurposeSecond ? IMPORT_PURPOSE : PURPOSE_CORE + "\nVon Maria");
+		setInstituteReference(second, "ENABLEBANKING:second");
+		Booking imported = createBooking(Source.IMPORT, IMPORT_PURPOSE);
+		imported.setRecipient(createRecipient(RECIPIENT_IBAN));
+		Booking anotherImport = createBooking(Source.IMPORT, IMPORT_PURPOSE);
+		anotherImport.setRecipient(createRecipient(RECIPIENT_IBAN));
+		List<Booking> stored = storedCount == 1 ? List.of(imported) : List.of(imported, anotherImport);
+
+		assertTrue(isDuplicate(first, stored, List.of()));
+		assertEquals(storedCount == 2, isDuplicate(second, stored, List.of(first)));
+		if (storedCount == 1) {
+			assertTrue(isDuplicate(first, List.of(imported, second), List.of(second)));
+		}
+	}
+
+	private static Booking createEnablebankingBooking(String purpose) {
+		Booking online = createBooking(Source.ONLINE_NEW, purpose);
+		setInstituteReference(online, "ENABLEBANKING:first");
+		online.setRecipient(createRecipient(RECIPIENT_IBAN));
+		online.getRecipient().setName(null);
+		return online;
+	}
+
 	private boolean isDuplicate(Booking newBooking, List<Booking> existingBookings, List<Booking> processedBookings) {
-		return checker.isDuplicate(newBooking, new Candidates(existingBookings), new Candidates(processedBookings));
+		Candidates existing = new Candidates(existingBookings);
+		Candidates processed = new Candidates(List.of());
+		for (Booking booking : processedBookings) {
+			checker.findDuplicate(booking, existing, processed);
+			processed.add(booking);
+		}
+		return checker.isDuplicate(newBooking, existing, processed);
 	}
 
 	private static Booking createBooking(Source source, String purpose) {

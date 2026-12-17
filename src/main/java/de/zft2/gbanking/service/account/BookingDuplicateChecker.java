@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,6 +26,8 @@ public final class BookingDuplicateChecker {
 
 	private static final Set<Source> IMPORT_ONLINE_SOURCES = EnumSet.of(Source.ONLINE, Source.ONLINE_NEW, Source.IMPORT,
 			Source.IMPORT_NEW, Source.IMPORT_INITIAL, Source.IMPORT_INITIAL_NEW);
+	private static final Set<Source> IMPORT_SOURCES = EnumSet.of(Source.IMPORT, Source.IMPORT_NEW,
+			Source.IMPORT_INITIAL, Source.IMPORT_INITIAL_NEW);
 	private static final Set<Source> MANUAL_SOURCES = EnumSet.of(Source.MANUELL, Source.MANUELL_NEW,
 			Source.REBOOKING, Source.REBOOKING_NEW, Source.SPLIT_RULE, Source.SPLIT_RULE_NEW);
 	private static final Pattern MONEYPLEX_REFERENCE_VERSION_SUFFIX = Pattern.compile("[ \\t]{2,}V\\d{5}$",
@@ -32,6 +36,7 @@ public final class BookingDuplicateChecker {
 	private static final Pattern MONEYPLEX_PURPOSE_LINE_SUFFIX = Pattern.compile("(?:[ \\t]{2,}|\\A)V\\d{5}$",
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern WHITESPACE_RUN = Pattern.compile("\\s+");
+	private static final Pattern ENABLEBANKING_PARTY_LINE = Pattern.compile("(?:Von|An)\\s+\\S.*", Pattern.CASE_INSENSITIVE);
 	private static final String NORMALIZED_PURPOSE_SEPARATOR = " ";
 
 	boolean isDuplicate(Booking newBooking, Candidates existingBookings, Candidates processedIncomingBookings) {
@@ -44,13 +49,18 @@ public final class BookingDuplicateChecker {
 		}
 		List<Booking> existing = existingBookings.withSameAmount(newBooking);
 		List<Booking> processed = processedIncomingBookings.withSameAmount(newBooking);
-		Booking stableReferenceMatch = findStableReferenceMatch(newBooking, existing);
-		if (stableReferenceMatch != null) {
-			return stableReferenceMatch;
+		Booking match = findStableReferenceMatch(newBooking, existing);
+		if (match == null) {
+			match = findStableReferenceMatch(newBooking, processed);
 		}
-		stableReferenceMatch = findStableReferenceMatch(newBooking, processed);
-		return stableReferenceMatch != null ? stableReferenceMatch
-				: findFingerprintMatch(newBooking, existing, countFingerprintMatches(newBooking, processed));
+		if (match == null) {
+			match = findFingerprintMatch(newBooking, existing, countFingerprintMatches(newBooking, processed),
+					processedIncomingBookings.matchedBookings);
+		}
+		if (match != null) {
+			processedIncomingBookings.matchedBookings.add(match);
+		}
+		return match;
 	}
 
 	public List<Booking> findPotentialDuplicates(Booking incoming, Candidates existingBookings) {
@@ -102,10 +112,15 @@ public final class BookingDuplicateChecker {
 		return count;
 	}
 
-	private Booking findFingerprintMatch(Booking newBooking, Collection<Booking> existingBookings, int matchesToSkip) {
+	private Booking findFingerprintMatch(Booking newBooking, Collection<Booking> existingBookings, int matchesToSkip,
+			Set<Booking> matchedBookings) {
 		for (Booking existingBooking : existingBookings) {
 			if (hasFingerprintDuplicateMatch(newBooking, existingBooking)) {
-				if (matchesToSkip == 0) {
+				boolean enablebankingImportPair = isEnablebankingImportPair(newBooking, existingBooking);
+				if (enablebankingImportPair && matchedBookings.contains(existingBooking)) {
+					continue;
+				}
+				if (enablebankingImportPair || matchesToSkip == 0) {
 					return existingBooking;
 				}
 				matchesToSkip--;
@@ -139,8 +154,36 @@ public final class BookingDuplicateChecker {
 	private static BiPredicate<String, String> purposeComparator(Booking newBooking, Booking existingBooking) {
 		boolean bothImportOrOnline = IMPORT_ONLINE_SOURCES.contains(newBooking.getSource())
 				&& IMPORT_ONLINE_SOURCES.contains(existingBooking.getSource());
-		return bothImportOrOnline ? BookingDuplicateChecker::hasSamePurposeIncludingDetails
+		return bothImportOrOnline ? (left, right) -> hasSamePurposeIncludingDetails(left, right)
+				|| hasEnablebankingPurposeCore(newBooking, existingBooking)
 				: BookingDuplicateChecker::hasEqualPurpose;
+	}
+
+	private static boolean hasEnablebankingPurposeCore(Booking left, Booking right) {
+		if (!isEnablebankingImportPair(left, right) || left.getRecipient() == null || right.getRecipient() == null
+				|| !sameNonBlankText(left.getRecipient().getIban(), right.getRecipient().getIban())) {
+			return false;
+		}
+		Booking online = isEnablebankingOnline(left) ? left : right;
+		Booking imported = online == left ? right : left;
+		String purpose = normalizeText(online.getPurpose());
+		if (purpose == null) {
+			return false;
+		}
+		List<String> lines = purpose.lines().map(line -> line.trim()).filter(line -> !line.isEmpty()).toList();
+		return lines.size() == 2 && ENABLEBANKING_PARTY_LINE.matcher(lines.get(1)).matches()
+				&& hasSamePurposeIncludingDetails(lines.get(0), imported.getPurpose());
+	}
+
+	private static boolean isEnablebankingImportPair(Booking left, Booking right) {
+		return (isEnablebankingOnline(left) && IMPORT_SOURCES.contains(right.getSource()))
+				|| (isEnablebankingOnline(right) && IMPORT_SOURCES.contains(left.getSource()));
+	}
+
+	private static boolean isEnablebankingOnline(Booking booking) {
+		String reference = getInstituteReference(booking);
+		return (booking.getSource() == Source.ONLINE || booking.getSource() == Source.ONLINE_NEW)
+				&& reference != null && reference.startsWith("ENABLEBANKING:");
 	}
 
 	private boolean hasSameStableReference(Booking newBooking, Booking existingBooking) {
@@ -150,7 +193,7 @@ public final class BookingDuplicateChecker {
 						|| sameMeaningfulReference(newBooking.getSepaEndToEnd(), existingBooking.getSepaEndToEnd()));
 	}
 
-	private String getInstituteReference(Booking booking) {
+	private static String getInstituteReference(Booking booking) {
 		BookingAdditionalDetails details = booking.getAdditionalDetails();
 		return details != null ? details.getInstref() : null;
 	}
@@ -312,7 +355,7 @@ public final class BookingDuplicateChecker {
 		return index < 0 || index >= text.length() || !Character.isLetterOrDigit(text.charAt(index));
 	}
 
-	private boolean sameNonBlankText(String left, String right) {
+	private static boolean sameNonBlankText(String left, String right) {
 		String normalizedLeft = normalizeText(left);
 		String normalizedRight = normalizeText(right);
 		return normalizedLeft != null && normalizedLeft.equalsIgnoreCase(normalizedRight);
@@ -364,6 +407,8 @@ public final class BookingDuplicateChecker {
 	public static final class Candidates {
 		// compareTo based keys, so a missing amount and 0.00 share a group like in Amounts.sameRoundedAmount
 		private final Map<BigDecimal, List<Booking>> bookingsByAmount = new TreeMap<>();
+		// Batch-local identity tracking also covers matches with different Von/An lines.
+		private final Set<Booking> matchedBookings = Collections.newSetFromMap(new IdentityHashMap<>());
 		private int size;
 
 		public Candidates(Collection<Booking> bookings) {

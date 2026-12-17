@@ -913,6 +913,39 @@ class AccountTransactionServiceTest {
 		assertEquals(2, dbController.getAll(Booking.class).size());
 	}
 
+	@ParameterizedTest
+	@ValueSource(ints = { 1, 2 })
+	void enablebankingCoreMatchingShouldPreserveImportedDetailsAndAdditionalPayments(int importedCount) {
+		BankAccount account = createAccount("DE12345678901234567890", "Source");
+		String core = "Einzahlung 01 BankNorwegian Spar32";
+		String purpose = core + " SecureGo plus IBAN: NO1234567816618 BIC: NORWNOK1XXX";
+		Recipient recipient = dbController.insertOrUpdate(createRecipient("Max", "NO1234567816618", "NORWNOK1XXX", null, null));
+		for (int index = 0; index < importedCount; index++) {
+			Booking imported = createBooking(account, purpose, BigDecimal.TEN, Source.IMPORT);
+			imported.setRecipientId(recipient.getId());
+			dbController.insertOrUpdate(imported);
+		}
+		List<Booking> incoming = List.of(
+				createBooking(account, core + "\nVon Max", BigDecimal.TEN, Source.ONLINE_NEW),
+				createBooking(account, core + "\nVon Maria", BigDecimal.TEN, Source.ONLINE_NEW));
+		for (Booking booking : incoming) {
+			booking.setRecipient(createRecipient(null, recipient.getIban(), null, null, null));
+			BookingAdditionalDetails details = new BookingAdditionalDetails();
+			details.setInstref("ENABLEBANKING:" + booking.getPurpose());
+			booking.setAdditionalDetails(details);
+			booking.addExternalReference("ENABLEBANKING", "ENTRY_REFERENCE", booking.getPurpose());
+		}
+		AccountTransactionService service = new AccountTransactionService();
+		assertEquals(2 - importedCount, service.persistExternalAccountData(account, null, incoming).newBookingCount());
+		assertEquals(0, service.persistExternalAccountData(account, null, List.of(incoming.get(1), incoming.get(0))).newBookingCount());
+		List<Booking> stored = dbController.getAllByParentFull(Booking.class, account.getId());
+		assertEquals(2, stored.size());
+		Booking imported = stored.stream().filter(booking -> booking.getSource() == Source.IMPORT).findFirst().orElseThrow();
+		assertEquals(purpose, imported.getPurpose());
+		assertEquals(recipient.getId(), imported.getRecipientId());
+		assertEquals("NORWNOK1XXX", imported.getRecipient().getBic());
+	}
+
 	private static Booking createBooking(BankAccount account, String purpose, BigDecimal amount, Source source) {
 		Booking booking = new Booking();
 		booking.setAccountId(account.getId());
