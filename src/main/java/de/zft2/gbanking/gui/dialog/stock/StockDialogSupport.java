@@ -1,13 +1,17 @@
 package de.zft2.gbanking.gui.dialog.stock;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Arrays;
+import java.util.function.Supplier;
 
 import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.StockTransactionType;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
+import de.zft2.gbanking.service.stock.StockNumericValues;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ComboBox;
@@ -35,7 +39,10 @@ final class StockDialogSupport {
 	}
 
 	static BigDecimal parseOptionalDecimal(TextField field, String fieldName) {
-		String value = field.getText();
+		return parseDecimal(field.getText(), fieldName);
+	}
+
+	private static BigDecimal parseDecimal(String value, String fieldName) {
 		if (value == null || value.isBlank()) {
 			return null;
 		}
@@ -44,6 +51,37 @@ final class StockDialogSupport {
 		} catch (NumberFormatException exception) {
 			throw new GBankingException(fieldName + " ist keine gültige Zahl", exception);
 		}
+	}
+
+	static InputRules.Rule scaledRule(int scale, boolean positive) {
+		return numberRule(() -> scale, RoundingMode.UNNECESSARY, positive);
+	}
+
+	static InputRules.Rule amountRule(Supplier<Currency> currency, boolean positive) {
+		return amountRule(currency, positive, RoundingMode.HALF_UP);
+	}
+
+	static InputRules.Rule amountRule(Supplier<Currency> currency, boolean positive, RoundingMode rounding) {
+		return numberRule(() -> currency.get() != null ? currency.get().getMinorUnitDigits() : Currency.EUR.getMinorUnitDigits(),
+				rounding, positive);
+	}
+
+	private static InputRules.Rule numberRule(Supplier<Integer> scale, RoundingMode rounding, boolean positive) {
+		return new InputRules.Rule(value -> value == null ? "" : value, value -> {
+			if (value == null || value.isBlank()) {
+				return true;
+			}
+			if (!InputRules.DECIMAL.valid().test(value)) {
+				return false;
+			}
+			try {
+				BigDecimal number = parseDecimal(value, "");
+				StockNumericValues.toScaledLong(number, scale.get(), rounding);
+				return positive ? number.signum() > 0 : number.signum() >= 0;
+			} catch (ArithmeticException | GBankingException exception) {
+				return false;
+			}
+		}, "UI_VALIDATION_NUMBER");
 	}
 
 	static String formatDecimal(BigDecimal value) {

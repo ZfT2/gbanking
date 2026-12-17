@@ -12,11 +12,13 @@ import java.util.function.Function;
 
 import de.zft2.gbanking.db.dao.enu.StockCorporateActionOperation;
 import de.zft2.gbanking.db.dao.enu.StockCorporateActionType;
+import de.zft2.gbanking.db.dao.enu.StockNumericValueType;
 import de.zft2.gbanking.db.dao.stock.StockCorporateAction;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.util.FormControlUtils;
 import de.zft2.gbanking.gui.util.FormGridHelper;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.gui.util.TableColumnFactory;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.stock.StockCorporateActionService;
@@ -27,6 +29,7 @@ import de.zft2.gbanking.service.stock.StockPortfolioService.PortfolioSummary;
 import de.zft2.gbanking.service.stock.StockPortfolioService.PositionSummary;
 import de.zft2.gbanking.service.stock.StockPortfolioService.SecuritySummary;
 import de.zft2.gbanking.service.stock.StockPortfolioService.TransactionSummary;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -105,6 +108,28 @@ public final class StockCorporateActionDialog extends AbstractStockDialog {
 	}
 
 	private GridPane operationForm() {
+		InputRules.Rule positiveQuantity = StockDialogSupport.scaledRule(StockNumericValueType.QUANTITY.getScaleDigits(), true);
+		validation.add(action, "UI_STOCK_CORPORATE_ACTION", () -> action.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(operation, "UI_STOCK_CORPORATE_OPERATION", () -> operation.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(date, "UI_STOCK_FIELD_DATE", true)
+				.add(quantity, "UI_STOCK_CORPORATE_QUANTITY", StockDialogSupport.scaledRule(StockNumericValueType.QUANTITY.getScaleDigits(), false))
+				.add(quantity, "UI_STOCK_CORPORATE_QUANTITY", () -> operation.getValue() == StockCorporateActionOperation.CAPITAL_RETURN
+						|| operation.getValue() == StockCorporateActionOperation.NOMINAL_REDUCTION
+						|| !quantity.getText().isBlank(), "UI_VALIDATION_REQUIRED")
+				.add(quantity, "UI_STOCK_CORPORATE_QUANTITY", new InputRules.Rule(value -> value == null ? "" : value,
+						value -> operation.getValue() == StockCorporateActionOperation.CAPITAL_RETURN
+								|| operation.getValue() == StockCorporateActionOperation.NOMINAL_REDUCTION
+								|| positiveQuantity.valid().test(value), "UI_VALIDATION_RANGE"))
+				.add(price, "UI_STOCK_CORPORATE_PRICE", StockDialogSupport.scaledRule(StockNumericValueType.PRICE.getScaleDigits(), false))
+				.add(price, "UI_STOCK_CORPORATE_PRICE", () -> operation.getValue() == null
+						|| !operation.getValue().isCashOperation() || operation.getValue() == StockCorporateActionOperation.SUBSCRIPTION
+						|| !price.getText().isBlank(), "UI_VALIDATION_REQUIRED")
+				.add(basis, "UI_STOCK_CORPORATE_BASIS", StockDialogSupport.scaledRule(StockNumericValueType.PRICE.getScaleDigits(), false))
+				.add(fees, "UI_STOCK_FIELD_FEES", StockDialogSupport.amountRule(
+						() -> action.getValue() != null ? action.getValue().getCurrency() : portfolio.settlementCurrency(), false, RoundingMode.UNNECESSARY))
+				.add(taxes, "UI_STOCK_FIELD_TAXES", StockDialogSupport.amountRule(
+						() -> action.getValue() != null ? action.getValue().getCurrency() : portfolio.settlementCurrency(), false, RoundingMode.UNNECESSARY))
+				.add(booking, "UI_STOCK_CORPORATE_BOOKING", InputRules.INTEGER);
 		GridPane form = FormGridHelper.createDefaultGrid();
 		FormGridHelper.setEqualGrowColumns(form, 3);
 		field(form, "UI_STOCK_CORPORATE_ACTION", action, 0, 0);
@@ -154,6 +179,31 @@ public final class StockCorporateActionDialog extends AbstractStockDialog {
 		TextField newNominal = new TextField();
 		DatePicker effective = new DatePicker(LocalDate.now(ZoneId.systemDefault()));
 		DatePicker end = new DatePicker();
+		FormValidation definitionValidation = new FormValidation()
+				.add(name, "UI_STOCK_CORPORATE_NAME", InputRules.REQUIRED)
+				.add(type, "UI_STOCK_CORPORATE_TYPE", () -> type.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(underlying, "UI_STOCK_CORPORATE_UNDERLYING", () -> underlying.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(rights, "UI_STOCK_CORPORATE_RIGHTS", () -> type.getValue() != StockCorporateActionType.RIGHTS_ISSUE
+						|| rights.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(effective, "UI_STOCK_FIELD_DATE", true)
+				.add(end, "UI_STOCK_CORPORATE_END", false)
+				.add(allocationFrom, "UI_STOCK_CORPORATE_ALLOCATION_FROM", InputRules.REQUIRED)
+				.add(allocationFrom, "UI_STOCK_CORPORATE_ALLOCATION_FROM", StockDialogSupport.scaledRule(StockNumericValueType.QUANTITY.getScaleDigits(), true))
+				.add(allocationTo, "UI_STOCK_CORPORATE_ALLOCATION_TO", InputRules.REQUIRED)
+				.add(allocationTo, "UI_STOCK_CORPORATE_ALLOCATION_TO", StockDialogSupport.scaledRule(StockNumericValueType.QUANTITY.getScaleDigits(), true))
+				.add(ratioFrom, "UI_STOCK_CORPORATE_RATIO_FROM", InputRules.REQUIRED)
+				.add(ratioFrom, "UI_STOCK_CORPORATE_RATIO_FROM", StockDialogSupport.scaledRule(StockNumericValueType.QUANTITY.getScaleDigits(), true))
+				.add(ratioTo, "UI_STOCK_CORPORATE_RATIO_TO", InputRules.REQUIRED)
+				.add(ratioTo, "UI_STOCK_CORPORATE_RATIO_TO", StockDialogSupport.scaledRule(StockNumericValueType.QUANTITY.getScaleDigits(), true))
+				.add(subscription, "UI_STOCK_CORPORATE_SUBSCRIPTION_PRICE", StockDialogSupport.scaledRule(StockNumericValueType.PRICE.getScaleDigits(), false))
+				.add(subscription, "UI_STOCK_CORPORATE_SUBSCRIPTION_PRICE", () -> type.getValue() != StockCorporateActionType.RIGHTS_ISSUE
+						|| !subscription.getText().isBlank(), "UI_VALIDATION_REQUIRED")
+				.add(oldNominal, "UI_STOCK_CORPORATE_OLD_NOMINAL", StockDialogSupport.scaledRule(StockNumericValueType.PRICE.getScaleDigits(), false))
+				.add(oldNominal, "UI_STOCK_CORPORATE_OLD_NOMINAL", () -> type.getValue() != StockCorporateActionType.NOMINAL_REDUCTION
+						|| !oldNominal.getText().isBlank(), "UI_VALIDATION_REQUIRED")
+				.add(newNominal, "UI_STOCK_CORPORATE_NEW_NOMINAL", StockDialogSupport.scaledRule(StockNumericValueType.PRICE.getScaleDigits(), false))
+				.add(newNominal, "UI_STOCK_CORPORATE_NEW_NOMINAL", () -> type.getValue() != StockCorporateActionType.NOMINAL_REDUCTION
+						|| !newNominal.getText().isBlank(), "UI_VALIDATION_REQUIRED");
 		GridPane form = FormGridHelper.createDefaultGrid();
 		FormGridHelper.setEqualGrowColumns(form, 3);
 		field(form, "UI_STOCK_CORPORATE_NAME", name, 0, 0);
@@ -171,6 +221,10 @@ public final class StockCorporateActionDialog extends AbstractStockDialog {
 		field(form, "UI_STOCK_CORPORATE_OLD_NOMINAL", oldNominal, 0, 4);
 		field(form, "UI_STOCK_CORPORATE_NEW_NOMINAL", newNominal, 1, 4);
 		form.add(createButton("UI_STOCK_CORPORATE_CREATE", () -> runAction(() -> {
+			String error = definitionValidation.error();
+			if (error != null) {
+				throw new GBankingException(error);
+			}
 			if (underlying.getValue() == null) { throw new GBankingException(getText("UI_STOCK_EXCHANGE_SELECT_SECURITIES")); }
 			StockCorporateAction definition = new StockCorporateAction();
 			definition.setName(name.getText());
@@ -196,6 +250,7 @@ public final class StockCorporateActionDialog extends AbstractStockDialog {
 	}
 
 	private OperationRequest request() {
+		validateInput();
 		if (action.getValue() == null || operation.getValue() == null) { throw new GBankingException(getText("UI_STOCK_CORPORATE_SELECT_ACTION")); }
 		return new OperationRequest(action.getValue().getId(), operation.getValue(), date.getValue(),
 				decimal(quantity), decimal(price), decimal(fees), decimal(taxes), decimal(basis), integer(booking));

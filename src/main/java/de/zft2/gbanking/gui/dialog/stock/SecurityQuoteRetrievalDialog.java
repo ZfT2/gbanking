@@ -10,6 +10,7 @@ import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.stock.quote.QuoteSource;
 import de.zft2.gbanking.service.stock.quote.StockQuoteRetrievalService;
 import de.zft2.gbanking.service.stock.quote.StockQuoteRetrievalService.RetrievalResult;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.scene.control.Alert;
@@ -48,6 +49,8 @@ final class SecurityQuoteRetrievalDialog extends AbstractStockDialog {
 		providerField.setMaxWidth(Double.MAX_VALUE);
 		symbolField.setMaxWidth(Double.MAX_VALUE);
 		statusLabel.setWrapText(true);
+		validation.add(providerField, "UI_STOCK_QUOTE_PROVIDER", () -> providerField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(symbolField, "UI_STOCK_QUOTE_SYMBOL", InputRules.REQUIRED);
 
 		GridPane form = FormGridHelper.createDefaultGrid();
 		FormGridHelper.setEqualGrowColumns(form, 2);
@@ -79,6 +82,11 @@ final class SecurityQuoteRetrievalDialog extends AbstractStockDialog {
 	}
 
 	private void retrieve() {
+		String error = validation.error();
+		if (error != null) {
+			DialogWindowSupport.showAlert(dialog(), Alert.AlertType.ERROR, error);
+			return;
+		}
 		QuoteSource provider = providerField.getValue();
 		String symbol = symbolField.getText();
 		setRetrieving(true);

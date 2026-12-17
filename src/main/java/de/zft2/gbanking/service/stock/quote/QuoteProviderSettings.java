@@ -107,7 +107,7 @@ public final class QuoteProviderSettings {
 
 	private static String value(SettingsStore settings, String attribute) {
 		String value = settings.getString(attribute, "");
-		return value != null ? value.trim() : "";
+		return value != null ? value : "";
 	}
 
 	private static List<GenericQuoteFeed> readGenericFeeds() {

@@ -270,13 +270,41 @@ class AutoSplitRuleInputPanelTest {
 			try (var dialogs = mockStatic(DialogWindowSupport.class)) {
 				button(editor, "UI_BUTTON_SAVE").fire();
 				dialogs.verify(() -> DialogWindowSupport.showAlert(null, AlertType.WARNING,
-						Messages.getInstance().getFormattedMessage("ALERT_AUTO_SPLIT_UNKNOWN_GROUP", new Object[] {1, "Fee"})));
+						BaseMessages.getTextStatic("UI_LABEL_SETTING_VALUE") + ": "
+								+ BaseMessages.getTextStatic("UI_VALIDATION_FORMAT")));
 				assertTrue(database.controller().getAll(BookingRule.class).isEmpty());
 				assertEquals("Fee", value.getText());
 				value.setText("fee");
+				TextField expression = editor.lookupAll(".text-field").stream().map(node -> (TextField) node)
+						.filter(field -> "Fee (?<fee>[0-9,]+)".equals(field.getText())).findFirst().orElseThrow();
+				assertFalse(value.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("invalid-input")));
+				expression.setText("Fee ([0-9,]+)");
+				assertTrue(value.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("invalid-input")));
+				expression.setText("Fee (?<fee>[0-9,]+)");
+				assertFalse(value.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("invalid-input")));
 				button(editor, "UI_BUTTON_SAVE").fire();
 			}
 			assertEquals("fee", database.controller().getAllFull(AutoSplitRule.class).get(0).getItems().get(0).regexGroup());
+		});
+	}
+
+	@Test
+	void refreshesAmountMarkersWhenSwitchingBetweenPercentageAndFixedModes() {
+		JavaFxTestSupport.runFx(() -> {
+			AutoSplitRuleInputPanel editor = page().getRuleInputPanel();
+			AutoSplitRule template = new AutoSplitRule();
+			template.setItems(List.of(new Item(AmountType.FIXED, new BigDecimal("101"), null, null, null),
+					new Item(AmountType.REMAINDER, null, null, null, null)));
+			editor.showAssignment(template);
+			ComboBox<?> type = types(editor).get(0);
+			TextField value = assertInstanceOf(TextField.class, row(type).get(2));
+			var invalid = javafx.css.PseudoClass.getPseudoClass("invalid-input");
+			assertFalse(value.getPseudoClassStates().contains(invalid));
+			type.getSelectionModel().select(type.getItems().indexOf(AmountType.PERCENTAGE));
+			assertEquals("101", value.getText());
+			assertTrue(value.getPseudoClassStates().contains(invalid));
+			type.getSelectionModel().select(type.getItems().indexOf(AmountType.FIXED));
+			assertFalse(value.getPseudoClassStates().contains(invalid));
 		});
 	}
 

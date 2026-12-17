@@ -24,11 +24,13 @@ import de.zft2.gbanking.gui.util.DateFormatUtils;
 import de.zft2.gbanking.gui.util.DetailFormEditMode;
 import de.zft2.gbanking.gui.util.FormFields;
 import de.zft2.gbanking.gui.util.FormGridHelper;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
 import de.zft2.gbanking.gui.util.FxNodeSupport;
 import de.zft2.gbanking.gui.util.FxTableUtils;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.booking.AutoSplitService;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -99,6 +101,7 @@ public class AccountDetailPanel extends AbstractReadonlyDetailPanel {
 	private boolean creatingNewAccount;
 	private DetailFormEditMode editModeController;
 	private final DecimalFormat amountFormat = FxTableUtils.createGermanDecimalFormat();
+	private final FormValidation validation = new FormValidation();
 
 	public AccountDetailPanel(boolean fullDetails) {
 		this(fullDetails, null);
@@ -110,6 +113,17 @@ public class AccountDetailPanel extends AbstractReadonlyDetailPanel {
 		this.afterChange = afterChange;
 		configureGrid();
 		createPanel();
+		validation.add(accountNameText, "UI_LABEL_ACCOUNT_NAME", InputRules.REQUIRED)
+				.add(numberText, "UI_LABEL_ACCOUNT_NUMBER",
+						() -> InputRules.validAccountNumber(numberText.getText(), accountIbanText.getText(), blzText.getText()),
+						"UI_VALIDATION_ACCOUNT_NUMBER")
+				.add(accountIbanText, "UI_LABEL_IBAN", InputRules.IBAN)
+				.add(bicText, "UI_LABEL_BIC", InputRules.BIC)
+				.add(blzText, "UI_LABEL_BLZ", InputRules.BLZ)
+				.add(currencyText, UI_LABEL_CURRENCY, InputRules.CURRENCY)
+				.add(closedAtText, "UI_LABEL_ACCOUNT_CLOSED_AT", InputRules.DATE);
+		accountIbanText.textProperty().addListener((observable, oldValue, newValue) -> validation.refresh());
+		blzText.textProperty().addListener((observable, oldValue, newValue) -> validation.refresh());
 	}
 
 	private void configureGrid() {
@@ -343,6 +357,11 @@ public class AccountDetailPanel extends AbstractReadonlyDetailPanel {
 
 	private void saveChanges() {
 		if (!creatingNewAccount && currentAccount == null) {
+			return;
+		}
+		String error = validation.error();
+		if (error != null) {
+			DialogWindowSupport.showAlert(getOwnerWindow(), AlertType.WARNING, error);
 			return;
 		}
 

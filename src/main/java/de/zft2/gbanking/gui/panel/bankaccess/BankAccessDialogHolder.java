@@ -22,6 +22,8 @@ import de.zft2.gbanking.gui.panel.BasePanel;
 import de.zft2.gbanking.gui.panel.overview.BankAccessOverviewPanel;
 import de.zft2.gbanking.gui.util.FxTableUtils;
 import de.zft2.gbanking.gui.util.FxNodeSupport;
+import de.zft2.gbanking.gui.util.FormValidation;
+import de.zft2.gbanking.util.InputRules;
 import de.zft2.gbanking.gui.util.TableColumnFactory;
 import de.zft2.gbanking.paypal.PaypalSupport;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
@@ -117,6 +119,12 @@ final class BankAccessDialogHolder extends BasePanel {
 		PasswordField pinText = new PasswordField();
 		TextField apiUsernameText = new TextField();
 		TextField apiSignatureText = new PasswordField();
+		FormValidation validation = new FormValidation().add(bankCombo.getEditor(), "UI_LABEL_BLZ", InputRules.REQUIRED)
+				.add(userNameText, "UI_LABEL_USER", InputRules.REQUIRED).add(pinText, "UI_LABEL_PIN", InputRules.REQUIRED)
+				.add(apiUsernameText, "UI_LABEL_PAYPAL_API_USERNAME",
+						() -> !apiUsernameText.isVisible() || !apiUsernameText.getText().isBlank(), "UI_VALIDATION_REQUIRED")
+				.add(apiSignatureText, "UI_LABEL_PAYPAL_API_SIGNATURE",
+						() -> !apiSignatureText.isVisible() || !apiSignatureText.getText().isBlank(), "UI_VALIDATION_REQUIRED");
 
 		if (buttonContext == ButtonContext.BUTTON_EDIT && currentBankAccess != null) {
 			boolean paypal = PaypalSupport.isPaypal(currentBankAccess);
@@ -142,8 +150,11 @@ final class BankAccessDialogHolder extends BasePanel {
 		grid.add(apiSignatureLabel, 0, 4);
 		grid.add(apiSignatureText, 1, 4);
 
-		Runnable updateFields = () -> updateCredentialFields(bankCombo.getEditor().getText(), userLabel, pinLabel, apiUsernameLabel,
-				apiUsernameText, apiSignatureLabel, apiSignatureText);
+		Runnable updateFields = () -> {
+			updateCredentialFields(bankCombo.getEditor().getText(), userLabel, pinLabel, apiUsernameLabel,
+					apiUsernameText, apiSignatureLabel, apiSignatureText);
+			validation.refresh();
+		};
 		bankCombo.valueProperty().addListener((observable, oldValue, newValue) -> updateFields.run());
 		bankCombo.getEditor().textProperty().addListener((observable, oldValue, newValue) -> updateFields.run());
 		updateFields.run();
@@ -155,7 +166,14 @@ final class BankAccessDialogHolder extends BasePanel {
 		manualLink.visibleProperty().bind(apiUsernameText.visibleProperty().not());
 		manualLink.managedProperty().bind(manualLink.visibleProperty());
 		CredentialFields credentialFields = new CredentialFields(bankCombo, userNameText, pinText, apiUsernameText, apiSignatureText);
-		okButton.setOnAction(e -> submitBankAccess(dialog, credentialFields, okButton, cancelButton, manualLink));
+		okButton.setOnAction(e -> {
+			String error = validation.error();
+			if (error == null) {
+				submitBankAccess(dialog, credentialFields, okButton, cancelButton, manualLink);
+			} else {
+				DialogWindowSupport.showAlert(dialog, AlertType.WARNING, error);
+			}
+		});
 		manualLink.setOnAction(e -> {
 			BankAccess access = createBankAccess(credentialFields, bankCombo.getEditor().getText(), false);
 			HbciSessionRunner.clearSecret(access.getPin());

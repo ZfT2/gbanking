@@ -50,6 +50,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Control;
+import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TabPane;
@@ -75,6 +76,61 @@ class TransactionDetailPanelTest {
 	@AfterEach
 	void resetServices() {
 		ServiceRegistry.resetServices();
+	}
+
+	@Test
+	void rejectsInvalidDateEditorInsteadOfSavingItsPreviousValue() {
+		JavaFxTestSupport.runFx(() -> {
+			Booking booking = createBooking();
+			TransactionDetailPanel panel = createPanel(booking);
+			panel.startEditDisplayedBooking();
+			DatePicker date = field(section(panel, "UI_PANEL_TRANSACTION_DETAILS"), "UI_LABEL_BOOKING_DATE", DatePicker.class);
+			TextField fee = field(section(panel, "UI_PANEL_BOOKING_FEE_DETAILS"), "UI_LABEL_BOOKING_FEE", TextField.class);
+			fee.setText("2,50");
+			date.getEditor().setText("31.02.2026");
+			try (var alerts = mockStatic(DialogWindowSupport.class)) {
+				actionButton(panel, 0).fire();
+				assertNull(database.controller().getByIdFull(Booking.class, booking.getId()).getFee());
+				assertEquals("31.02.2026", date.getEditor().getText());
+				assertTrue(date.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("invalid-input")));
+				date.getEditor().setText("17.12.2026");
+				actionButton(panel, 0).fire();
+			}
+			Booking saved = database.controller().getByIdFull(Booking.class, booking.getId());
+			assertEquals(java.time.LocalDate.of(2026, 12, 17), saved.getDateBooking());
+			assertEquals(new BigDecimal("2.50"), saved.getFee().getAmount());
+		});
+	}
+
+	@Test
+	void splitAmountEditorKeepsInvalidInputAndSaveCannotIgnoreIt() {
+		JavaFxTestSupport.runFx(() -> {
+			Booking parent = createBooking();
+			Booking child = new Booking();
+			child.setAmount(parent.getAmount());
+			Booking saved = new BookingSplitService().saveSplitBookings(parent, List.of(child), java.util.Map.of()).get(0);
+			var editor = new SplitBookingEditor(() -> {}, FormControlUtils.displayConverter(category -> category.getFullName()));
+			editor.load(parent);
+			new Scene(editor, 1200, 260);
+			editor.applyCss();
+			editor.layout();
+			TableCell<?, ?> cell = editor.lookupAll(".table-cell").stream()
+					.filter(node -> node instanceof TableCell<?, ?> candidate && candidate.getIndex() == 0
+							&& candidate.getItem() instanceof BigDecimal)
+					.map(node -> (TableCell<?, ?>) node).findFirst().orElseThrow();
+			cell.startEdit();
+			TextField amount = TextField.class.cast(cell.getGraphic());
+			amount.setText("invalid amount");
+			try (var alerts = mockStatic(DialogWindowSupport.class)) {
+				editor.getSaveButton().fire();
+				assertEquals("invalid amount", amount.getText());
+				assertTrue(cell.isEditing());
+				assertEquals(parent.getAmount(), database.controller().getById(Booking.class, saved.getId()).getAmount());
+				amount.setText("-12,50");
+				editor.getSaveButton().fire();
+				assertFalse(cell.isEditing());
+			}
+		});
 	}
 
 	@Test

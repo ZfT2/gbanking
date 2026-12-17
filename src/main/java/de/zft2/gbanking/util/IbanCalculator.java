@@ -63,7 +63,11 @@ public class IbanCalculator {
 		}
 
 		String normalizedIban = toElectronicFormat(iban);
-		if (!IBAN_PATTERN.matcher(normalizedIban).matches()) {
+		if (!IBAN_PATTERN.matcher(normalizedIban).matches() || !IbanStructure.hasValidFormat(normalizedIban)) {
+			return false;
+		}
+		int checkDigits = Integer.parseInt(normalizedIban.substring(2, 4));
+		if (checkDigits < 2 || checkDigits > 98) {
 			return false;
 		}
 

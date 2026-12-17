@@ -35,6 +35,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DatePicker;
+import de.zft2.gbanking.gui.util.FormControlUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
@@ -145,6 +147,8 @@ public class RebookingToolDialog implements BaseGui {
 
 		DatePicker dateFromPicker = new DatePicker(LocalDate.now(ZoneId.systemDefault()).minusMonths(1));
 		DatePicker dateToPicker = new DatePicker(LocalDate.now(ZoneId.systemDefault()));
+		FormControlUtils.applyLongDateConverter(dateFromPicker);
+		FormControlUtils.applyLongDateConverter(dateToPicker);
 		ToggleGroup accountScopeGroup = new ToggleGroup();
 		RadioButton allAccountsButton = new RadioButton(getText("UI_DIALOG_REBOOKING_ASSIGN_ALL_ACCOUNTS"));
 		allAccountsButton.setToggleGroup(accountScopeGroup);
@@ -164,7 +168,14 @@ public class RebookingToolDialog implements BaseGui {
 		dialog.getDialogPane().setContent(grid);
 
 		Button okButton = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
+		FormValidation validation = dateRangeValidation(dateFromPicker, dateToPicker);
 		okButton.addEventFilter(ActionEvent.ACTION, event -> {
+			String error = validation.error();
+			if (error != null) {
+				showWarning(stage, error);
+				event.consume();
+				return;
+			}
 			LocalDate dateFrom = dateFromPicker.getValue();
 			LocalDate dateTo = dateToPicker.getValue();
 			if (dateFrom == null || dateTo == null || dateTo.isBefore(dateFrom)) {
@@ -182,6 +193,23 @@ public class RebookingToolDialog implements BaseGui {
 				? new RebookingAssignmentRequest(dateFromPicker.getValue(), dateToPicker.getValue(), allAccountsButton.isSelected())
 				: null);
 		return dialog.showAndWait();
+	}
+
+	static FormValidation dateRangeValidation(DatePicker from, DatePicker to) {
+		FormValidation validation = new FormValidation().add(from, "UI_LABEL_DATE_FROM", true)
+				.add(to, "UI_LABEL_DATE_TO", true)
+				.add(to, "UI_LABEL_DATE_TO", () -> {
+					try {
+						LocalDate fromDate = from.getConverter().fromString(from.getEditor().getText());
+						LocalDate toDate = to.getConverter().fromString(to.getEditor().getText());
+						return fromDate == null || toDate == null || !fromDate.isAfter(toDate);
+					} catch (java.time.format.DateTimeParseException exception) {
+						return true;
+					}
+				}, "UI_VALIDATION_RANGE");
+		from.getEditor().textProperty().addListener((observable, oldValue, newValue) -> validation.refresh());
+		to.getEditor().textProperty().addListener((observable, oldValue, newValue) -> validation.refresh());
+		return validation;
 	}
 
 	private void startRebookingAssignmentDetection(RebookingAssignmentRequest request) {

@@ -39,7 +39,7 @@ class MoneyTransferInputBasePanelTest {
 	}
 
 	@Test
-	void saveTransfer_shouldRemoveSpacesFromFieldOnlyAfterSuccessfulSave() {
+	void saveTransfer_shouldNormalizeIdentifiersBeforeConfirmationEvenIfSavingFails() {
 		JavaFxTestSupport.runFx(() -> {
 			BankAccount account = new BankAccount();
 			MoneyTransferDetailListTabPanel parent = mock(MoneyTransferDetailListTabPanel.class);
@@ -72,7 +72,7 @@ class MoneyTransferInputBasePanelTest {
 
 			assertEquals(formattedIban, panel.tfIBAN.getText());
 			assertThrows(IllegalStateException.class, () -> panel.saveTransfer());
-			assertEquals(formattedIban, panel.tfIBAN.getText());
+			assertEquals(recipient.getIban(), panel.tfIBAN.getText());
 
 			panel.saveTransfer();
 

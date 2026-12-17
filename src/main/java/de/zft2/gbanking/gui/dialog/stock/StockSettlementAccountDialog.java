@@ -42,6 +42,8 @@ public final class StockSettlementAccountDialog extends AbstractStockDialog {
 		if (accountField.getValue() == null && !accountField.getItems().isEmpty()) {
 			accountField.getSelectionModel().selectFirst();
 		}
+		validation.add(accountField, "UI_STOCK_FIELD_SETTLEMENT_ACCOUNT", () -> accountField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(validFromField, "UI_TABLE_VALID_FROM", true);
 
 		GridPane form = FormGridHelper.createDefaultGrid();
 		FormGridHelper.setEqualGrowColumns(form, 2);
@@ -54,6 +56,7 @@ public final class StockSettlementAccountDialog extends AbstractStockDialog {
 
 	private void save() {
 		applyAndClose(() -> {
+			validateInput();
 			changeHandler.change(accountField.getValue(), validFromField.getValue());
 			savedHandler.run();
 			return true;

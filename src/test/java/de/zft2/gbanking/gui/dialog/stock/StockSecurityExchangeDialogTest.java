@@ -29,6 +29,7 @@ import de.zft2.gbanking.service.stock.StockPortfolioService.SecurityExchangeRequ
 import de.zft2.gbanking.service.stock.StockPortfolioService.SecuritySummary;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
 
 class StockSecurityExchangeDialogTest {
 
@@ -60,12 +61,15 @@ class StockSecurityExchangeDialogTest {
 					.findFirst().orElseThrow();
 			assertEquals("Aktie | DE0000000002 | NEW001", target.getConverter().toString(successor));
 			target.setValue(successor);
+			DatePicker date = (DatePicker) dialog.dialog().getScene().getRoot().lookup(".date-picker");
+			LocalDate entered = LocalDate.of(2026, Month.SEPTEMBER, 16);
+			date.getEditor().setText(date.getConverter().toString(entered));
 			dialog.dialog().getScene().getRoot().lookupAll(".button").stream().filter(Button.class::isInstance)
 					.map(Button.class::cast).filter(button -> button.getText().equals(BaseMessages.getTextStatic("UI_BUTTON_SAVE")))
 					.findFirst().orElseThrow().fire();
 
 			verify(service).recordSecurityExchange(portfolio,
-					new SecurityExchangeRequest(1, 2, BigDecimal.TEN, LocalDate.now(), ""));
+					new SecurityExchangeRequest(1, 2, BigDecimal.TEN, entered, ""));
 			verify(service, never()).linkSecurityExchange(any(), anyInt(), anyInt());
 			verify(saved).run();
 		});

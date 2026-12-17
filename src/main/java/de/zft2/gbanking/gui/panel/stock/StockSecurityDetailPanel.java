@@ -20,10 +20,12 @@ import de.zft2.gbanking.gui.util.DetailFormEditMode;
 import de.zft2.gbanking.gui.util.FormFields;
 import de.zft2.gbanking.gui.util.FormGridHelper;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.stock.StockSecurityAdministrationService;
 import de.zft2.gbanking.service.stock.StockSecurityAdministrationService.SecurityDetails;
 import de.zft2.gbanking.service.stock.StockSecurityAdministrationService.SecuritySaveRequest;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.scene.control.Alert.AlertType;
@@ -82,6 +84,7 @@ public class StockSecurityDetailPanel extends AbstractReadonlyDetailPanel {
 	private SecurityDetails currentSecurity;
 	private boolean creatingNewSecurity;
 	private final DetailFormEditMode editModeController;
+	private final FormValidation validation = new FormValidation();
 
 	public StockSecurityDetailPanel(Consumer<Integer> afterSave) {
 		this(afterSave, null);
@@ -94,6 +97,21 @@ public class StockSecurityDetailPanel extends AbstractReadonlyDetailPanel {
 		this.afterCancel = afterCancel;
 		FormGridHelper.setEqualGrowColumns(formGrid, 3);
 		createFields();
+		validation.add(nameText, "UI_STOCK_SECURITY_NAME", InputRules.REQUIRED)
+				.add(typeCombo, "UI_STOCK_SECURITY_TYPE", () -> typeCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(stateCombo, "UI_STOCK_SECURITY_STATE", () -> stateCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(isinText, "UI_STOCK_COLUMN_ISIN", InputRules.ISIN)
+				.add(wknText, "UI_STOCK_COLUMN_WKN", InputRules.WKN)
+				.add(marketIdentifierCodeText, "UI_STOCK_SECURITY_MIC", InputRules.MIC)
+				.add(domicileCountryText, "UI_STOCK_SECURITY_DOMICILE", InputRules.COUNTRY)
+				.add(quantityTypeCombo, "UI_STOCK_SECURITY_QUANTITY_TYPE", () -> quantityTypeCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(quoteCurrencyCombo, "UI_STOCK_SECURITY_QUOTE_CURRENCY", () -> quoteCurrencyCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(quotationTypeCombo, "UI_STOCK_SECURITY_QUOTATION_TYPE", () -> quotationTypeCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(nominalCurrencyCombo, "UI_STOCK_SECURITY_NOMINAL_CURRENCY",
+						() -> quotationTypeCombo.getValue() != StockQuotationType.PERCENT_OF_NOMINAL
+								|| nominalCurrencyCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(priceBasisCombo, "UI_STOCK_SECURITY_PRICE_BASIS", () -> priceBasisCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(maturityDatePicker, "UI_STOCK_SECURITY_MATURITY_DATE", false);
 		configureTypeChoices();
 		configureButtons();
 		makeReadOnly(nameText, isinText, wknText, tickerText, marketIdentifierCodeText, issuerText,
@@ -238,6 +256,10 @@ public class StockSecurityDetailPanel extends AbstractReadonlyDetailPanel {
 
 	private void saveChanges() {
 		try {
+			String error = validation.error();
+			if (error != null) {
+				throw new GBankingException(error);
+			}
 			SecurityDetails saved = service.save(new SecuritySaveRequest(
 					creatingNewSecurity ? null : currentSecurity.securityId(), nameText.getText(), issuerText.getText(),
 					domicileCountryText.getText(), maturityDatePicker.getValue(), typeCombo.getValue(),

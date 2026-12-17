@@ -57,6 +57,7 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.CustomMenuItem;
 import javafx.scene.control.DatePicker;
+import de.zft2.gbanking.gui.util.FormValidation;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
@@ -119,6 +120,7 @@ public class AnalysisOverviewPanel extends OverviewBasePanel {
 	private DatePicker sinceDatePicker;
 	private DatePicker fromDatePicker;
 	private DatePicker toDatePicker;
+	private final FormValidation dateValidation = new FormValidation();
 	private NumberAxis balanceXAxis;
 	private NumberAxis balanceYAxis;
 	private LineChart<Number, Number> balanceChart;
@@ -278,9 +280,29 @@ public class AnalysisOverviewPanel extends OverviewBasePanel {
 	}
 
 	private void configureDatePickers() {
+		FormControlUtils.applyLongDateConverter(sinceDatePicker);
+		FormControlUtils.applyLongDateConverter(fromDatePicker);
+		FormControlUtils.applyLongDateConverter(toDatePicker);
+		dateValidation.add(sinceDatePicker, "UI_ANALYSIS_LABEL_SINCE", true)
+				.add(fromDatePicker, "UI_LABEL_DATE_FROM", true)
+				.add(toDatePicker, "UI_LABEL_DATE_TO", true)
+				.add(toDatePicker, "UI_LABEL_DATE_TO", () -> validDateRange(), "UI_VALIDATION_RANGE");
 		sinceDatePicker.valueProperty().addListener((obs, oldValue, newValue) -> handleDateChanged());
 		fromDatePicker.valueProperty().addListener((obs, oldValue, newValue) -> handleDateChanged());
 		toDatePicker.valueProperty().addListener((obs, oldValue, newValue) -> handleDateChanged());
+		sinceDatePicker.getEditor().textProperty().addListener((obs, oldValue, newValue) -> dateValidation.refresh());
+		fromDatePicker.getEditor().textProperty().addListener((obs, oldValue, newValue) -> dateValidation.refresh());
+		toDatePicker.getEditor().textProperty().addListener((obs, oldValue, newValue) -> dateValidation.refresh());
+	}
+
+	private boolean validDateRange() {
+		try {
+			LocalDate from = fromDatePicker.getConverter().fromString(fromDatePicker.getEditor().getText());
+			LocalDate to = toDatePicker.getConverter().fromString(toDatePicker.getEditor().getText());
+			return from == null || to == null || !from.isAfter(to);
+		} catch (java.time.format.DateTimeParseException exception) {
+			return true;
+		}
 	}
 
 	private void reloadData() {
@@ -430,12 +452,23 @@ public class AnalysisOverviewPanel extends OverviewBasePanel {
 		if (updatingControls) {
 			return;
 		}
+		updatingControls = true;
+		try {
+			if (dateValidation.error() != null) {
+				return;
+			}
+		} finally {
+			updatingControls = false;
+		}
 		PeriodType periodType = configuration.periodType();
 		if (periodType == PeriodType.SINCE) {
 			configuration = new AnalysisConfiguration(configuration.accountSelectionMode(), configuration.selectedAccountIds(), periodType,
 					sinceDatePicker.getValue(), configuration.dateTo());
 			updateAnalysis(true);
 		} else if (periodType == PeriodType.CUSTOM_RANGE) {
+			if (fromDatePicker.getValue().isAfter(toDatePicker.getValue())) {
+				return;
+			}
 			configuration = new AnalysisConfiguration(configuration.accountSelectionMode(), configuration.selectedAccountIds(), periodType,
 					fromDatePicker.getValue(), toDatePicker.getValue());
 			updateAnalysis(true);
@@ -454,6 +487,10 @@ public class AnalysisOverviewPanel extends OverviewBasePanel {
 
 			boolean sinceVisible = periodType == PeriodType.SINCE;
 			boolean rangeVisible = periodType == PeriodType.CUSTOM_RANGE;
+			sinceDatePicker.setDisable(!sinceVisible);
+			fromDatePicker.setDisable(!rangeVisible);
+			toDatePicker.setDisable(!rangeVisible);
+			dateValidation.refresh();
 			FxNodeSupport.setVisibleManaged(sinceLabel, sinceVisible);
 			FxNodeSupport.setVisibleManaged(sinceDatePicker, sinceVisible);
 			FxNodeSupport.setVisibleManaged(fromLabel, rangeVisible);

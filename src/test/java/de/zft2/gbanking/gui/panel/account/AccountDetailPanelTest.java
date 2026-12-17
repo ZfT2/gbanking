@@ -55,6 +55,31 @@ import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 
 class AccountDetailPanelTest {
+	@Test
+	void requiresCorrectingAnUnchangedInvalidIbanBeforeSaving(@TempDir Path directory) {
+		DBController db = DBController.getInstance(directory.toString());
+		BankAccount account = TestDataFactory.createSampleAccount(null);
+		account.setIban("DE88370400440532013000");
+		account.setBic("COBADEFFXXX");
+		db.insertOrUpdate(account);
+		JavaFxTestSupport.runFx(() -> {
+			AccountDetailPanel panel = new AccountDetailPanel(true);
+			panel.updatePanelFieldValues(account);
+			click(panel, "UI_BUTTON_EDIT");
+			GridPane grid = getFormGrid(panel);
+			TextField name = (TextField) fieldBox(grid, "UI_LABEL_ACCOUNT_NAME").getChildren().get(1);
+			TextField iban = (TextField) fieldBox(grid, "UI_LABEL_IBAN").getChildren().get(1);
+			name.setText("Renamed account");
+			try (var dialogs = mockStatic(DialogWindowSupport.class)) {
+				click(panel, "UI_BUTTON_SAVE");
+				assertEquals(account.getAccountName(), db.getById(BankAccount.class, account.getId()).getAccountName());
+				iban.setText("de89 3704 0044 0532 0130 00");
+				click(panel, "UI_BUTTON_SAVE");
+				assertEquals("Renamed account", db.getById(BankAccount.class, account.getId()).getAccountName());
+				assertEquals("DE89370400440532013000", db.getById(BankAccount.class, account.getId()).getIban());
+			}
+		});
+	}
 
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
@@ -162,7 +187,10 @@ class AccountDetailPanelTest {
 	@Test
 	void shouldSaveChangeAndClearClosureDatesOnlyInEditableAccountDetails(@TempDir Path directory) {
 		DBController db = DBController.getInstance(directory.toString());
-		BankAccount account = db.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		BankAccount account = TestDataFactory.createSampleAccount(null);
+		account.setIban("DE89370400440532013000");
+		account.setBic("COBADEFFXXX");
+		db.insertOrUpdate(account);
 		JavaFxTestSupport.runFx(() -> {
 			AccountDetailPanel panel = new AccountDetailPanel(true);
 			panel.updatePanelFieldValues(account);

@@ -1,5 +1,6 @@
 package de.zft2.gbanking.gui.panel.rule;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,6 +17,8 @@ import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.panel.account.AccountListPanel;
 import de.zft2.gbanking.gui.panel.overview.AutoSplitOverviewPanel;
 import de.zft2.gbanking.gui.util.FormControlUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
+import de.zft2.gbanking.util.InputRules;
 import de.zft2.gbanking.rebooking.RebookingLinkWriter;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.booking.AutoSplitService;
@@ -106,6 +109,11 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 				showInvalidConfiguration(getText("ALERT_AUTO_SPLIT_PURPOSE_REQUIRED", index + 1));
 				return false;
 			}
+			String error = row.validation.error();
+			if (error != null) {
+				showInvalidConfiguration(error);
+				return false;
+			}
 		}
 		return true;
 	}
@@ -164,6 +172,11 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 		return rows;
 	}
 
+	@Override
+	protected void refreshAssignmentValidation() {
+		definitions.forEach(row -> row.validation.refresh());
+	}
+
 	public void showAssignment(AutoSplitRule rule) {
 		refreshAssignmentChoices();
 		selected = rule;
@@ -197,6 +210,7 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 				itemsGrid.add(row.minus, 7, index + 1);
 			}
 		}
+		refreshAssignmentValidation();
 	}
 
 	private final class ItemRow {
@@ -209,6 +223,7 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 		private final ComboBox<BankAccount> target = new ComboBox<>();
 		private final Button plus = new Button("+");
 		private final Button minus = new Button("-");
+		private final FormValidation validation = new FormValidation();
 
 		ItemRow(Item item) {
 			number.setMinWidth(USE_PREF_SIZE);
@@ -255,6 +270,14 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 			if (purpose.getValue() == PurposeMode.CUSTOM) {
 				purpose.getEditor().setText(customPurpose);
 			}
+			validation.add(value, "UI_LABEL_SETTING_VALUE", new InputRules.Rule(text -> TextValues.trimToBlank(text),
+					text -> validValue(text), "UI_VALIDATION_FORMAT"))
+					.add(purpose.getEditor(), "UI_LABEL_PURPOSE", new InputRules.Rule(text -> text,
+							text -> purpose.getValue() != PurposeMode.CUSTOM || !text.isBlank(), "UI_VALIDATION_REQUIRED"))
+					.add(target, "UI_TABLE_CROSS_ACCOUNT", () -> target.getValue() != null, "UI_VALIDATION_REQUIRED");
+			type.valueProperty().addListener((observable, oldValue, newValue) -> validation.refresh());
+			purpose.valueProperty().addListener((observable, oldValue, newValue) -> validation.refresh());
+			validation.refresh();
 			plus.setOnAction(event -> {
 				definitions.add(definitions.indexOf(this), new ItemRow(null));
 				refreshRows();
@@ -265,6 +288,22 @@ public class AutoSplitRuleInputPanel extends BookingRuleInputPanel {
 					refreshRows();
 				}
 			});
+		}
+
+		private boolean validValue(String text) {
+			if (type.getValue() == AmountType.REMAINDER) {
+				return true;
+			}
+			if (type.getValue() == AmountType.REGEX) {
+				return hasPurposeCaptureGroup(TextValues.trimToNull(text));
+			}
+			try {
+				BigDecimal amount = DecimalText.parseGermanAmount(text);
+				return amount != null && amount.signum() > 0
+						&& (type.getValue() != AmountType.PERCENTAGE || amount.compareTo(new BigDecimal("100")) <= 0);
+			} catch (NumberFormatException exception) {
+				return false;
+			}
 		}
 
 		private void configurePurpose() {

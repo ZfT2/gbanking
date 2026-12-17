@@ -11,6 +11,7 @@ import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.gui.BackgroundActionCoordinator;
 import de.zft2.gbanking.gui.BaseGui;
 import de.zft2.gbanking.gui.util.FormControlUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.service.GBankingService;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.booking.AutoRebookingService;
@@ -72,7 +73,14 @@ public class AutoRebookingRuleDialog implements BaseGui {
 		content.addRow(2, new Label(getText("UI_DIALOG_REBOOKING_ASSIGN_ACCOUNT_SCOPE")), new VBox(6, all, selected));
 		dialog.getDialogPane().setContent(content);
 		Button ok = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
+		FormValidation validation = RebookingToolDialog.dateRangeValidation(from, to);
 		ok.addEventFilter(ActionEvent.ACTION, event -> {
+			String error = validation.error();
+			if (error != null) {
+				showWarning(owner, error);
+				event.consume();
+				return;
+			}
 			if (from.getValue() == null || to.getValue() == null || to.getValue().isBefore(from.getValue())
 					|| selected.isSelected() && selectedAccounts.isEmpty()) {
 				showWarning(owner, getText("ALERT_AUTO_REBOOKING_INVALID_SCOPE"));

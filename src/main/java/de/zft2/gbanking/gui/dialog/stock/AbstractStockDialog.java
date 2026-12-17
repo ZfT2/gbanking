@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 import de.zft2.gbanking.BaseMessages;
+import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
+import de.zft2.gbanking.gui.util.FormValidation;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -26,6 +28,7 @@ import javafx.stage.Window;
 public abstract class AbstractStockDialog implements BaseMessages {
 
 	private final Stage dialog;
+	protected final FormValidation validation = new FormValidation();
 
 	/**
 	 * Creates the modal stage of the dialog.
@@ -145,6 +148,13 @@ public abstract class AbstractStockDialog implements BaseMessages {
 			action.run();
 		} catch (RuntimeException exception) {
 			StockDialogSupport.showError(dialog, exception);
+		}
+	}
+
+	protected void validateInput() {
+		String error = validation.error();
+		if (error != null) {
+			throw new GBankingException(error);
 		}
 	}
 

@@ -5,11 +5,13 @@ import java.time.LocalDate;
 import java.util.function.Consumer;
 
 import de.zft2.gbanking.db.dao.enu.Currency;
+import de.zft2.gbanking.db.dao.enu.StockNumericValueType;
 import de.zft2.gbanking.db.dao.enu.StockTransactionType;
 import de.zft2.gbanking.gui.util.FormGridHelper;
 import de.zft2.gbanking.service.stock.StockPortfolioService.IncomeRequest;
 import de.zft2.gbanking.service.stock.StockPortfolioService.PortfolioSummary;
 import de.zft2.gbanking.service.stock.StockPortfolioService.PositionSummary;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
@@ -48,6 +50,14 @@ public final class StockIncomeDialog extends AbstractStockDialog {
 		typeField.setConverter(StockDialogSupport.createTransactionTypeConverter(StockTransactionType.DIVIDEND));
 		currencyField.valueProperty().addListener((observable, previous, currency) -> updateExchangeRate(currency));
 		updateExchangeRate(currencyField.getValue());
+		validation.add(typeField, "UI_STOCK_FIELD_INCOME_TYPE", () -> typeField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(dateField, "UI_STOCK_FIELD_DATE", true)
+				.add(currencyField, "UI_STOCK_FIELD_CURRENCY", () -> currencyField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(amountField, "UI_STOCK_FIELD_GROSS_AMOUNT", InputRules.REQUIRED)
+				.add(amountField, "UI_STOCK_FIELD_GROSS_AMOUNT", StockDialogSupport.amountRule(() -> currencyField.getValue(), true))
+				.add(taxesField, "UI_STOCK_FIELD_TAXES", StockDialogSupport.amountRule(() -> currencyField.getValue(), false))
+				.add(exchangeRateField, "UI_STOCK_FIELD_EXCHANGE_RATE", InputRules.REQUIRED)
+				.add(exchangeRateField, "UI_STOCK_FIELD_EXCHANGE_RATE", StockDialogSupport.scaledRule(StockNumericValueType.FACTOR.getScaleDigits(), true));
 
 		GridPane form = FormGridHelper.createDefaultGrid();
 		FormGridHelper.setEqualGrowColumns(form, 3);
@@ -68,6 +78,7 @@ public final class StockIncomeDialog extends AbstractStockDialog {
 
 	private void save() {
 		applyAndClose(() -> {
+			validateInput();
 			IncomeRequest request = new IncomeRequest(typeField.getValue(), dateField.getValue(),
 					StockDialogSupport.parseRequiredDecimal(amountField, getText("UI_STOCK_FIELD_GROSS_AMOUNT")),
 					StockDialogSupport.parseOptionalDecimal(taxesField, getText("UI_STOCK_FIELD_TAXES")),

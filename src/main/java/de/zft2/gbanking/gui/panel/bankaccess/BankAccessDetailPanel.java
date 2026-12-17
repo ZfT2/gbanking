@@ -1,12 +1,13 @@
 package de.zft2.gbanking.gui.panel.bankaccess;
 
-import static de.zft2.gbanking.util.TextValues.isBlank;
 import static de.zft2.gbanking.util.TextValues.trimToNull;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+
+import org.kapott.hbci.manager.HBCIVersion;
 
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccessFints;
@@ -39,6 +40,8 @@ import de.zft2.gbanking.paypal.PaypalSupport;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
 import de.zft2.gbanking.util.TypeConverter;
+import de.zft2.gbanking.util.InputRules;
+import de.zft2.gbanking.gui.util.FormValidation;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
@@ -94,12 +97,26 @@ public class BankAccessDetailPanel extends AbstractReadonlyDetailPanel {
 
 	private BankAccess currentBankAccess;
 	private DetailFormEditMode editModeController;
+	private final FormValidation validation = new FormValidation();
 
 	public BankAccessDetailPanel(BankAccessOverviewPanel parentPanel) {
 		super("UI_PANEL_BANK_ACCESS_DETAILS");
 		this.parentPanel = parentPanel;
 		configureGrid();
 		createInnerBankAccessDetailPanel();
+		validation.add(blzText, "UI_LABEL_BLZ", InputRules.REQUIRED)
+				.add(blzText, "UI_LABEL_BLZ", InputRules.BLZ)
+				.add(bankNameText, "UI_LABEL_BANK", InputRules.REQUIRED)
+				.add(userNameText, "UI_LABEL_USER", InputRules.REQUIRED)
+				.add(urlText, "UI_LABEL_FINTS_URL", InputRules.REQUIRED)
+				.add(portText, "UI_LABEL_FINTS_PORT", InputRules.PORT)
+				.add(urlText, "UI_LABEL_FINTS_URL", InputRules.HTTPS_URL)
+				.add(bpdVersionText, "UI_LABEL_BPD_VERSION", InputRules.VERSION)
+				.add(updVersionText, "UI_LABEL_UPD_VERSION", InputRules.VERSION)
+				.add(hbciVersionText, "UI_LABEL_HBCI_VERSION",
+						new InputRules.Rule(value -> value.strip(), value -> Arrays.stream(
+								HBCIVersion.values()).anyMatch(version -> version.getId().equals(value)),
+								"UI_VALIDATION_FORMAT"));
 	}
 
 	private void configureGrid() {
@@ -425,15 +442,9 @@ public class BankAccessDetailPanel extends AbstractReadonlyDetailPanel {
 	}
 
 	private boolean validateForm() {
-		BankAccessDialogHolder dialogHolder = createDialogHolder(ButtonContext.BUTTON_EDIT);
-
-		if (isBlank(blzText.getText()) || isBlank(bankNameText.getText()) || isBlank(urlText.getText()) || isBlank(userNameText.getText())) {
-			dialogHolder.showRequiredFieldsWarningDialog();
-			return false;
-		}
-
-		if (parseAndValidatePostiveInt(portText.getText()) == null && !isBlank(portText.getText())) {
-			dialogHolder.showInvalidPortWarningDialog();
+		String error = validation.error();
+		if (error != null) {
+			DialogWindowSupport.showAlert(getOwnerWindow(), AlertType.WARNING, error);
 			return false;
 		}
 

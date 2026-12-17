@@ -30,6 +30,7 @@ import de.zft2.gbanking.gui.dto.MoneyTransferForm;
 import de.zft2.gbanking.gui.KeyboardShortcutDispatcher;
 import de.zft2.gbanking.gui.panel.AbstractTitledFormPanel;
 import de.zft2.gbanking.gui.util.FormControlUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
 import de.zft2.gbanking.gui.util.FormStyleUtils.FieldWidth;
 import de.zft2.gbanking.gui.util.FxTableUtils;
@@ -40,6 +41,8 @@ import de.zft2.gbanking.service.moneytransfer.MoneyTransferService;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.util.DecimalText;
 import de.zft2.gbanking.util.IbanCalculator;
+import de.zft2.gbanking.util.InputRules;
+import de.zft2.gbanking.db.dao.enu.Currency;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -83,6 +86,7 @@ public abstract class MoneyTransferInputBasePanel extends AbstractTitledFormPane
 	protected final TextArea tfPurpose = FormStyleUtils.prepareLargeTextArea(new TextArea(), 3);
 
 	protected final Button buttonSubmit = new Button();
+	protected final FormValidation validation = new FormValidation();
 	private final Button buttonDelete = new Button();
 
 	private final StackPane currencyFieldHolder = new StackPane(new Label(getText("UI_LABEL_CURRENCY_EUR")));
@@ -105,6 +109,19 @@ public abstract class MoneyTransferInputBasePanel extends AbstractTitledFormPane
 		this.bankingCapabilityService = ServiceRegistry.getService(BankingCapabilityService.class);
 		configureAccountBalanceLabel();
 		createBasePanel();
+		validation.add(tfRecipientName, "UI_LABEL_TRANSFER_RECIPIENT", InputRules.REQUIRED)
+				.addAdvisory(tfIBAN, "UI_LABEL_TRANSFER_IBAN", InputRules.IBAN)
+				.add(tfBIC, "UI_LABEL_BIC_OR_BLZ", InputRules.BIC_OR_BLZ)
+				.add(tfPurpose, "UI_LABEL_PURPOSE", InputRules.REQUIRED)
+				.add(tfAmount, UI_LABEL_AMOUNT, InputRules.REQUIRED)
+				.add(tfAmount, UI_LABEL_AMOUNT, new InputRules.Rule(value -> value, value -> {
+					try {
+						BigDecimal amount = parseAmountInput(value);
+						return getCurrency() == null || InputRules.validAmount(amount, Currency.forCode(getCurrency()));
+					} catch (NumberFormatException exception) {
+						return false;
+					}
+				}, "UI_VALIDATION_NUMBER"));
 	}
 
 	private void configureAccountBalanceLabel() {
@@ -288,6 +305,10 @@ public abstract class MoneyTransferInputBasePanel extends AbstractTitledFormPane
 	}
 
 	private String validateTransferInput(BankAccount account) {
+		String error = validation.error();
+		if (error != null) {
+			return error;
+		}
 		if (account == null) {
 			return requiredFieldMissingMessage("UI_LABEL_SENDER_ACCOUNT");
 		}
@@ -302,12 +323,6 @@ public abstract class MoneyTransferInputBasePanel extends AbstractTitledFormPane
 		}
 		if (!validateInputElement(tfPurpose)) {
 			return requiredFieldMissingMessage("UI_LABEL_PURPOSE");
-		}
-
-		try {
-			parseAmountInput(tfAmount.getText());
-		} catch (NumberFormatException ex) {
-			return requiredFieldMissingMessage(UI_LABEL_AMOUNT);
 		}
 
 		return validateSpecificInput();

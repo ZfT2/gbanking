@@ -19,8 +19,10 @@ import de.zft2.gbanking.gui.util.DateFormatUtils;
 import de.zft2.gbanking.gui.util.FormControlUtils;
 import de.zft2.gbanking.gui.util.FormGridHelper;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.gui.util.FxTableUtils;
 import de.zft2.gbanking.util.DecimalText;
+import de.zft2.gbanking.util.InputRules;
 import de.zft2.gbanking.util.Ranges;
 import de.zft2.gbanking.util.TextValues;
 import javafx.beans.binding.Bindings;
@@ -40,7 +42,6 @@ import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TextFormatter;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
@@ -60,9 +61,8 @@ public abstract class BookingRuleInputPanel extends AbstractTitledFormPanel {
 	private static final double UPDATED_AT_FIELD_WIDTH = 125.0;
 	private static final double RECIPIENT_FILTER_PANEL_WIDTH = 580.0;
 	private static final double GROUP_GAP = 14.0;
-	private static final int MAX_RULE_NAME_LENGTH = 40;
-
 	private Control assignmentCombo;
+	private final FormValidation validation = new FormValidation();
 
 	private final TextField ruleName = new TextField();
 	private final ComboBox<AccountRuleScope> accountScopeCombo = new ComboBox<>();
@@ -132,6 +132,10 @@ public abstract class BookingRuleInputPanel extends AbstractTitledFormPanel {
 		return null;
 	}
 
+	protected void refreshAssignmentValidation() {
+		// Subclasses can refresh fields whose validity depends on the shared filters.
+	}
+
 	protected final void initializeRuleForm(Control assignmentCombo, CheckBox ruleOption, String assignmentLabel, Runnable reloadRules) {
 		this.assignmentCombo = assignmentCombo;
 		this.ruleOption = ruleOption;
@@ -140,7 +144,7 @@ public abstract class BookingRuleInputPanel extends AbstractTitledFormPanel {
 		configureAccountScopeCombo();
 		configureDatePickers();
 		configureAmountFields();
-		configureRuleNameField();
+		configureValidation();
 		applyFieldWidths();
 		joinTypeCombo.setItems(FXCollections.observableArrayList(JoinType.values()));
 		joinTypeCombo.setValue(JoinType.OR);
@@ -184,6 +188,17 @@ public abstract class BookingRuleInputPanel extends AbstractTitledFormPanel {
 	}
 
 	private void saveRule() {
+		String error = validation.error();
+		for (Node row : purposeRows.getChildren()) {
+			if (error != null) {
+				break;
+			}
+			error = ((FormValidation) row.getUserData()).error();
+		}
+		if (error != null) {
+			DialogWindowSupport.showAlert(getOwnerWindow(), AlertType.WARNING, error);
+			return;
+		}
 		if (!validateAssignment()) {
 			return;
 		}
@@ -284,6 +299,8 @@ public abstract class BookingRuleInputPanel extends AbstractTitledFormPanel {
 		joinTypePurposeCombo.setValue(JoinType.OR);
 		filterDateFrom.setValue(null);
 		filterDateTo.setValue(null);
+		filterDateFrom.getEditor().clear();
+		filterDateTo.getEditor().clear();
 		filterAmountFrom.clear();
 		filterAmountTo.clear();
 		filterRecipientName.clear();
@@ -321,6 +338,7 @@ public abstract class BookingRuleInputPanel extends AbstractTitledFormPanel {
 		filterRecipientRegexCheckbox.setSelected(rule.isFilterRecipientIsRegex());
 		filterPurposeRegexCheckbox.setSelected(rule.isFilterPurposeIsRegex());
 		updatedAtText.setText(DateFormatUtils.formatLong(updatedAt));
+		refreshValidation();
 	}
 
 	public final void showBookingRule(BookingRule rule) {
@@ -382,8 +400,69 @@ public abstract class BookingRuleInputPanel extends AbstractTitledFormPanel {
 		configureAmountField(filterAmountTo);
 	}
 
-	private void configureRuleNameField() {
-		ruleName.setTextFormatter(new TextFormatter<>(change -> change.getControlNewText().length() <= MAX_RULE_NAME_LENGTH ? change : null));
+	private void configureValidation() {
+		validation.add(ruleName, "UI_LABEL_RULE_NAME", InputRules.RULE_NAME)
+				.add(filterDateFrom, "UI_LABEL_DATE_FROM", false)
+				.add(filterDateTo, "UI_LABEL_DATE_TO", false)
+				.add(filterAmountFrom, "UI_LABEL_AMOUNT_FROM", InputRules.DECIMAL)
+				.add(filterAmountTo, "UI_LABEL_AMOUNT_TO", InputRules.DECIMAL)
+				.add(filterAmountTo, "UI_LABEL_AMOUNT_TO", () -> validAmountRange(), "UI_VALIDATION_RANGE")
+				.add(filterDateTo, "UI_LABEL_DATE_TO", () -> validDateRange(), "UI_VALIDATION_RANGE");
+		InputRules.Rule recipientRule = new InputRules.Rule(value -> value,
+				value -> !filterRecipientRegexCheckbox.isSelected() || InputRules.REGEX.valid().test(value),
+				"UI_VALIDATION_REGEX");
+		validation.add(filterRecipientName, "UI_LABEL_RECIPIENT", recipientRule);
+		filterRecipientRegexCheckbox.selectedProperty().addListener((observable, oldValue, newValue) -> refreshValidation());
+		filterPurposeRegexCheckbox.selectedProperty().addListener((observable, oldValue, newValue) -> refreshValidation());
+		filterDateFrom.getEditor().textProperty().addListener((observable, oldValue, newValue) -> refreshValidation());
+		filterDateTo.getEditor().textProperty().addListener((observable, oldValue, newValue) -> refreshValidation());
+		filterAmountFrom.textProperty().addListener((observable, oldValue, newValue) -> refreshValidation());
+		filterAmountTo.textProperty().addListener((observable, oldValue, newValue) -> refreshValidation());
+		purposeRows.getChildren().addListener((javafx.collections.ListChangeListener<Node>) change -> refreshValidation());
+	}
+
+	private void refreshValidation() {
+		validation.refresh();
+		for (Node row : purposeRows.getChildren()) {
+			((FormValidation) row.getUserData()).refresh();
+		}
+		refreshAssignmentValidation();
+	}
+
+	private boolean validDateRange() {
+		try {
+			LocalDate from = filterDateFrom.getConverter().fromString(filterDateFrom.getEditor().getText());
+			LocalDate to = filterDateTo.getConverter().fromString(filterDateTo.getEditor().getText());
+			return !Ranges.isReversed(from, to);
+		} catch (java.time.format.DateTimeParseException exception) {
+			return true;
+		}
+	}
+
+	private boolean validAmountRange() {
+		try {
+			return !Ranges.isReversed(DecimalText.parseGermanAmount(filterAmountFrom.getText()),
+					DecimalText.parseGermanAmount(filterAmountTo.getText()));
+		} catch (NumberFormatException exception) {
+			return true;
+		}
+	}
+
+	protected final boolean hasPurposeCaptureGroup(String group) {
+		if (!filterPurposeRegexCheckbox.isSelected() || group == null || !group.matches("[a-zA-Z][a-zA-Z0-9]*")) {
+			return false;
+		}
+		return purposeRows.getChildren().stream().anyMatch(row -> {
+			String expression = ((TextField) ((HBox) row).getChildren().get(0)).getText();
+			try {
+				java.util.regex.Matcher probe = java.util.regex.Pattern.compile("|" + expression).matcher("");
+				probe.matches();
+				probe.start(group);
+				return true;
+			} catch (IllegalArgumentException exception) {
+				return false;
+			}
+		});
 	}
 
 	private void configureFormGrid() {
@@ -505,6 +584,11 @@ public abstract class BookingRuleInputPanel extends AbstractTitledFormPanel {
 		Button add = createPurposeRowButton("+", "UI_TOOLTIP_CATEGORY_RULE_ADD_PURPOSE");
 		Button remove = createPurposeRowButton("-", "UI_TOOLTIP_CATEGORY_RULE_REMOVE_PURPOSE");
 		HBox row = new HBox(6, field, add, remove);
+		row.setUserData(new FormValidation().add(field, "UI_LABEL_PURPOSE",
+				new InputRules.Rule(value -> value,
+						value -> !filterPurposeRegexCheckbox.isSelected() || InputRules.REGEX.valid().test(value),
+						"UI_VALIDATION_REGEX")));
+		field.textProperty().addListener((observable, oldValue, newValue) -> refreshValidation());
 		row.setAlignment(Pos.CENTER_LEFT);
 		add.setOnAction(event -> addPurposeRow("").requestFocus());
 		remove.setOnAction(event -> {

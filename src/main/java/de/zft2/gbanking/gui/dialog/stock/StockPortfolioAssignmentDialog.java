@@ -4,12 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import de.zft2.gbanking.db.dao.BankAccount;
-import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.util.FormControlUtils;
 import de.zft2.gbanking.mapper.HbciMapper;
 import de.zft2.gbanking.service.stock.StockPortfolioFinTsService;
 import javafx.collections.FXCollections;
-import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.GridPane;
@@ -50,6 +48,8 @@ final class StockPortfolioAssignmentDialog extends AbstractStockDialog {
 			ComboBox<BankAccount> settlementField = createAccountCombo();
 			preselectSettlementAccount(settlementField, portfolioAccount);
 			settlementFields.add(settlementField);
+			validation.add(settlementField, "UI_STOCK_FIELD_SETTLEMENT_ACCOUNT",
+					() -> settlementField.getValue() != null, "UI_VALIDATION_REQUIRED");
 			form.add(new Label(StockPortfolioFinTsService.accountDisplayName(portfolioAccount)), 0, index + 1);
 			form.add(settlementField, 1, index + 1);
 		}
@@ -80,10 +80,7 @@ final class StockPortfolioAssignmentDialog extends AbstractStockDialog {
 
 	private void accept() {
 		applyAndClose(() -> {
-			if (settlementFields.stream().anyMatch(field -> field.getValue() == null)) {
-				DialogWindowSupport.showAlert(dialog(), AlertType.WARNING, getText("ALERT_STOCK_ASSIGNMENT_REQUIRED"));
-				return false;
-			}
+			validateInput();
 			List<AccountAssignment> assignments = new ArrayList<>(portfolioAccounts.size());
 			for (int portfolioIndex = 0; portfolioIndex < portfolioAccounts.size(); portfolioIndex++) {
 				int settlementIndex = settlementAccounts.indexOf(settlementFields.get(portfolioIndex).getValue());

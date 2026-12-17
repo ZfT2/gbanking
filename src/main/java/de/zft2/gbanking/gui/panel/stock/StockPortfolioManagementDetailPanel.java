@@ -16,11 +16,13 @@ import de.zft2.gbanking.gui.util.DetailFormEditMode;
 import de.zft2.gbanking.gui.util.FormFields;
 import de.zft2.gbanking.gui.util.FormGridHelper;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.stock.StockPortfolioAdministrationService;
 import de.zft2.gbanking.service.stock.StockPortfolioAdministrationService.PortfolioDetails;
 import de.zft2.gbanking.service.stock.StockPortfolioAdministrationService.PortfolioSaveRequest;
 import de.zft2.gbanking.service.stock.StockPortfolioAdministrationService.SettlementAccountOption;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
@@ -67,6 +69,7 @@ public class StockPortfolioManagementDetailPanel extends AbstractReadonlyDetailP
 	private PortfolioDetails currentPortfolio;
 	private boolean creatingNewPortfolio;
 	private final DetailFormEditMode editModeController;
+	private final FormValidation validation = new FormValidation();
 
 	public StockPortfolioManagementDetailPanel(Consumer<Integer> afterSave) {
 		super("UI_PANEL_STOCK_PORTFOLIO_DETAILS");
@@ -74,6 +77,16 @@ public class StockPortfolioManagementDetailPanel extends AbstractReadonlyDetailP
 		this.afterSave = afterSave;
 		FormGridHelper.setEqualGrowColumns(formGrid, 3);
 		createFields();
+		validation.add(nameText, "UI_STOCK_FIELD_PORTFOLIO", InputRules.REQUIRED)
+				.add(ibanText, "UI_LABEL_IBAN", InputRules.IBAN)
+				.add(bicText, "UI_LABEL_BIC", InputRules.BIC)
+				.add(blzText, "UI_LABEL_BLZ", InputRules.BLZ)
+				.add(currencyCombo, "UI_STOCK_FIELD_CURRENCY", () -> currencyCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(stateCombo, "UI_LABEL_ACCOUNT_STATE", () -> stateCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(openedAtPicker, "UI_STOCK_FIELD_OPENED_AT", true)
+				.add(closedAtPicker, "UI_STOCK_FIELD_CLOSED_AT", false)
+				.add(settlementAccountCombo, "UI_STOCK_FIELD_SETTLEMENT_ACCOUNT", () -> settlementAccountCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(settlementValidFromPicker, "UI_STOCK_FIELD_SETTLEMENT_VALID_FROM", true);
 		settlementAccountCombo.valueProperty().addListener((observable, previous, selected) -> updateSettlementDateEditability());
 		configureButtons();
 		makeReadOnly(nameText, ownerText, accountNumberText, owner2Text, subnumberText, bankText,
@@ -165,6 +178,10 @@ public class StockPortfolioManagementDetailPanel extends AbstractReadonlyDetailP
 	private void saveChanges() {
 		SettlementAccountOption settlementAccount = settlementAccountCombo.getValue();
 		try {
+			String error = validation.error();
+			if (error != null) {
+				throw new GBankingException(error);
+			}
 			PortfolioDetails saved = service.save(new PortfolioSaveRequest(
 					creatingNewPortfolio ? null : currentPortfolio.portfolioId(), nameText.getText(), ownerText.getText(),
 					owner2Text.getText(), ibanText.getText(), accountNumberText.getText(), subnumberText.getText(),

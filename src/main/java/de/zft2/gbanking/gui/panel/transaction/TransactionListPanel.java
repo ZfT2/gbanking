@@ -51,6 +51,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Control;
 import javafx.scene.control.DatePicker;
+import de.zft2.gbanking.gui.util.FormValidation;
+import de.zft2.gbanking.util.InputRules;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
@@ -115,6 +117,7 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 	private boolean filterActive;
 	private BigDecimal amountFromFilterValue;
 	private BigDecimal amountToFilterValue;
+	private final FormValidation filterValidation = new FormValidation();
 
 	public TransactionListPanel(TransactionsOverviewBasePanel parent) {
 		super(FXCollections.observableArrayList());
@@ -180,6 +183,15 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 	private void configureAdvancedFilters() {
 		FormControlUtils.applyLongDateConverter(dateFromFilter);
 		FormControlUtils.applyLongDateConverter(dateToFilter);
+		filterValidation.add(dateFromFilter, "UI_LABEL_DATE_FROM", false)
+				.add(dateToFilter, "UI_LABEL_DATE_TO", false)
+				.add(dateToFilter, "UI_LABEL_DATE_TO", () -> validDateRange(), "UI_VALIDATION_RANGE")
+				.add(amountFromFilter, "UI_LABEL_AMOUNT_FROM", InputRules.DECIMAL)
+				.add(amountToFilter, "UI_LABEL_AMOUNT_TO", InputRules.DECIMAL)
+				.add(amountFromFilter, "UI_LABEL_AMOUNT_FROM", new InputRules.Rule(text -> text,
+						text -> validAmountRange(), "UI_VALIDATION_RANGE"))
+				.add(amountToFilter, "UI_LABEL_AMOUNT_TO", new InputRules.Rule(text -> text,
+						text -> validAmountRange(), "UI_VALIDATION_RANGE"));
 		configureAmountFilter(amountFromFilter, true);
 		configureAmountFilter(amountToFilter, false);
 		configureFilterWidth(dateFromFilter, FILTER_DATE_WIDTH);
@@ -198,6 +210,14 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 
 		dateFromFilter.valueProperty().addListener((obs, oldValue, newValue) -> applyFilter());
 		dateToFilter.valueProperty().addListener((obs, oldValue, newValue) -> applyFilter());
+		dateFromFilter.getEditor().textProperty().addListener((obs, oldValue, newValue) -> {
+			filterValidation.refresh();
+			scheduleFilter();
+		});
+		dateToFilter.getEditor().textProperty().addListener((obs, oldValue, newValue) -> {
+			filterValidation.refresh();
+			scheduleFilter();
+		});
 		categoryFilter.valueProperty().addListener((obs, oldValue, newValue) -> applyFilter());
 		bookingStateFilter.valueProperty().addListener((obs, oldValue, newValue) -> applyFilter());
 	}
@@ -245,6 +265,7 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 			} else {
 				amountToFilterValue = parsedValue;
 			}
+			filterValidation.refresh();
 			scheduleFilter();
 		});
 		field.focusedProperty().addListener((obs, wasFocused, isFocused) -> {
@@ -260,6 +281,42 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 		} catch (NumberFormatException ex) {
 			return null;
 		}
+	}
+
+	private boolean validAmountRange() {
+		BigDecimal from = parseFilterAmount(amountFromFilter.getText());
+		BigDecimal to = parseFilterAmount(amountToFilter.getText());
+		return from == null || to == null || from.compareTo(to) <= 0;
+	}
+
+	private boolean validFilters() {
+		if (!InputRules.DECIMAL.valid().test(amountFromFilter.getText())
+				|| !InputRules.DECIMAL.valid().test(amountToFilter.getText())
+				|| !validAmountRange()) {
+			return false;
+		}
+		try {
+			LocalDate from = filterDate(dateFromFilter);
+			LocalDate to = filterDate(dateToFilter);
+			return from == null || to == null || !from.isAfter(to);
+		} catch (java.time.format.DateTimeParseException exception) {
+			return false;
+		}
+	}
+
+	private boolean validDateRange() {
+		try {
+			LocalDate from = filterDate(dateFromFilter);
+			LocalDate to = filterDate(dateToFilter);
+			return from == null || to == null || !from.isAfter(to);
+		} catch (java.time.format.DateTimeParseException exception) {
+			return true;
+		}
+	}
+
+	private LocalDate filterDate(DatePicker picker) {
+		String text = picker.getEditor().getText();
+		return text == null || text.isBlank() ? null : picker.getConverter().fromString(text);
 	}
 
 	private void formatAmountFilter(TextField field) {
@@ -327,7 +384,7 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 
 	@Override
 	protected void applyFilter() {
-		if (updatingFilters) {
+		if (updatingFilters || !validFilters()) {
 			return;
 		}
 		super.applyFilter();
@@ -346,6 +403,8 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 			filterText.clear();
 			dateFromFilter.setValue(null);
 			dateToFilter.setValue(null);
+			dateFromFilter.getEditor().clear();
+			dateToFilter.getEditor().clear();
 			amountFromFilter.clear();
 			amountToFilter.clear();
 			categoryFilter.getSelectionModel().selectFirst();
@@ -653,7 +712,7 @@ public class TransactionListPanel extends AbstractFilterableTablePanel<Booking> 
 	@Override
 	protected Predicate<Booking> createFilterPredicate(String filter) {
 		FilterChoice<TransactionFilter.BookingState> bookingState = bookingStateFilter.getValue();
-		TransactionFilter.Criteria criteria = new TransactionFilter.Criteria(filter, dateFromFilter.getValue(), dateToFilter.getValue(),
+		TransactionFilter.Criteria criteria = new TransactionFilter.Criteria(filter, filterDate(dateFromFilter), filterDate(dateToFilter),
 				amountFromFilterValue, amountToFilterValue, getSelectedFilterValue(categoryFilter),
 				bookingState != null ? bookingState.value() : TransactionFilter.BookingState.ALL);
 		return TransactionFilter.createPredicate(criteria);

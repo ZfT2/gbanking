@@ -14,6 +14,8 @@ import de.zft2.gbanking.service.stock.StockPortfolioService.PositionSummary;
 import de.zft2.gbanking.service.stock.StockPortfolioService.TransactionSummary;
 import de.zft2.gbanking.service.stock.StockPortfolioTransferService;
 import de.zft2.gbanking.db.dao.enu.StockTransactionType;
+import de.zft2.gbanking.db.dao.enu.StockNumericValueType;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
@@ -73,6 +75,10 @@ public final class StockPositionTransferDialog extends AbstractStockDialog {
 			targetField.getSelectionModel().selectFirst();
 		}
 		quantityField.setText(StockDialogSupport.formatDecimal(position.quantity()));
+		validation.add(targetField, "UI_STOCK_FIELD_TARGET_PORTFOLIO", () -> targetField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(quantityField, "UI_STOCK_FIELD_QUANTITY", InputRules.REQUIRED)
+				.add(quantityField, "UI_STOCK_FIELD_QUANTITY", StockDialogSupport.scaledRule(StockNumericValueType.QUANTITY.getScaleDigits(), true))
+				.add(dateField, "UI_STOCK_FIELD_DATE", true);
 
 		GridPane form = FormGridHelper.createDefaultGrid();
 		FormGridHelper.setEqualGrowColumns(form, 3);
@@ -87,6 +93,7 @@ public final class StockPositionTransferDialog extends AbstractStockDialog {
 
 	private void transfer() {
 		applyAndClose(() -> {
+			validateInput();
 			if (delivery != null) {
 				return convertDelivery();
 			}

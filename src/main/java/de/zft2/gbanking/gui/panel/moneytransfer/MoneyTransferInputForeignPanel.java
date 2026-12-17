@@ -13,6 +13,7 @@ import de.zft2.gbanking.db.dao.enu.ForeignChargeBearer;
 import de.zft2.gbanking.db.dao.enu.OrderType;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
 import de.zft2.gbanking.gui.util.FormStyleUtils.FieldWidth;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.scene.Node;
 import javafx.scene.control.ComboBox;
@@ -50,6 +51,14 @@ final class MoneyTransferInputForeignPanel extends MoneyTransferInputBasePanel {
 
 	@Override
 	protected void addSpecificFields() {
+		validation.add(tfRecipientCountry, "UI_LABEL_FOREIGN_RECIPIENT_COUNTRY", InputRules.COUNTRY)
+				.add(tfRecipientBankCountry, "UI_LABEL_FOREIGN_BANK_COUNTRY", InputRules.COUNTRY)
+				.add(currencyCombo, "UI_LABEL_CURRENCY", () -> currencyCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(chargeBearerCombo, "UI_LABEL_FOREIGN_CHARGE_BEARER",
+						() -> chargeBearerCombo.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(tfEndToEndReference, "UI_LABEL_FOREIGN_END_TO_END",
+						new InputRules.Rule(value -> value, value -> value.length() <= 35, "UI_VALIDATION_FORMAT"));
+		currencyCombo.valueProperty().addListener((observable, oldValue, newValue) -> validation.refresh());
 		addFieldAbove("UI_LABEL_FOREIGN_RECIPIENT_COUNTRY", tfRecipientCountry, 0, 5);
 		addFieldAbove("UI_LABEL_FOREIGN_RECIPIENT_ACCOUNT_NUMBER", tfRecipientAccountNumber, 1, 5, 2);
 		addFieldAbove("UI_LABEL_FOREIGN_RECIPIENT_BANK_CODE", tfRecipientBankCode, 0, 6);

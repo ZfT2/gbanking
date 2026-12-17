@@ -13,11 +13,13 @@ import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.demo.DemoTenantManager;
 import de.zft2.gbanking.gui.EnvironmentOptions;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.logging.SensitiveDataMasker;
 import de.zft2.gbanking.messages.Messages;
 import de.zft2.gbanking.tenant.TenantProfile;
 import de.zft2.gbanking.tenant.TenantSession;
 import de.zft2.gbanking.tenant.TenantStore;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -55,11 +57,16 @@ final class TenantSelectionDialog implements BaseMessages {
 		private final DialogControls controls;
 		private final TenantEditDialog tenantEditDialog;
 		private final TenantLoginResult[] result = new TenantLoginResult[1];
+		private final FormValidation validation;
 
 		private DialogState(Stage dialog, DialogControls controls, TenantEditDialog tenantEditDialog) {
 			this.dialog = dialog;
 			this.controls = controls;
 			this.tenantEditDialog = tenantEditDialog;
+			validation = new FormValidation()
+					.add(controls.tenantBox(), "UI_LABEL_TENANT", () -> controls.tenantBox().getValue() != null, "UI_VALIDATION_REQUIRED")
+					.add(controls.passwordField(), "UI_LABEL_TENANT_PASSWORD",
+							new InputRules.Rule(value -> value, value -> !value.isEmpty(), "UI_VALIDATION_REQUIRED"));
 		}
 	}
 
@@ -197,6 +204,11 @@ final class TenantSelectionDialog implements BaseMessages {
 	}
 
 	private void handleLogin(DialogState state) {
+		String error = state.validation.error();
+		if (error != null) {
+			state.controls.errorLabel().setText(error);
+			return;
+		}
 		TenantProfile selectedTenant = state.controls.tenantBox().getValue();
 		char[] password = state.controls.passwordField().getText() != null ? state.controls.passwordField().getText().toCharArray() : new char[0];
 
@@ -315,7 +327,16 @@ final class TenantSelectionDialog implements BaseMessages {
 		cancelButton.setCancelButton(true);
 
 		char[][] result = new char[1][];
-		deleteButton.setOnAction(event -> handleDeletePasswordConfirmation(dialog, selectedTenant, passwordField, errorLabel, result));
+		FormValidation validation = new FormValidation().add(passwordField, "UI_LABEL_TENANT_PASSWORD",
+				new InputRules.Rule(value -> value, value -> !value.isEmpty(), "UI_VALIDATION_REQUIRED"));
+		deleteButton.setOnAction(event -> {
+			String error = validation.error();
+			if (error == null) {
+				handleDeletePasswordConfirmation(dialog, selectedTenant, passwordField, errorLabel, result);
+			} else {
+				errorLabel.setText(error);
+			}
+		});
 		cancelButton.setOnAction(event -> dialog.close());
 
 		var buttonBar = DialogWindowSupport.createButtonBar(deleteButton, cancelButton);

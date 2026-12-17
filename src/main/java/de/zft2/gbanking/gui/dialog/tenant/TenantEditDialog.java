@@ -1,11 +1,14 @@
 package de.zft2.gbanking.gui.dialog.tenant;
 
 import java.util.Arrays;
+import java.util.List;
 
 import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.tenant.TenantProfile;
 import de.zft2.gbanking.tenant.TenantStore;
+import de.zft2.gbanking.util.InputRules;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -30,6 +33,7 @@ final class TenantEditDialog implements BaseMessages {
 		private Label errorLabel;
 		private TenantProfile[] result;
 		private Stage dialog;
+		private FormValidation validation;
 	}
 
 	TenantEditDialog(Window parentWindow, TenantStore tenantStore) {
@@ -90,6 +94,26 @@ final class TenantEditDialog implements BaseMessages {
 		saveRequest.errorLabel = errorLabel;
 		saveRequest.result = result;
 		saveRequest.dialog = dialog;
+		List<TenantProfile> tenants = tenantStore.getTenants();
+		saveRequest.validation = new FormValidation()
+				.add(usernameField, "UI_LABEL_TENANT_USERNAME",
+						new InputRules.Rule(String::trim, value -> !value.isBlank(), "UI_VALIDATION_REQUIRED"))
+				.add(usernameField, "UI_LABEL_TENANT_USERNAME",
+						new InputRules.Rule(String::trim, value -> !TenantStore.DEMO_USERNAME.equalsIgnoreCase(value)
+								|| editMode && TenantStore.DEMO_USERNAME.equalsIgnoreCase(tenant.username()),
+								"UI_ERROR_TENANT_USERNAME_RESERVED_DEMO"))
+				.add(usernameField, "UI_LABEL_TENANT_USERNAME",
+						new InputRules.Rule(String::trim, value -> tenants.stream().noneMatch(existing ->
+								existing.username().equalsIgnoreCase(value) && (!editMode || !existing.id().equals(tenant.id()))),
+								"UI_ERROR_TENANT_USERNAME_DUPLICATE"))
+				.add(passwordField, "UI_LABEL_TENANT_PASSWORD",
+						new InputRules.Rule(value -> value, value -> editMode || !value.isEmpty(), "UI_VALIDATION_REQUIRED"))
+				.add(confirmPasswordField, "UI_LABEL_TENANT_PASSWORD_REPEAT",
+						new InputRules.Rule(value -> value, value -> value.equals(passwordField.getText()), "UI_ERROR_TENANT_PASSWORD_MISMATCH"));
+		if (editMode) {
+			saveRequest.validation.add(oldPasswordField, "UI_LABEL_TENANT_OLD_PASSWORD",
+					new InputRules.Rule(value -> value, value -> !value.isEmpty(), "UI_VALIDATION_REQUIRED"));
+		}
 		saveButton.setOnAction(event -> handleSave(saveRequest));
 
 		cancelButton.setOnAction(event -> dialog.close());
@@ -103,6 +127,11 @@ final class TenantEditDialog implements BaseMessages {
 	}
 
 	private void handleSave(SaveRequest request) {
+		String error = request.validation.error();
+		if (error != null) {
+			request.errorLabel.setText(error);
+			return;
+		}
 		char[] oldPassword = request.oldPasswordField.getText() != null ? request.oldPasswordField.getText().toCharArray() : new char[0];
 		char[] password = request.passwordField.getText() != null ? request.passwordField.getText().toCharArray() : new char[0];
 		char[] confirmPassword = request.confirmPasswordField.getText() != null ? request.confirmPasswordField.getText().toCharArray() : new char[0];

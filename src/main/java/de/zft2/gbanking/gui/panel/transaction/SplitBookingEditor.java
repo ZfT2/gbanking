@@ -22,6 +22,8 @@ import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.gui.util.FormControlUtils;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
+import de.zft2.gbanking.util.InputRules;
 import de.zft2.gbanking.gui.util.FxNodeSupport;
 import de.zft2.gbanking.gui.util.FxTableUtils;
 import de.zft2.gbanking.gui.util.TableColumnFactory;
@@ -39,6 +41,8 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TextField;
 import javafx.scene.control.TableView;
 import javafx.scene.control.cell.ComboBoxTableCell;
 import javafx.scene.control.cell.TextFieldTableCell;
@@ -77,6 +81,7 @@ final class SplitBookingEditor extends VBox implements BaseMessagesDb {
 
 	private Booking parentBooking;
 	private boolean dirty;
+	private AmountCell activeAmountCell;
 
 	SplitBookingEditor(Runnable reloadParentData, StringConverter<Category> categoryConverter) {
 		this.bookingSplitService = ServiceRegistry.getService(BookingSplitService.class);
@@ -193,7 +198,7 @@ final class SplitBookingEditor extends VBox implements BaseMessagesDb {
 
 	private TableColumn<Booking, BigDecimal> createAmountColumn() {
 		TableColumn<Booking, BigDecimal> column = TableColumnFactory.createValueColumn(getText("UI_TABLE_AMOUNT"), booking -> booking.getAmount());
-		column.setCellFactory(TextFieldTableCell.forTableColumn(createAmountConverter()));
+		column.setCellFactory(ignored -> new AmountCell());
 		column.setOnEditCommit(event -> {
 			event.getRowValue().setAmount(event.getNewValue());
 			markDirty();
@@ -233,6 +238,79 @@ final class SplitBookingEditor extends VBox implements BaseMessagesDb {
 				return normalizedValue != null ? BookingCsvFormat.parseAmount(normalizedValue) : null;
 			}
 		};
+	}
+
+	private final class AmountCell extends TableCell<Booking, BigDecimal> {
+		private final TextField editor = new TextField();
+		private final StringConverter<BigDecimal> converter = createAmountConverter();
+		private final FormValidation validation = new FormValidation().add(editor, "UI_TABLE_AMOUNT",
+				new InputRules.Rule(text -> text, text -> validAmount(text), "UI_VALIDATION_NUMBER"));
+
+		AmountCell() {
+			editor.setOnAction(event -> commitInput());
+			editor.setOnKeyPressed(event -> {
+				if (event.getCode() == javafx.scene.input.KeyCode.ESCAPE) {
+					cancelEdit();
+					event.consume();
+				}
+			});
+		}
+
+		private boolean validAmount(String text) {
+			try {
+				return converter.fromString(text) != null;
+			} catch (NumberFormatException exception) {
+				return false;
+			}
+		}
+
+		@Override
+		public void startEdit() {
+			if (activeAmountCell != null && activeAmountCell != this && !activeAmountCell.commitInput()) {
+				return;
+			}
+			super.startEdit();
+			if (isEditing()) {
+				activeAmountCell = this;
+				editor.setText(converter.toString(getItem()));
+				setText(null);
+				setGraphic(editor);
+				editor.requestFocus();
+				editor.selectAll();
+			}
+		}
+
+		boolean commitInput() {
+			String error = validation.error();
+			if (error != null) {
+				DialogWindowSupport.showAlert(getOwnerWindow(), Alert.AlertType.WARNING, error);
+				return false;
+			}
+			commitEdit(converter.fromString(editor.getText()));
+			activeAmountCell = null;
+			setGraphic(null);
+			setText(converter.toString(getItem()));
+			return true;
+		}
+
+		@Override
+		public void cancelEdit() {
+			super.cancelEdit();
+			if (activeAmountCell == this) {
+				activeAmountCell = null;
+			}
+			setGraphic(null);
+			setText(converter.toString(getItem()));
+		}
+
+		@Override
+		protected void updateItem(BigDecimal item, boolean empty) {
+			super.updateItem(item, empty);
+			if (!isEditing()) {
+				setGraphic(null);
+				setText(empty ? null : converter.toString(item));
+			}
+		}
 	}
 
 	void setReferenceChoices(List<Category> categories, List<BankAccount> crossAccounts) {
@@ -337,6 +415,9 @@ final class SplitBookingEditor extends VBox implements BaseMessagesDb {
 	}
 
 	private void saveSplitBookings() {
+		if (activeAmountCell != null && !activeAmountCell.commitInput()) {
+			return;
+		}
 		if (!hasPersistedParent()) {
 			showWarning("ALERT_SPLIT_BOOKING_PARENT_MISSING");
 			return;

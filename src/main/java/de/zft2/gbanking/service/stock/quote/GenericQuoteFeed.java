@@ -14,9 +14,9 @@ public record GenericQuoteFeed(String id, String name, String urlTemplate, Gener
 		name = normalized(name);
 		urlTemplate = normalized(urlTemplate);
 		format = format != null ? format : GenericQuoteFeedFormat.JSON;
-		secret = normalized(secret);
+		secret = secret != null ? secret : "";
 		headerName = normalized(headerName);
-		headerValue = normalized(headerValue);
+		headerValue = headerValue != null ? headerValue : "";
 		itemsPath = normalized(itemsPath);
 		datePath = defaultValue(datePath, "date");
 		pricePath = defaultValue(pricePath, "close");

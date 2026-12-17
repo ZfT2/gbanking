@@ -20,6 +20,8 @@ final class MoneyTransferInputScheduledPanel extends MoneyTransferInputBasePanel
 
 	@Override
 	protected void addSpecificFields() {
+		de.zft2.gbanking.gui.util.FormControlUtils.applyLongDateConverter(executionDatePicker);
+		validation.add(executionDatePicker, "UI_LABEL_EXECUTION_DATE", true);
 		addFieldAbove("UI_LABEL_EXECUTION_DATE", executionDatePicker, 0, 5, 2);
 	}
 

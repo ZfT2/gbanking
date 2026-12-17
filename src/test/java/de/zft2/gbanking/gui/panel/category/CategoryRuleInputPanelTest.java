@@ -46,6 +46,37 @@ import javafx.scene.layout.VBox;
 class CategoryRuleInputPanelTest {
 
 	@Test
+	void keepsOverlongNamesVisibleAndAllowsLiteralIdentifierFragments(@TempDir Path directory) {
+		withPanel(directory, panel -> {
+			CategoryRule rule = new CategoryRule();
+			rule.setCategory(DBController.getInstance(directory.toString()).insertOrUpdate(new Category("Category")));
+			rule.setFilterRecipientIban("[");
+			rule.setFilterRecipientAccountNumber("(");
+			rule.setFilterRecipientIsRegex(true);
+			panel.updatePanelFieldValues(rule);
+			TextField name = panel.lookupAll(".label").stream().filter(node -> node instanceof javafx.scene.control.Label label
+					&& label.getText().equals(BaseMessages.getTextStatic("UI_LABEL_RULE_NAME")))
+					.map(node -> (TextField) ((VBox) node.getParent()).getChildren().get(1)).findFirst().orElseThrow();
+			Button save = panel.lookupAll(".button").stream().filter(node -> node instanceof Button button
+					&& button.getText().equals(BaseMessages.getTextStatic("UI_BUTTON_SAVE")))
+					.map(node -> (Button) node).findFirst().orElseThrow();
+			String overlong = "x".repeat(41);
+			name.setText(overlong);
+			assertEquals(overlong, name.getText());
+			try (var dialogs = mockStatic(DialogWindowSupport.class)) {
+				save.fire();
+				assertTrue(DBController.getInstance(directory.toString()).getAll(BookingRule.class).isEmpty());
+				assertEquals(overlong, name.getText());
+				name.setText("Valid name");
+				save.fire();
+			}
+			BookingRule saved = DBController.getInstance(directory.toString()).getAllFull(BookingRule.class).get(0);
+			assertEquals("[", saved.getFilterRecipientIban());
+			assertEquals("(", saved.getFilterRecipientAccountNumber());
+		});
+	}
+
+	@Test
 	void shouldKeepResponsiveStyledGroups(@TempDir Path directory) {
 		withPanel(directory, panel -> {
 			TitledPane combinations = pane(panel, "UI_PANEL_CATEGORY_RULE_COMBINATIONS");

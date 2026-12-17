@@ -1,7 +1,6 @@
 package de.zft2.gbanking.gui.util;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.function.Function;
 
@@ -49,8 +48,7 @@ public final class FormControlUtils {
 	}
 
 	/**
-	 * Shows the dates of the picker as dd.MM.yyyy and keeps the current value if the typed text is
-	 * not a valid date.
+	 * Shows dates as dd.MM.yyyy and rejects invalid editor text.
 	 *
 	 * @param datePicker the date picker to configure
 	 */
@@ -63,11 +61,7 @@ public final class FormControlUtils {
 
 			@Override
 			public LocalDate fromString(String text) {
-				try {
-					return DateFormatUtils.parseLong(text);
-				} catch (DateTimeParseException ex) {
-					return datePicker.getValue();
-				}
+				return DateFormatUtils.parseInput(text);
 			}
 		});
 	}

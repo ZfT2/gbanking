@@ -3,10 +3,16 @@ package de.zft2.gbanking.gui.panel.setting;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpRequest;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.DateTimeException;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -17,6 +23,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -30,6 +38,7 @@ import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.EnvironmentOptions;
 import de.zft2.gbanking.gui.GuiLayoutState;
 import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.hbci.ChipTanUsbSupport;
 import de.zft2.gbanking.logging.LoggingSettings;
 import de.zft2.gbanking.logging.LogLevelSetting;
@@ -46,6 +55,8 @@ import de.zft2.gbanking.service.stock.quote.StockQuoteRetrievalService;
 import de.zft2.gbanking.tenant.DataDirectoryMigration;
 import de.zft2.gbanking.util.AppPaths;
 import de.zft2.gbanking.util.DecimalText;
+import de.zft2.gbanking.util.InputRules;
+import org.apache.commons.csv.CSVFormat;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
@@ -69,7 +80,6 @@ import javafx.scene.control.Separator;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TextFormatter;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
@@ -90,6 +100,8 @@ public class SettingsDialog implements BaseMessages {
 	private final OptionsSaver environmentOptionsSaver;
 	private final Map<Setting, Supplier<String>> valueSupplierMap = new LinkedHashMap<>();
 	private final Map<String, Supplier<String>> environmentSupplierMap = new LinkedHashMap<>();
+	private final FormValidation validation = new FormValidation();
+	private final FormValidation feedValidation = new FormValidation();
 	private final ComboBox<GenericFeedEditor> genericFeedSelector = new ComboBox<>();
 	private final TextField genericFeedNameField = new TextField();
 	private final TextField genericFeedUrlField = new TextField();
@@ -333,8 +345,7 @@ public class SettingsDialog implements BaseMessages {
 	private void initializeGenericFeedEditors() {
 		genericFeedSelector.setCellFactory(listView -> new GenericFeedCell());
 		genericFeedSelector.setButtonCell(new GenericFeedCell());
-		genericFeedCsvDelimiterField.setTextFormatter(
-				new TextFormatter<>(change -> change.getControlNewText().length() <= 1 ? change : null));
+		configureFeedValidation();
 		List<GenericQuoteFeed> feeds = QuoteProviderSettings.getConfiguration().genericFeeds();
 		feeds.stream().map(GenericFeedEditor::new).forEach(genericFeedSelector.getItems()::add);
 		feeds.stream().map(GenericQuoteFeed::id).forEach(persistedGenericFeedIds::add);
@@ -559,6 +570,7 @@ public class SettingsDialog implements BaseMessages {
 		TextField field = new TextField(value);
 		field.setMaxWidth(Double.MAX_VALUE);
 		environmentSupplierMap.put(optionKey, () -> field.getText());
+		validation.add(field, commentKey, rule(EnvironmentOptions::isValidPath, "UI_VALIDATION_PATH"));
 
 		grid.add(propertyLabel, 0, row);
 		grid.add(attributeLabel, 1, row);
@@ -583,8 +595,7 @@ public class SettingsDialog implements BaseMessages {
 		return switch (dataType) {
 		case STRING -> createStringField(setting);
 		case CHAR -> createCharField(setting);
-		case INT -> createNumberField(setting, "-?\\d*");
-		case FLOAT, DOUBLE, BIGDECIMAL -> createNumberField(setting, "-?\\d*([\\.,]\\d*)?");
+		case INT, FLOAT, DOUBLE, BIGDECIMAL -> createNumberField(setting);
 		case CALENDAR -> createDateField(setting);
 		case ENUM -> createStringField(setting);
 		case BOOLEAN -> createBooleanField(setting);
@@ -596,6 +607,7 @@ public class SettingsDialog implements BaseMessages {
 		field.setDisable(!setting.isEditable());
 		field.setMaxWidth(Double.MAX_VALUE);
 		valueSupplierMap.put(setting, field::getText);
+		validation.add(field, setting.getAttribute(), settingRule(setting));
 		return field;
 	}
 
@@ -603,7 +615,10 @@ public class SettingsDialog implements BaseMessages {
 		ComboBox<LogLevelSetting> comboBox = new ComboBox<>(FXCollections.observableArrayList(LogLevelSetting.values()));
 		comboBox.setDisable(!setting.isEditable());
 		comboBox.setMaxWidth(Double.MAX_VALUE);
-		comboBox.setValue(LoggingSettings.resolveLogLevel(setting.getAttribute(), setting.getValue()));
+		comboBox.setValue(setting.getValue() == null || setting.getValue().isBlank()
+				? LoggingSettings.getDefaultLogLevel(setting.getAttribute())
+				: LogLevelSetting.fromValue(setting.getValue(), null));
+		validation.add(comboBox, setting.getAttribute(), () -> comboBox.getValue() != null, "UI_VALIDATION_FORMAT");
 		valueSupplierMap.put(setting,
 				() -> comboBox.getValue() != null ? comboBox.getValue().name() : LoggingSettings.getDefaultLogLevel(setting.getAttribute()).name());
 		return comboBox;
@@ -639,20 +654,18 @@ public class SettingsDialog implements BaseMessages {
 		field.setDisable(!setting.isEditable());
 		field.setMaxWidth(120);
 
-		field.setTextFormatter(new TextFormatter<>(change -> change.getControlNewText().length() <= 1 ? change : null));
-
 		valueSupplierMap.put(setting, field::getText);
+		validation.add(field, setting.getAttribute(), settingRule(setting));
 		return field;
 	}
 
-	private TextField createNumberField(Setting setting, String inputPattern) {
+	private TextField createNumberField(Setting setting) {
 		TextField field = new TextField(setting.getValue() != null ? setting.getValue() : "");
 		field.setDisable(!setting.isEditable());
 		field.setMaxWidth(180);
 
-		field.setTextFormatter(new TextFormatter<>(change -> change.getControlNewText().matches(inputPattern) ? change : null));
-
 		valueSupplierMap.put(setting, field::getText);
+		validation.add(field, setting.getAttribute(), settingRule(setting));
 		return field;
 	}
 
@@ -664,11 +677,12 @@ public class SettingsDialog implements BaseMessages {
 			try {
 				datePicker.setValue(LocalDate.parse(setting.getValue()));
 			} catch (DateTimeParseException e) {
-				// Wert bleibt leer
+				datePicker.getEditor().setText(setting.getValue());
 			}
 		}
 
 		valueSupplierMap.put(setting, () -> datePicker.getValue() != null ? datePicker.getValue().toString() : "");
+		validation.add(datePicker, setting.getAttribute(), false);
 		return datePicker;
 	}
 
@@ -681,11 +695,11 @@ public class SettingsDialog implements BaseMessages {
 		falseButton.setToggleGroup(group);
 
 		boolean selectedValue = Boolean.parseBoolean(setting.getValue());
-		if (selectedValue) {
-			trueButton.setSelected(true);
-		} else {
-			falseButton.setSelected(true);
+		if (setting.getValue() == null || setting.getValue().isBlank()
+				|| "true".equalsIgnoreCase(setting.getValue()) || "false".equalsIgnoreCase(setting.getValue())) {
+			(selectedValue ? trueButton : falseButton).setSelected(true);
 		}
+		validation.add(trueButton, setting.getAttribute(), () -> group.getSelectedToggle() != null, "UI_VALIDATION_FORMAT");
 
 		trueButton.setDisable(!setting.isEditable());
 		falseButton.setDisable(!setting.isEditable());
@@ -715,17 +729,13 @@ public class SettingsDialog implements BaseMessages {
 	}
 
 	private boolean saveProgramSettings() {
-		if (!validateGenericFeeds()) {
+		String error = validation.error();
+		if (error != null) {
+			showWarning(error);
 			return false;
 		}
-		for (Map.Entry<Setting, Supplier<String>> entry : valueSupplierMap.entrySet()) {
-			Setting setting = entry.getKey();
-			String newValue = entry.getValue().get();
-			if (!isValid(setting, newValue)) {
-				log.warn("Invalid program setting value rejected. attribute={}", setting.getAttribute());
-				showWarning(getText("ALERT_SETTINGS_INVALID_VALUE", setting.getAttribute()));
-				return false;
-			}
+		if (!validateGenericFeeds()) {
+			return false;
 		}
 		if (!updateAccountStatementEncryption()) {
 			return false;
@@ -734,8 +744,10 @@ public class SettingsDialog implements BaseMessages {
 			dbController.executeInTransaction(() -> {
 				for (Map.Entry<Setting, Supplier<String>> entry : valueSupplierMap.entrySet()) {
 					Setting setting = entry.getKey();
-					setting.setValue(entry.getValue().get());
-					dbController.insertOrUpdate(setting);
+					if (setting.isEditable()) {
+						setting.setValue(entry.getValue().get());
+						dbController.insertOrUpdate(setting);
+					}
 				}
 				QuoteProviderSettings.saveGenericFeeds(
 						genericFeedSelector.getItems().stream().map(editor -> editor.toFeed()).toList());
@@ -754,18 +766,16 @@ public class SettingsDialog implements BaseMessages {
 
 	private boolean validateGenericFeeds() {
 		storeGenericFeed(selectedGenericFeed);
-		Set<String> names = new HashSet<>();
+		GenericFeedEditor previous = genericFeedSelector.getValue();
 		for (GenericFeedEditor editor : genericFeedSelector.getItems()) {
-			String name = editor.getName().trim();
-			if (name.isEmpty()) {
-				showWarning(getText("ALERT_QUOTE_PROVIDER_FEED_NAME_REQUIRED"));
-				return false;
-			}
-			if (!names.add(name.toLowerCase(Locale.ROOT))) {
-				showWarning(getText("ALERT_QUOTE_PROVIDER_FEED_NAME_DUPLICATE", name));
+			genericFeedSelector.setValue(editor);
+			String error = feedValidation.error();
+			if (error != null) {
+				showWarning(error);
 				return false;
 			}
 		}
+		genericFeedSelector.setValue(previous);
 		return true;
 	}
 
@@ -792,6 +802,11 @@ public class SettingsDialog implements BaseMessages {
 	}
 
 	private boolean saveEnvironmentSettings() {
+		String error = validation.error();
+		if (error != null) {
+			showWarning(error);
+			return false;
+		}
 		for (Map.Entry<String, Supplier<String>> entry : environmentSupplierMap.entrySet()) {
 			if (!EnvironmentOptions.isValidPath(entry.getValue().get())) {
 				log.warn("Invalid environment setting value rejected. attribute={}", entry.getKey());
@@ -846,10 +861,25 @@ public class SettingsDialog implements BaseMessages {
 		}
 
 		try {
+			if (setting.getAttribute() != null && setting.getAttribute().startsWith("pattern.accountCancel.")) {
+				for (String expression : value.split(";")) {
+					if (!expression.isBlank() && Pattern.compile(expression).matcher("").groupCount() < 1) {
+						return false;
+					}
+				}
+				return true;
+			}
+			if (setting.getDataType() == null) {
+				return true;
+			}
 			switch (setting.getDataType()) {
 			case INT -> Integer.parseInt(value);
-			case FLOAT -> Float.parseFloat(DecimalText.toDotDecimal(value));
-			case DOUBLE -> Double.parseDouble(DecimalText.toDotDecimal(value));
+			case FLOAT -> {
+				return Float.isFinite(Float.parseFloat(DecimalText.toDotDecimal(value)));
+			}
+			case DOUBLE -> {
+				return Double.isFinite(Double.parseDouble(DecimalText.toDotDecimal(value)));
+			}
 			case BIGDECIMAL -> new BigDecimal(DecimalText.toDotDecimal(value));
 			case CALENDAR -> LocalDate.parse(value);
 			case CHAR -> {
@@ -858,11 +888,128 @@ public class SettingsDialog implements BaseMessages {
 				}
 			}
 			case STRING, ENUM, BOOLEAN -> {
-				// keine zusätzliche Validierung
+				// These types have no additional consumer constraints.
 			}
 			}
 			return true;
 		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	private InputRules.Rule settingRule(Setting setting) {
+		String key = setting.getAttribute() != null && setting.getAttribute().startsWith("pattern.accountCancel.")
+				? "UI_VALIDATION_REGEX" : "UI_VALIDATION_FORMAT";
+		if (setting.getDataType() != null
+				&& Set.of(DataType.INT, DataType.FLOAT, DataType.DOUBLE, DataType.BIGDECIMAL).contains(setting.getDataType())) {
+			key = "UI_VALIDATION_NUMBER";
+		}
+		return rule(value -> isValid(setting, value), key);
+	}
+
+	private static InputRules.Rule rule(Predicate<String> valid, String messageKey) {
+		return new InputRules.Rule(value -> value, valid, messageKey);
+	}
+
+	private void configureFeedValidation() {
+		feedValidation.add(genericFeedNameField, "UI_QUOTE_PROVIDER_FEED_NAME", InputRules.REQUIRED)
+				.add(genericFeedNameField, "UI_QUOTE_PROVIDER_FEED_NAME",
+						() -> genericFeedSelector.getItems().stream().noneMatch(editor -> editor != selectedGenericFeed
+								&& editor.getName().trim().equalsIgnoreCase(genericFeedNameField.getText().trim())),
+						"UI_VALIDATION_FORMAT")
+				.add(genericFeedUrlField, "UI_QUOTE_PROVIDER_URL_TEMPLATE",
+						rule(SettingsDialog::validFeedUrl, "UI_VALIDATION_URL"))
+				.add(genericFeedFormatField, "UI_QUOTE_PROVIDER_FORMAT",
+						() -> genericFeedFormatField.getValue() != null, "UI_VALIDATION_FORMAT")
+				.add(genericFeedHeaderNameField, "UI_QUOTE_PROVIDER_HEADER_NAME",
+						rule(value -> validFeedHeader(value, genericFeedHeaderValueField.getText()), "UI_VALIDATION_FORMAT"))
+				.add(genericFeedHeaderValueField, "UI_QUOTE_PROVIDER_HEADER_VALUE",
+						rule(value -> validFeedHeader(genericFeedHeaderNameField.getText(), value), "UI_VALIDATION_FORMAT"))
+				.add(genericFeedItemsPathField, "UI_QUOTE_PROVIDER_ITEMS_PATH", extractionRule())
+				.add(genericFeedDatePathField, "UI_QUOTE_PROVIDER_DATE_PATH", extractionRule())
+				.add(genericFeedPricePathField, "UI_QUOTE_PROVIDER_PRICE_PATH", extractionRule())
+				.add(genericFeedDateFormatField, "UI_QUOTE_PROVIDER_DATE_FORMAT",
+						rule(SettingsDialog::validFeedDateFormat, "UI_VALIDATION_DATE"))
+				.add(genericFeedCsvDelimiterField, "UI_QUOTE_PROVIDER_CSV_DELIMITER",
+						rule(value -> genericFeedFormatField.getValue() != GenericQuoteFeedFormat.CSV || validDelimiter(value),
+								"UI_VALIDATION_FORMAT"));
+	}
+
+	private InputRules.Rule extractionRule() {
+		return rule(value -> genericFeedFormatField.getValue() != GenericQuoteFeedFormat.JSON
+				|| value.isBlank() || validExtractionPath(value), "UI_VALIDATION_FORMAT");
+	}
+
+	static boolean validExtractionPath(String value) {
+		// The consumer uses dot-separated map keys or numeric list indexes, not JSONPath.
+		String path = value.trim();
+		return !path.startsWith("$") && !path.contains("[") && !path.contains("]")
+				&& java.util.Arrays.stream(path.split("\\.", -1)).noneMatch(String::isEmpty);
+	}
+
+	static boolean validFeedUrl(String value) {
+		if (value.isBlank()) {
+			return true;
+		}
+		try {
+			URI uri = URI.create(expandTemplate(value.trim()));
+			return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null;
+		} catch (IllegalArgumentException exception) {
+			return false;
+		}
+	}
+
+	private static String expandTemplate(String value) {
+		String expanded = value;
+		for (String name : List.of("symbol", "isin", "wkn", "mic", "secret")) {
+			expanded = expanded.replace("{" + name + "}", "value");
+		}
+		if (expanded.contains("{") || expanded.contains("}")) {
+			throw new IllegalArgumentException("Unsupported template placeholder");
+		}
+		return expanded;
+	}
+
+	static boolean validFeedHeader(String name, String value) {
+		if (name.isBlank()) {
+			return true;
+		}
+		try {
+			if (value.isBlank()) {
+				return false;
+			}
+			HttpRequest.newBuilder(URI.create("https://example.test")).header(name.trim(), expandTemplate(value)).build();
+			return true;
+		} catch (IllegalArgumentException exception) {
+			return false;
+		}
+	}
+
+	static boolean validFeedDateFormat(String value) {
+		String format = value.trim();
+		if (format.isBlank() || "UNIX_SECONDS".equalsIgnoreCase(format) || "UNIX_MILLISECONDS".equalsIgnoreCase(format)) {
+			return true;
+		}
+		try {
+			DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format, Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+			LocalDate sample = LocalDate.of(2000, 2, 29);
+			return sample.equals(LocalDate.parse(formatter.format(sample.atStartOfDay(ZoneOffset.UTC)), formatter));
+		} catch (IllegalArgumentException | DateTimeException exception) {
+			return false;
+		}
+	}
+
+	static boolean validDelimiter(String value) {
+		if (value.isEmpty()) {
+			return true;
+		}
+		try {
+			if (value.length() != 1) {
+				return false;
+			}
+			CSVFormat.DEFAULT.builder().setDelimiter(value.charAt(0)).setHeader().setSkipHeaderRecord(true).setTrim(true).get();
+			return true;
+		} catch (IllegalArgumentException exception) {
 			return false;
 		}
 	}

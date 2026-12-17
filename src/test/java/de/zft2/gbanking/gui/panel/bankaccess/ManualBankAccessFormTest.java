@@ -14,6 +14,8 @@ import java.util.Properties;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.db.TestDatabaseExtension;
@@ -103,10 +105,11 @@ class ManualBankAccessFormTest {
 			cached.setProperty("BPA.version", "1");
 			draft.getFints().setBpd(cached);
 			ManualBankAccessForm form = new ManualBankAccessForm(draft);
-			assertEquals("https://fints.example.test/path", field(form, "UI_LABEL_FINTS_URL").getText());
+			assertEquals("fints.example.test/path", field(form, "UI_LABEL_FINTS_URL").getText());
 			assertEquals("UI_BANK_ACCESS_MANUAL_REQUIRED_FIELDS", form.validationError());
 			field(form, "UI_LABEL_USER").setText("user");
 			field(form, "UI_LABEL_PIN").setText("1234");
+			assertNull(form.validationError());
 			field(form, "UI_LABEL_FINTS_URL").setText("https://fints.example.test/path");
 			assertNull(form.validationError());
 			field(form, "UI_LABEL_FINTS_PORT").setText("65536");
@@ -116,7 +119,8 @@ class ManualBankAccessFormTest {
 			assertEquals("UI_BANK_ACCESS_MANUAL_INVALID_URL", form.validationError());
 			field(form, "UI_LABEL_FINTS_URL").setText("https://fints.example.test:8443/path");
 			assertEquals("UI_BANK_ACCESS_MANUAL_INVALID_URL", form.validationError());
-			field(form, "UI_LABEL_FINTS_URL").setText("https://fints.example.test/path");
+			field(form, "UI_LABEL_FINTS_URL").setText("fints.example.test/path");
+			assertNull(form.validationError());
 			ComboBox<?> primary = (ComboBox<?>) form.lookup("#UI_LABEL_TAN_PROCEDURE_SELECTED");
 			ComboBox<?> alternative = (ComboBox<?>) form.lookup("#UI_LABEL_TAN_PROCEDURE_FALLBACK");
 			assertTrue(alternative.isDisabled());
@@ -128,7 +132,7 @@ class ManualBankAccessFormTest {
 			form.applyTo(draft);
 			form.clearPin();
 			assertEquals(8443, draft.getFints().getPort());
-			assertEquals("https://fints.example.test/path", draft.getFints().getHbciURL());
+			assertEquals("fints.example.test/path", draft.getFints().getHbciURL());
 			assertNull(draft.getFints().getBpd());
 			assertEquals("0", draft.getFints().getSysId());
 			assertSame(TanProcedure.APP_SECUREGO, draft.getFints().getFallbackTanProcedure());
@@ -140,9 +144,11 @@ class ManualBankAccessFormTest {
 		});
 	}
 
-	@Test
-	void detailFormShouldKeepCancelledAlternativeAndPersistExplicitRemoval() {
+	@ParameterizedTest
+	@ValueSource(strings = {"fints.example.test/path", "https://fints.example.test/path"})
+	void detailFormShouldKeepCancelledAlternativeAndPersistExplicitRemoval(String url) {
 		BankAccess access = TestDataFactory.createSampleBankAccess("12345671");
+		access.getFints().setHbciURL(url);
 		access.getFints().setTanProcedure(TanProcedure.CHIP_TAN_USB);
 		database.controller().insertOrUpdate(access);
 		access.getFints().setFallbackTanProcedure(TanProcedure.APP_SECUREGO_PLUS);
@@ -174,6 +180,7 @@ class ManualBankAccessFormTest {
 			assertNull(access.getFints().getFallbackTanProcedure());
 			assertSame(TanProcedure.CHIP_TAN_USB,
 					database.controller().getBankAccessById(access.getId()).getFints().getTanProcedure());
+			assertEquals(url, database.controller().getBankAccessById(access.getId()).getFints().getHbciURL());
 		});
 	}
 

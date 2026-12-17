@@ -16,10 +16,12 @@ import de.zft2.gbanking.gui.KeyboardShortcutDispatcher;
 import de.zft2.gbanking.gui.panel.AbstractTitledFormPanel;
 import de.zft2.gbanking.gui.panel.overview.RecipientOverviewPanel;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.gui.util.FormStyleUtils.FieldWidth;
 import de.zft2.gbanking.service.recipient.RecipientService;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.util.TypeConverter;
+import de.zft2.gbanking.util.InputRules;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -50,12 +52,22 @@ public class RecipientDetailPanel extends AbstractTitledFormPanel {
 	private final RecipientOverviewPanel parentPanel;
 	private final RecipientService recipientService;
 	private Recipient selectedRecipient;
+	private final FormValidation validation = new FormValidation();
 
 	public RecipientDetailPanel(RecipientOverviewPanel parentPanel) {
 		super("UI_PANEL_RECIPIENT_DETAILS");
 		this.parentPanel = parentPanel;
 		this.recipientService = ServiceRegistry.getService(RecipientService.class);
 		createInnerRecipientDetailPanel();
+		validation.add(nameText, "UI_LABEL_NAME", InputRules.REQUIRED)
+				.add(accountNumberText, "UI_LABEL_ACCOUNT_NUMBER",
+						() -> InputRules.validAccountNumber(accountNumberText.getText(), ibanText.getText(), blzText.getText()),
+						"UI_VALIDATION_ACCOUNT_NUMBER")
+				.add(ibanText, "UI_LABEL_IBAN", InputRules.IBAN)
+				.add(bicText, "UI_LABEL_BIC", InputRules.BIC)
+				.add(blzText, "UI_LABEL_BLZ", InputRules.BLZ);
+		ibanText.textProperty().addListener((observable, oldValue, newValue) -> validation.refresh());
+		blzText.textProperty().addListener((observable, oldValue, newValue) -> validation.refresh());
 	}
 
 	private void createInnerRecipientDetailPanel() {
@@ -87,6 +99,11 @@ public class RecipientDetailPanel extends AbstractTitledFormPanel {
 	}
 
 	private void saveRecipient() {
+		String error = validation.error();
+		if (error != null) {
+			DialogWindowSupport.showAlert(getOwnerWindow(), AlertType.WARNING, error);
+			return;
+		}
 		Recipient recipient = createRecipientFromForm();
 		if (!isRecipientComplete(recipient)) {
 			DialogWindowSupport.showAlert(getOwnerWindow(), AlertType.WARNING, getText("ALERT_RECIPIENT_REQUIRED_FIELD_MISSING"));

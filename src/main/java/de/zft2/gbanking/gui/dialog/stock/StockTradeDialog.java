@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.function.Consumer;
 
 import de.zft2.gbanking.db.dao.enu.Currency;
+import de.zft2.gbanking.db.dao.enu.StockNumericValueType;
 import de.zft2.gbanking.db.dao.enu.StockTransactionType;
 import de.zft2.gbanking.gui.util.FormGridHelper;
 import de.zft2.gbanking.service.stock.StockPortfolioService;
@@ -12,6 +13,7 @@ import de.zft2.gbanking.service.stock.StockPortfolioService.PortfolioSummary;
 import de.zft2.gbanking.service.stock.StockPortfolioService.PositionSummary;
 import de.zft2.gbanking.service.stock.StockPortfolioService.TradeRequest;
 import de.zft2.gbanking.service.stock.StockPortfolioService.TransactionPrefill;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
@@ -55,6 +57,19 @@ public final class StockTradeDialog extends AbstractStockDialog {
 		typeField.setConverter(StockDialogSupport.createTransactionTypeConverter(StockTransactionType.BUY));
 		quantityField.setText(StockDialogSupport.formatDecimal(prefill != null ? prefill.quantity() : position.quantity()));
 		configureExchangeRate();
+		validation.add(typeField, "UI_STOCK_FIELD_TRANSACTION", () -> typeField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(tradeDateField, "UI_STOCK_FIELD_TRADE_DATE", true)
+				.add(settlementDateField, "UI_STOCK_FIELD_SETTLEMENT_DATE", true)
+				.add(quantityField, "UI_STOCK_FIELD_QUANTITY", InputRules.REQUIRED)
+				.add(quantityField, "UI_STOCK_FIELD_QUANTITY", StockDialogSupport.scaledRule(StockNumericValueType.QUANTITY.getScaleDigits(), true))
+				.add(priceField, "UI_STOCK_FIELD_UNIT_PRICE", InputRules.REQUIRED)
+				.add(priceField, "UI_STOCK_FIELD_UNIT_PRICE", StockDialogSupport.scaledRule(StockNumericValueType.PRICE.getScaleDigits(), true))
+				.add(currencyField, "UI_STOCK_FIELD_CURRENCY", () -> currencyField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(exchangeRateField, "UI_STOCK_FIELD_EXCHANGE_RATE", InputRules.REQUIRED)
+				.add(exchangeRateField, "UI_STOCK_FIELD_EXCHANGE_RATE", StockDialogSupport.scaledRule(StockNumericValueType.FACTOR.getScaleDigits(), true))
+				.add(feesField, "UI_STOCK_FIELD_FEES", StockDialogSupport.amountRule(() -> currencyField.getValue(), false))
+				.add(taxesField, "UI_STOCK_FIELD_TAXES", StockDialogSupport.amountRule(() -> currencyField.getValue(), false))
+				.add(accruedInterestField, "UI_STOCK_FIELD_ACCRUED_INTEREST", StockDialogSupport.amountRule(() -> currencyField.getValue(), false));
 		tradeDateField.valueProperty().addListener((observable, previous, date) -> {
 			if (date != null) {
 				settlementDateField.setValue(StockPortfolioService.defaultSettlementDate(date));
@@ -89,6 +104,7 @@ public final class StockTradeDialog extends AbstractStockDialog {
 
 	private void save() {
 		applyAndClose(() -> {
+			validateInput();
 			TradeRequest request = new TradeRequest(typeField.getValue(), tradeDateField.getValue(), settlementDateField.getValue(),
 					StockDialogSupport.parseRequiredDecimal(quantityField, getText("UI_STOCK_FIELD_QUANTITY")),
 					StockDialogSupport.parseRequiredDecimal(priceField, getText("UI_STOCK_FIELD_UNIT_PRICE")),

@@ -24,8 +24,10 @@ import de.zft2.gbanking.gui.BackgroundActionCoordinator;
 import de.zft2.gbanking.gui.GuiLayoutState;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.util.FxTableUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.gui.util.TableColumnFactory;
 import de.zft2.gbanking.service.ServiceRegistry;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
@@ -125,16 +127,36 @@ final class EnablebankingSetupDialog implements BaseMessages {
 		Button cancel = new Button(getText("UI_BUTTON_CANCEL"));
 		institution.valueProperty().addListener((observable, oldValue, newValue) -> authorize.setDisable(newValue == null));
 		ConfigurationFields configurationFields = new ConfigurationFields(applicationId, privateKeyFile, callbackUrl);
-
-		loadInstitutions.setOnAction(event -> loadInstitutions(configurationFields, institutions, country,
-				institution, authorize, loadInstitutions));
-		authorize.setOnAction(event -> authorize(existingConfiguration(), institution.getValue(),
-				psuType.getValue(), authMethod.getValue(), authorize, cancel));
+		FormValidation configurationValidation = new FormValidation()
+				.add(applicationId, "UI_ENABLEBANKING_APPLICATION_ID", InputRules.REQUIRED);
+		FormValidation authorizationValidation = new FormValidation()
+				.add(country, "UI_ENABLEBANKING_COUNTRY", () -> country.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(institution, "UI_ENABLEBANKING_INSTITUTION", () -> institution.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(psuType, "UI_ENABLEBANKING_PSU_TYPE", () -> psuType.getValue() != null, "UI_VALIDATION_REQUIRED");
+		loadInstitutions.setOnAction(event -> {
+			if (valid(configurationValidation)) {
+				loadInstitutions(configurationFields, institutions, country, institution, authorize, loadInstitutions);
+			}
+		});
+		authorize.setOnAction(event -> {
+			if (valid(configurationValidation) && valid(authorizationValidation)) {
+				authorize(existingConfiguration(), institution.getValue(), psuType.getValue(), authMethod.getValue(), authorize, cancel);
+			}
+		});
 		cancel.setOnAction(event -> close());
 
 		VBox root = DialogWindowSupport.createDialogRoot(grid, linkedAccountsHint, callbackHint,
 				DialogWindowSupport.createButtonBar(loadInstitutions, authorize, cancel));
 		return new Scene(root, DIALOG_WIDTH, DIALOG_HEIGHT);
+	}
+
+	private boolean valid(FormValidation validation) {
+		String error = validation.error();
+		if (error == null) {
+			return true;
+		}
+		DialogWindowSupport.showAlert(dialog, AlertType.WARNING, error);
+		return false;
 	}
 
 	private Psd2ClientConfiguration existingConfiguration() {

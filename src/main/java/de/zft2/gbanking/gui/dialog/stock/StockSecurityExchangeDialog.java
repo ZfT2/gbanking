@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.function.Function;
 
 import de.zft2.gbanking.exception.GBankingException;
+import de.zft2.gbanking.db.dao.enu.StockNumericValueType;
 import de.zft2.gbanking.gui.util.DateFormatUtils;
 import de.zft2.gbanking.gui.util.FormControlUtils;
 import de.zft2.gbanking.gui.util.FormGridHelper;
@@ -17,6 +18,7 @@ import de.zft2.gbanking.service.stock.StockPortfolioService.PositionSummary;
 import de.zft2.gbanking.service.stock.StockPortfolioService.SecurityExchangeRequest;
 import de.zft2.gbanking.service.stock.StockPortfolioService.SecuritySummary;
 import de.zft2.gbanking.service.stock.StockPortfolioService.TransactionSummary;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -70,11 +72,21 @@ public final class StockSecurityExchangeDialog extends AbstractStockDialog {
 		manual.managedProperty().bind(manual.visibleProperty());
 		imported.visibleProperty().bind(useImported.selectedProperty());
 		imported.managedProperty().bind(imported.visibleProperty());
+		manual.disableProperty().bind(useImported.selectedProperty());
+		imported.disableProperty().bind(useImported.selectedProperty().not());
+		validation.add(source, "UI_STOCK_EXCHANGE_SOURCE", () -> source.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(target, "UI_STOCK_EXCHANGE_TARGET", () -> target.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(quantity, "UI_STOCK_FIELD_QUANTITY", InputRules.REQUIRED)
+				.add(quantity, "UI_STOCK_FIELD_QUANTITY", StockDialogSupport.scaledRule(StockNumericValueType.QUANTITY.getScaleDigits(), true))
+				.add(date, "UI_STOCK_FIELD_DATE", true)
+				.add(outgoing, "UI_STOCK_EXCHANGE_OUTGOING", () -> outgoing.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(incoming, "UI_STOCK_EXCHANGE_INCOMING", () -> incoming.getValue() != null, "UI_VALIDATION_REQUIRED");
 		Label explanation = new Label(getText("UI_STOCK_EXCHANGE_EXPLANATION"));
 		explanation.setWrapText(true);
 		buildScene(getText("UI_STOCK_EXCHANGE_HEADER", portfolio.displayName()),
 				List.of(explanation, useImported, manual, imported),
 				List.of(createActionButton("UI_BUTTON_SAVE", () -> applyAndClose(() -> {
+					validateInput();
 					if (useImported.isSelected()) {
 						service.linkSecurityExchange(portfolio,
 								requireSelection(outgoing, "UI_STOCK_EXCHANGE_SELECT_MOVEMENTS").transactionId(),

@@ -34,6 +34,8 @@ import de.zft2.gbanking.gui.util.BookingPurposeDisplay;
 import de.zft2.gbanking.service.moneytransfer.MoneyTransferSettings;
 import de.zft2.gbanking.service.settings.SettingsStore;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.css.PseudoClass;
+import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.RadioButton;
@@ -206,7 +208,7 @@ class SettingsDialogTest {
 			"DOUBLE;true;7;-12,5;12a",
 			"BIGDECIMAL;false;7;-,5;1-2"
 	}, delimiter = ';', nullValues = "NULL")
-	void numericEditorsShouldKeepTheirInputRulesAndConfiguration(DataType type, boolean editable,
+	void numericEditorsShouldPreserveInvalidAndIntermediateInput(DataType type, boolean editable,
 			String initial, String accepted, String rejected) {
 		JavaFxTestSupport.callFx(() -> {
 			Setting setting = new Setting();
@@ -225,10 +227,63 @@ class SettingsDialogTest {
 			field.setText(accepted);
 			assertEquals(accepted, field.getText());
 			field.setText(rejected);
-			assertEquals(accepted, field.getText());
+			assertEquals(rejected, field.getText());
 			for (String intermediate : type == DataType.INT ? List.of("-", "") : List.of("-", ".", ",", "-.", "-,", "")) {
 				field.setText(intermediate);
 				assertEquals(intermediate, field.getText());
+			}
+			return null;
+		});
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"INT,2147483648", "FLOAT,1e100", "DOUBLE,NaN", "DOUBLE,Infinity", "CHAR,ab",
+			"STRING,missing-group", "STRING,(valid);["
+	})
+	void unchangedInvalidEditableSettingsShouldBlockSaving(DataType type, String value) {
+		JavaFxTestSupport.callFx(() -> {
+			Setting setting = new Setting();
+			setting.setAttribute(type == DataType.STRING ? "pattern.accountCancel.test" : "test.invalid");
+			setting.setDataType(type);
+			setting.setEditable(true);
+			setting.setValue(value);
+			SettingsDialog dialog = new SettingsDialog(null);
+			Method create = SettingsDialog.class.getDeclaredMethod("createEditor", Setting.class);
+			create.setAccessible(true);
+			TextField field = TextField.class.cast(create.invoke(dialog, setting));
+			Method save = SettingsDialog.class.getDeclaredMethod("saveProgramSettings");
+			save.setAccessible(true);
+			try (var alerts = mockStatic(DialogWindowSupport.class)) {
+				assertFalse(Boolean.TRUE.equals(save.invoke(dialog)));
+				assertEquals(value, field.getText());
+				assertTrue(field.getPseudoClassStates().contains(PseudoClass.getPseudoClass("invalid-input")));
+				alerts.verify(() -> DialogWindowSupport.showAlert(any(), any(), any()));
+			}
+			return null;
+		});
+	}
+
+	@Test
+	void dateEditorShouldNotSaveTheOldValueWhenItsTextIsInvalid() {
+		JavaFxTestSupport.callFx(() -> {
+			Setting setting = new Setting();
+			setting.setAttribute("test.date");
+			setting.setDataType(DataType.CALENDAR);
+			setting.setEditable(true);
+			setting.setValue("2026-01-15");
+			SettingsDialog dialog = new SettingsDialog(null);
+			Method create = SettingsDialog.class.getDeclaredMethod("createEditor", Setting.class);
+			create.setAccessible(true);
+			DatePicker picker = DatePicker.class.cast(create.invoke(dialog, setting));
+			picker.getEditor().setText("not a date");
+			Method save = SettingsDialog.class.getDeclaredMethod("saveProgramSettings");
+			save.setAccessible(true);
+			try (var alerts = mockStatic(DialogWindowSupport.class)) {
+				assertFalse(Boolean.TRUE.equals(save.invoke(dialog)));
+				assertEquals("2026-01-15", setting.getValue());
+				assertEquals("not a date", picker.getEditor().getText());
+				assertTrue(picker.getPseudoClassStates().contains(PseudoClass.getPseudoClass("invalid-input")));
 			}
 			return null;
 		});

@@ -4,6 +4,7 @@ import static de.zft2.gbanking.service.ServiceStubbingUtil.createWithServices;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -12,12 +13,14 @@ import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -37,6 +40,7 @@ import de.zft2.gbanking.service.stock.StockPortfolioTransferService.DeliveryComp
 import de.zft2.gbanking.service.stock.StockPortfolioTransferService.DeliveryDifference;
 import de.zft2.gbanking.service.stock.StockPortfolioTransferService.PositionTransferPlan;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -53,6 +57,79 @@ class StockPortfolioTransferDialogTest {
 	@AfterEach
 	void clearDependencyServices() {
 		ServiceRegistry.resetServices();
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "9, '0,000000001', true", "9, '0,0000000001', false",
+			"8, 0.00000001, true", "8, 0.000000001, false",
+			"12, 0.000000000001, true", "12, 0.0000000000001, false",
+			"9, 9223372036.854775807, true", "9, 9223372036.854775808, false",
+			"8, 92233720368.54775807, true", "8, 92233720368.54775808, false",
+			"12, 9223372.036854775807, true", "12, 9223372.036854775808, false",
+			"9, 0, false", "9, -1, false" })
+	void numericRulesShouldRejectUnrepresentableValuesWithoutRounding(int scale, String value, boolean valid) {
+		var rule = StockDialogSupport.scaledRule(scale, true);
+		assertEquals(valid, rule.valid().test(value));
+		assertEquals(value, rule.normalize().apply(value));
+	}
+
+	@Test
+	void amountRulesShouldPreserveRoundingExceptForExactCorporateAmounts() {
+		var rounded = StockDialogSupport.amountRule(() -> Currency.EUR, false);
+		var exact = StockDialogSupport.amountRule(() -> Currency.EUR, false, RoundingMode.UNNECESSARY);
+		assertTrue(rounded.valid().test("1,234"));
+		assertFalse(exact.valid().test("1,234"));
+		assertTrue(exact.valid().test("1,230"));
+		assertFalse(rounded.valid().test("-0,01"));
+		assertTrue(rounded.valid().test("92233720368547758,07"));
+		assertFalse(rounded.valid().test("92233720368547758,08"));
+	}
+
+	@Test
+	void invalidOptionalDateTextShouldBlockTransferDespiteExistingPickerValue() {
+		PortfolioSummary source = portfolio(1), target = portfolio(2);
+		StockPortfolioTransferService service = mock(StockPortfolioTransferService.class);
+		Runnable saved = mock(Runnable.class);
+		JavaFxTestSupport.runFx(() -> {
+			StockPortfolioTransferDialog dialog = createWithServices(
+					() -> new StockPortfolioTransferDialog(null, source, List.of(target), saved), service);
+			Parent root = dialog.dialog().getScene().getRoot();
+			DatePicker date = (DatePicker) root.lookup(".date-picker");
+			LocalDate previous = LocalDate.of(2026, Month.SEPTEMBER, 15);
+			date.setValue(previous);
+			date.getEditor().setText("not a date");
+			Platform.runLater(() -> {
+				DialogPane error = openDialog();
+				((Button) error.lookupButton(javafx.scene.control.ButtonType.OK)).fire();
+			});
+			button(root, text("UI_STOCK_ACTION_TRANSFER")).fire();
+			assertEquals(previous, date.getValue());
+			assertEquals("not a date", date.getEditor().getText());
+			assertTrue(date.getPseudoClassStates().contains(PseudoClass.getPseudoClass("invalid-input")));
+			dialog.dialog().close();
+		});
+		verify(service, never()).findExistingDeliveries(any(), any(), any());
+		verify(saved, never()).run();
+	}
+
+	@Test
+	void unchangedInvalidQuantityShouldBeMarkedWithoutFilteringEdits() {
+		PositionSummary position = new PositionSummary(1, 3, "Aktie", null, null, StockQuantityType.UNITS,
+				new BigDecimal("0.0000000001"), null, null, null, null, Currency.EUR, null);
+		JavaFxTestSupport.runFx(() -> {
+			StockPositionTransferDialog dialog = new StockPositionTransferDialog(null, position, List.of(portfolio(2)),
+					(target, quantity, date) -> { }, () -> { });
+			TextField quantity = (TextField) dialog.dialog().getScene().getRoot().lookup(".text-field");
+			assertNotNull(dialog.validation.error());
+			assertEquals("0,0000000001", quantity.getText());
+			assertTrue(quantity.getPseudoClassStates().contains(PseudoClass.getPseudoClass("invalid-input")));
+			quantity.replaceText(0, quantity.getLength(), "1");
+			assertNull(dialog.validation.error());
+			quantity.replaceText(0, quantity.getLength(), "1invalid");
+			assertEquals("1invalid", quantity.getText());
+			assertNotNull(dialog.validation.error());
+			dialog.dialog().close();
+		});
 	}
 
 	@ParameterizedTest
@@ -89,9 +166,11 @@ class StockPortfolioTransferDialogTest {
 			Parent root = dialog.dialog().getScene().getRoot();
 			assertFalse(((TextField) root.lookup(".text-field")).isEditable());
 			assertTrue(root.lookup(".text-field").isDisabled());
+			((TextField) root.lookup(".text-field")).setText("0,0000000001");
 			DatePicker picker = (DatePicker) root.lookup(".date-picker");
 			assertTrue(picker.isDisabled());
 			assertEquals(date, picker.getValue());
+			assertNull(dialog.validation.error());
 			Platform.runLater(() -> {
 				DialogPane pane = openDialog();
 				try {
@@ -187,7 +266,12 @@ class StockPortfolioTransferDialogTest {
 				assertEquals(text("UI_TABLE_STATUS"), differences.getColumns().get(10).getText());
 				assertEquals(Boolean.FALSE, differences.getColumns().get(10).getCellData(0));
 				assertEquals(Boolean.TRUE, differences.getColumns().get(10).getCellData(1));
-				((DatePicker) pane.lookup(".date-picker")).setValue(entered);
+				DatePicker cutoff = (DatePicker) pane.lookup(".date-picker");
+				cutoff.getEditor().setText("not a date");
+				button(pane, text("UI_STOCK_ACTION_TRANSFER")).fire();
+				assertTrue(pane.getScene().getWindow().isShowing());
+				assertTrue(cutoff.getPseudoClassStates().contains(PseudoClass.getPseudoClass("invalid-input")));
+				cutoff.setValue(entered);
 				assertTrue(differences.getItems().isEmpty());
 			} else if (requested != null) {
 				assertTrue(button(pane, text("UI_STOCK_PORTFOLIO_TRANSFER_USE_ORIGINAL")).isDefaultButton());

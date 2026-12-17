@@ -3,8 +3,6 @@ package de.zft2.gbanking.gui.panel.bankaccess;
 import static de.zft2.gbanking.util.TextValues.nullToEmpty;
 import static de.zft2.gbanking.util.TextValues.trimToNull;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -17,6 +15,8 @@ import de.zft2.gbanking.db.dao.BankAccessFints;
 import de.zft2.gbanking.db.dao.enu.HbciEncodingFilterType;
 import de.zft2.gbanking.db.dao.enu.TanProcedure;
 import de.zft2.gbanking.hbci.TanFallbackSettings;
+import de.zft2.gbanking.gui.util.FormValidation;
+import de.zft2.gbanking.util.InputRules;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.scene.control.CheckBox;
@@ -49,6 +49,7 @@ final class ManualBankAccessForm extends VBox implements BaseMessages {
 	private final TextField bpd = new TextField();
 	private final TextField upd = new TextField();
 	private final CheckBox active = new CheckBox();
+	private final FormValidation validation = new FormValidation();
 
 	ManualBankAccessForm(BankAccess access) {
 		setSpacing(12);
@@ -87,8 +88,7 @@ final class ManualBankAccessForm extends VBox implements BaseMessages {
 		bank.setText(nullToEmpty(access.getBankName()));
 		user.setText(nullToEmpty(fints.getUserId()));
 		customer.setText(nullToEmpty(fints.getCustomerId()));
-		String address = nullToEmpty(fints.getHbciURL());
-		url.setText(!address.isBlank() && !address.contains("://") ? "https://" + address : address);
+		url.setText(nullToEmpty(fints.getHbciURL()));
 		port.setText(fints.getPort() != null ? fints.getPort().toString() : "443");
 		country.setText(nullToEmpty(fints.getCountry()));
 		system.setText(nullToEmpty(fints.getSysId()));
@@ -99,6 +99,17 @@ final class ManualBankAccessForm extends VBox implements BaseMessages {
 		bpd.setText(nullToEmpty(fints.getBpdVersion()));
 		upd.setText(nullToEmpty(fints.getUpdVersion()));
 		active.setSelected(access.isActive());
+		validation.add(blz, "UI_LABEL_BLZ", InputRules.BLZ)
+				.add(blz, "UI_LABEL_BLZ", InputRules.REQUIRED)
+				.add(bank, "UI_LABEL_BANK", InputRules.REQUIRED)
+				.add(user, "UI_LABEL_USER", InputRules.REQUIRED)
+				.add(pin, "UI_LABEL_PIN", InputRules.REQUIRED)
+				.add(url, "UI_LABEL_FINTS_URL", InputRules.REQUIRED)
+				.add(url, "UI_LABEL_FINTS_URL", InputRules.HTTPS_URL)
+				.add(port, "UI_LABEL_FINTS_PORT", InputRules.PORT)
+				.add(country, "UI_LABEL_COUNTRY", InputRules.COUNTRY)
+				.add(bpd, "UI_LABEL_BPD_VERSION", InputRules.VERSION)
+				.add(upd, "UI_LABEL_UPD_VERSION", InputRules.VERSION);
 	}
 
 	private void addRow(VBox left, VBox right, double rightWidth) {
@@ -122,12 +133,16 @@ final class ManualBankAccessForm extends VBox implements BaseMessages {
 	}
 
 	String validationError() {
+		String error = validation.error();
+		if (error == null) {
+			return null;
+		}
 		if (blz.getText().isBlank() || bank.getText().isBlank() || user.getText().isBlank()
 				|| pin.getText().isBlank() || url.getText().isBlank()) {
 			return "UI_BANK_ACCESS_MANUAL_REQUIRED_FIELDS";
 		}
-		if (!blz.getText().trim().matches("\\d{8}") || !optionalCountry()
-				|| !optionalVersion(bpd.getText()) || !optionalVersion(upd.getText())) {
+		if (!InputRules.BLZ.valid().test(blz.getText()) || !InputRules.COUNTRY.valid().test(country.getText())
+				|| !InputRules.VERSION.valid().test(bpd.getText()) || !InputRules.VERSION.valid().test(upd.getText())) {
 			return "UI_BANK_ACCESS_MANUAL_INVALID_DATA";
 		}
 		if (!validPort(port.getText())) {
@@ -139,35 +154,12 @@ final class ManualBankAccessForm extends VBox implements BaseMessages {
 		return null;
 	}
 
-	private boolean optionalCountry() {
-		return country.getText().isBlank() || country.getText().trim().matches("[A-Z]{2}");
-	}
-
-	private boolean optionalVersion(String value) {
-		return value.isBlank() || value.trim().matches("\\d{1,3}");
-	}
-
 	static boolean validPort(String value) {
-		if (value.isBlank()) {
-			return true;
-		}
-		try {
-			int number = Integer.parseInt(value.trim());
-			return number > 0 && number <= 65535;
-		} catch (NumberFormatException exception) {
-			return false;
-		}
+		return InputRules.PORT.valid().test(value.strip());
 	}
 
 	static boolean validUrl(String value) {
-		try {
-			URI uri = new URI(value.trim());
-			return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
-					&& uri.getUserInfo() == null && uri.getFragment() == null
-					&& uri.getPort() == -1;
-		} catch (URISyntaxException exception) {
-			return false;
-		}
+		return !value.isBlank() && InputRules.HTTPS_URL.valid().test(value.strip());
 	}
 
 	void applyTo(BankAccess access) {

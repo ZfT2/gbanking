@@ -31,6 +31,8 @@ import de.zft2.gbanking.gui.KeyboardShortcutDispatcher;
 import de.zft2.gbanking.gui.KeyboardShortcutDispatcher.Action;
 import de.zft2.gbanking.gui.panel.overview.TransactionsOverviewBasePanel;
 import de.zft2.gbanking.gui.util.FormControlUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
+import de.zft2.gbanking.util.InputRules;
 import de.zft2.gbanking.gui.util.FormStyleUtils;
 import de.zft2.gbanking.gui.util.FormStyleUtils.FieldWidth;
 import de.zft2.gbanking.gui.util.FxNodeSupport;
@@ -132,6 +134,7 @@ public class TransactionDetailPanel extends BorderPane implements BaseMessagesDb
 	private Booking displayedBooking;
 	private BankAccount currentAccount;
 	private boolean additionalNoteEditing;
+	private final FormValidation validation = new FormValidation();
 	private TitledPane currencyDetailsPane;
 	private TitledPane feeDetailsPane;
 	private TitledPane sepaDetailsPane;
@@ -141,6 +144,7 @@ public class TransactionDetailPanel extends BorderPane implements BaseMessagesDb
 		this.splitBookingEditor = new SplitBookingEditor(this::reloadParentData, createCategoryConverter());
 		createUI();
 		loadComboValues();
+		configureValidation();
 		enableFields(false);
 
 		newButton.setOnAction(e -> handlePrimaryButton());
@@ -440,18 +444,28 @@ public class TransactionDetailPanel extends BorderPane implements BaseMessagesDb
 	}
 
 	private void configureDatePicker(DatePicker datePicker) {
-		datePicker.setEditable(true);
-		datePicker.setConverter(new StringConverter<LocalDate>() {
-			@Override
-			public String toString(LocalDate value) {
-				return TypeConverter.toDateStringLong(value);
-			}
+		FormControlUtils.applyLongDateConverter(datePicker);
+	}
 
-			@Override
-			public LocalDate fromString(String value) {
-				return parseLocalDate(value);
+	private void configureValidation() {
+		InputRules.Rule amountRule = new InputRules.Rule(value -> value, value -> {
+			try {
+				parseAmount(value);
+				return true;
+			} catch (NumberFormatException exception) {
+				return false;
 			}
-		});
+		}, "UI_VALIDATION_NUMBER");
+		validation.add(dateBookingPicker, "UI_LABEL_BOOKING_DATE", true)
+				.add(dateValuePicker, "UI_LABEL_VALUE_DATE", false)
+				.add(amountText, "UI_TABLE_AMOUNT", InputRules.REQUIRED)
+				.add(amountText, "UI_TABLE_AMOUNT", amountRule)
+				.add(purposeText, "UI_LABEL_PURPOSE", InputRules.REQUIRED)
+				.add(foreignAmountText, "UI_TABLE_AMOUNT", amountRule)
+				.add(feeAmountText, "UI_TABLE_AMOUNT", amountRule)
+				.add(recipientIbanText, "UI_LABEL_IBAN", InputRules.IBAN)
+				.add(recipientBicText, "UI_LABEL_BIC", InputRules.BIC)
+				.add(recipientBlzText, "UI_LABEL_BLZ", InputRules.BLZ);
 	}
 
 	private void configureCategoryCombo() {
@@ -559,6 +573,11 @@ public class TransactionDetailPanel extends BorderPane implements BaseMessagesDb
 
 	private void performSave() {
 		try {
+			String error = validation.error();
+			if (error != null) {
+				DialogWindowSupport.showAlert(getOwnerWindow(), Alert.AlertType.WARNING, error);
+				return;
+			}
 			updateBookingFromUI();
 			boolean isNew = context == EditContext.NEW;
 			AutoRebookingService.Result rules = dbController.executeInTransaction(() -> {

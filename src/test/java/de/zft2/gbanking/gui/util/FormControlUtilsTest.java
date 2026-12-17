@@ -3,6 +3,7 @@ package de.zft2.gbanking.gui.util;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.LocalDate;
 import java.time.Month;
@@ -53,7 +54,7 @@ class FormControlUtilsTest {
 	}
 
 	@Test
-	void longDateConverterShouldFormatParseAndKeepValueOnInvalidInput() {
+	void longDateConverterShouldFormatParseAndRejectInvalidInput() {
 		LocalDate initial = LocalDate.of(2024, Month.MARCH, 1);
 		DatePicker datePicker = JavaFxTestSupport.callFx(() -> new DatePicker(initial));
 
@@ -63,6 +64,6 @@ class FormControlUtilsTest {
 		assertEquals("01.03.2024", converter.toString(initial));
 		assertEquals(LocalDate.of(2024, Month.DECEMBER, 24), converter.fromString("24.12.2024"));
 		assertNull(converter.fromString(""));
-		assertEquals(initial, converter.fromString("31.02.2024"));
+		assertThrows(java.time.format.DateTimeParseException.class, () -> converter.fromString("31.02.2024"));
 	}
 }

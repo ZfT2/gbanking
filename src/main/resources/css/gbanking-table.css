@@ -15,6 +15,12 @@
     -gb-button-pressed-bottom: #d7c268;
 }
 
+.text-input:invalid-input, .date-picker:invalid-input, .combo-box:invalid-input {
+    -fx-border-color: #b42318;
+    -fx-border-radius: 3;
+    -fx-border-width: 1.5;
+}
+
 /* Main navigation */
 .gbanking-navigation-bar {
     -fx-background-color: linear-gradient(to bottom, #f8f8f8, #ececec);

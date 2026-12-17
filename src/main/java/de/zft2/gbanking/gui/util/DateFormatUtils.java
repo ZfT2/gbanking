@@ -10,6 +10,7 @@ import de.zft2.gbanking.util.TextValues;
 public final class DateFormatUtils {
 
 	private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("dd.MM.yy");
+	private static final DateTimeFormatter SHORT_INPUT = DateTimeFormatter.ofPattern("dd.MM.uu").withResolverStyle(ResolverStyle.STRICT);
 	private static final DateTimeFormatter LONG_DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT);
 	private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -35,6 +36,11 @@ public final class DateFormatUtils {
 	public static LocalDate parseLong(String text) {
 		String trimmedText = TextValues.trimToNull(text);
 		return trimmedText == null ? null : LocalDate.parse(trimmedText, LONG_DATE);
+	}
+
+	public static LocalDate parseInput(String text) {
+		String value = TextValues.trimToNull(text);
+		return value == null ? null : LocalDate.parse(value, value.length() == 8 ? SHORT_INPUT : LONG_DATE);
 	}
 
 	public static String formatDateTime(LocalDateTime dateTime) {

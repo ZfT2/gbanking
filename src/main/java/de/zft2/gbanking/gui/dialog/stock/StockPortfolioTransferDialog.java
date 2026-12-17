@@ -6,10 +6,12 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import de.zft2.gbanking.db.dao.enu.Currency;
+import de.zft2.gbanking.db.dao.enu.StockNumericValueType;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.util.DateFormatUtils;
 import de.zft2.gbanking.gui.util.FormGridHelper;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.gui.util.TableColumnFactory;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.stock.StockPortfolioService.PortfolioSummary;
@@ -17,7 +19,9 @@ import de.zft2.gbanking.service.stock.StockPortfolioTransferService;
 import de.zft2.gbanking.service.stock.StockPortfolioTransferService.TransferPlan;
 import de.zft2.gbanking.service.stock.StockPortfolioTransferService.DeliveryComparison;
 import de.zft2.gbanking.service.stock.StockPortfolioTransferService.DeliveryDifference;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
+import javafx.event.ActionEvent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -62,6 +66,10 @@ public final class StockPortfolioTransferDialog extends AbstractStockDialog {
 		}
 		targetField.valueProperty().addListener((observable, previous, selected) -> updateExchangeRate(selected));
 		updateExchangeRate(targetField.getValue());
+		validation.add(targetField, "UI_STOCK_FIELD_TARGET_PORTFOLIO", () -> targetField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(dateField, "UI_STOCK_PORTFOLIO_TRANSFER_OPTIONAL_DATE", false)
+				.add(exchangeRateField, "UI_STOCK_FIELD_TRANSFER_EXCHANGE_RATE", InputRules.REQUIRED)
+				.add(exchangeRateField, "UI_STOCK_FIELD_TRANSFER_EXCHANGE_RATE", StockDialogSupport.scaledRule(StockNumericValueType.FACTOR.getScaleDigits(), true));
 
 		GridPane form = FormGridHelper.createDefaultGrid();
 		FormGridHelper.setEqualGrowColumns(form, 3);
@@ -84,6 +92,7 @@ public final class StockPortfolioTransferDialog extends AbstractStockDialog {
 
 	private void transfer() {
 		applyAndClose(() -> {
+			validateInput();
 			PortfolioSummary target = targetField.getValue();
 			if (target == null) {
 				throw new GBankingException(getText("UI_STOCK_PORTFOLIO_TRANSFER_SELECT_TARGET"));
@@ -135,6 +144,7 @@ public final class StockPortfolioTransferDialog extends AbstractStockDialog {
 	private boolean transferManually(PortfolioSummary target, BigDecimal exchangeRate) {
 		DeliveryComparison comparison = service.compareDeliveries(source, target, dateField.getValue());
 		DatePicker cutoff = new DatePicker(comparison.cutoff());
+		FormValidation cutoffValidation = new FormValidation().add(cutoff, "UI_STOCK_PORTFOLIO_TRANSFER_CUTOFF", true);
 		Label hint = new Label(getText("UI_STOCK_PORTFOLIO_TRANSFER_MANUAL_HINT"));
 		hint.setWrapText(true);
 		TableView<DeliveryDifference> differences = differenceTable(comparison);
@@ -147,14 +157,24 @@ public final class StockPortfolioTransferDialog extends AbstractStockDialog {
 		});
 		Label confirmation = new Label(getText("UI_STOCK_PORTFOLIO_TRANSFER_CONFIRM_TEXT", source.displayName(), target.displayName()));
 		confirmation.setWrapText(true);
-		if (!DialogWindowSupport.showConfirmation(dialog(), Alert.AlertType.WARNING,
-				getText(UI_STOCK_PORTFOLIO_TRANSFER_CONFIRM_TITLE), getText("UI_STOCK_PORTFOLIO_TRANSFER_CONFIRM_HEADER"),
-				new VBox(12, hint, differences, identityHint, new Label(getText("UI_STOCK_PORTFOLIO_TRANSFER_CUTOFF")), cutoff, confirmation),
-				new ButtonType(getText(UI_STOCK_ACTION_TRANSFER)), ButtonType.CANCEL)) {
+		ButtonType transfer = new ButtonType(getText(UI_STOCK_ACTION_TRANSFER));
+		Alert confirmationDialog = new Alert(Alert.AlertType.WARNING, "", transfer, ButtonType.CANCEL);
+		confirmationDialog.initOwner(dialog());
+		confirmationDialog.setTitle(getText(UI_STOCK_PORTFOLIO_TRANSFER_CONFIRM_TITLE));
+		confirmationDialog.setHeaderText(getText("UI_STOCK_PORTFOLIO_TRANSFER_CONFIRM_HEADER"));
+		Label validationMessage = new Label();
+		validationMessage.setWrapText(true);
+		confirmationDialog.getDialogPane().setContent(new VBox(12, hint, differences, identityHint,
+				new Label(getText("UI_STOCK_PORTFOLIO_TRANSFER_CUTOFF")), cutoff, confirmation, validationMessage));
+		confirmationDialog.getDialogPane().lookupButton(transfer).addEventFilter(ActionEvent.ACTION, event -> {
+			String error = cutoffValidation.error();
+			if (error != null) {
+				validationMessage.setText(error);
+				event.consume();
+			}
+		});
+		if (confirmationDialog.showAndWait().filter(choice -> choice.equals(transfer)).isEmpty()) {
 			return false;
-		}
-		if (cutoff.getValue() == null) {
-			throw new GBankingException(getText("UI_STOCK_PORTFOLIO_TRANSFER_DATE_REQUIRED"));
 		}
 		service.transferManually(source, target, cutoff.getValue(), exchangeRate);
 		savedHandler.run();

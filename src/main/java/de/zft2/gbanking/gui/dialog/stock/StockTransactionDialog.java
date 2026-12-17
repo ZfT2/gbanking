@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import de.zft2.gbanking.db.dao.enu.Currency;
+import de.zft2.gbanking.db.dao.enu.StockNumericValueType;
 import de.zft2.gbanking.db.dao.enu.StockTransactionEditField;
 import de.zft2.gbanking.db.dao.enu.StockTransactionType;
 import de.zft2.gbanking.exception.GBankingException;
@@ -16,6 +17,7 @@ import de.zft2.gbanking.service.stock.StockPortfolioService.SecuritySummary;
 import de.zft2.gbanking.service.stock.StockPortfolioService.TransactionEditData;
 import de.zft2.gbanking.service.stock.StockPortfolioService.TransactionEditRequest;
 import de.zft2.gbanking.service.stock.StockPortfolioService.TransactionPrefill;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
@@ -75,6 +77,20 @@ public final class StockTransactionDialog extends AbstractStockDialog {
 			applyInitialPrefill();
 		}
 		updateExchangeRateState();
+		validation.add(typeField, "UI_STOCK_FIELD_TRANSACTION", () -> typeField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(tradeDateField, "UI_STOCK_FIELD_TRADE_DATE", true)
+				.add(settlementDateField, "UI_STOCK_FIELD_SETTLEMENT_DATE", true)
+				.add(securityField, "UI_STOCK_COLUMN_SECURITY", () -> securityField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(quantityField, "UI_STOCK_FIELD_QUANTITY", InputRules.REQUIRED)
+				.add(quantityField, "UI_STOCK_FIELD_QUANTITY", StockDialogSupport.scaledRule(StockNumericValueType.QUANTITY.getScaleDigits(), true))
+				.add(priceField, "UI_STOCK_FIELD_UNIT_PRICE", InputRules.REQUIRED)
+				.add(priceField, "UI_STOCK_FIELD_UNIT_PRICE", StockDialogSupport.scaledRule(StockNumericValueType.PRICE.getScaleDigits(), true))
+				.add(currencyField, "UI_STOCK_FIELD_CURRENCY", () -> currencyField.getValue() != null, "UI_VALIDATION_REQUIRED")
+				.add(exchangeRateField, "UI_STOCK_FIELD_EXCHANGE_RATE", InputRules.REQUIRED)
+				.add(exchangeRateField, "UI_STOCK_FIELD_EXCHANGE_RATE", StockDialogSupport.scaledRule(StockNumericValueType.FACTOR.getScaleDigits(), true))
+				.add(feesField, "UI_STOCK_FIELD_FEES", StockDialogSupport.amountRule(() -> currencyField.getValue(), false))
+				.add(taxesField, "UI_STOCK_FIELD_TAXES", StockDialogSupport.amountRule(() -> currencyField.getValue(), false))
+				.add(accruedInterestField, "UI_STOCK_FIELD_ACCRUED_INTEREST", StockDialogSupport.amountRule(() -> currencyField.getValue(), false));
 
 		buildScene(getText(editData == null
 				? "UI_STOCK_TRANSACTION_DIALOG_NEW_HEADER" : "UI_STOCK_TRANSACTION_DIALOG_EDIT_HEADER"), createForm(),
@@ -181,6 +197,7 @@ public final class StockTransactionDialog extends AbstractStockDialog {
 
 	private void save() {
 		applyAndClose(() -> {
+			validateInput();
 			SecuritySummary security = securityField.getValue();
 			if (typeField.getValue() == null || tradeDateField.getValue() == null
 					|| settlementDateField.getValue() == null || security == null || currencyField.getValue() == null) {

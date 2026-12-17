@@ -7,11 +7,13 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import de.zft2.gbanking.db.dao.enu.Currency;
+import de.zft2.gbanking.db.dao.enu.StockNumericValueType;
 import de.zft2.gbanking.gui.component.GBankingTableView;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
 import de.zft2.gbanking.gui.util.FormGridHelper;
 import de.zft2.gbanking.gui.util.TableColumnFactory;
 import de.zft2.gbanking.service.stock.StockPortfolioService.PriceSummary;
+import de.zft2.gbanking.util.InputRules;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -64,6 +66,10 @@ public final class SecurityPriceDialog extends AbstractStockDialog {
 
 	private void initialize() {
 		configureTable();
+		validation.add(dateField, "UI_STOCK_FIELD_DATE", true)
+				.add(priceField, UI_STOCK_FIELD_PRICE, InputRules.REQUIRED)
+				.add(priceField, UI_STOCK_FIELD_PRICE, StockDialogSupport.scaledRule(StockNumericValueType.PRICE.getScaleDigits(), true))
+				.add(currencyField, "UI_STOCK_FIELD_CURRENCY", () -> currencyField.getValue() != null, "UI_VALIDATION_REQUIRED");
 
 		GridPane form = FormGridHelper.createDefaultGrid();
 		FormGridHelper.setEqualGrowColumns(form, 3);
@@ -125,6 +131,7 @@ public final class SecurityPriceDialog extends AbstractStockDialog {
 
 	private void save() {
 		runAction(() -> {
+			validateInput();
 			BigDecimal price = StockDialogSupport.parseRequiredDecimal(priceField, getText(UI_STOCK_FIELD_PRICE));
 			boolean protectedChangeConfirmed = confirmProtectedChange("UI_STOCK_PRICE_CHANGE_CONFIRM_TITLE",
 					"UI_STOCK_PRICE_CHANGE_CONFIRM_HEADER", "UI_STOCK_PRICE_CHANGE_CONFIRM_TEXT", "UI_BUTTON_EDIT");

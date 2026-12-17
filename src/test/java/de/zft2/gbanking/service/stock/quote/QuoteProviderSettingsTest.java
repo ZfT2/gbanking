@@ -41,6 +41,33 @@ class QuoteProviderSettingsTest {
 	}
 
 	@Test
+	void shouldPreserveCredentialWhitespaceAndKeepMissingCredentialsOptional() {
+		String secret = "  secret\t value  ";
+		String headerValue = " Bearer {secret}\t ";
+		GenericQuoteFeed credentials = new GenericQuoteFeed(UUID.randomUUID().toString(), "Credentials",
+				"https://example.test/{symbol}", GenericQuoteFeedFormat.JSON, secret, "Authorization", headerValue,
+				"", "", "", "", ',');
+		GenericQuoteFeed optional = new GenericQuoteFeed(UUID.randomUUID().toString(), "Optional",
+				"", GenericQuoteFeedFormat.JSON, null, "", null, "", "", "", "", ',');
+		assertEquals(secret, credentials.secret());
+		assertEquals(headerValue, credentials.headerValue());
+		assertEquals("", optional.secret());
+		assertEquals("", optional.headerValue());
+
+		QuoteProviderSettings.saveGenericFeeds(List.of(credentials, optional));
+
+		List<GenericQuoteFeed> saved = QuoteProviderSettings.getConfiguration().genericFeeds();
+		assertEquals(List.of(credentials, optional), saved);
+		assertEquals(secret, QuoteProviderSettings.requireGenericFeed(credentials.id()).getSecret());
+		assertEquals(headerValue, QuoteProviderSettings.requireGenericFeed(credentials.id()).getHeaderValue());
+		Setting apiSecret = db.getAll(Setting.class).stream()
+				.filter(setting -> QuoteProviderSettings.ALPACA_SECRET_KEY.equals(setting.getAttribute())).findFirst().orElseThrow();
+		apiSecret.setValue(secret);
+		db.insertOrUpdate(apiSecret);
+		assertEquals(secret, QuoteProviderSettings.getConfiguration().alpacaSecretKey());
+	}
+
+	@Test
 	void shouldRenameAndReorderFeedsWithoutReplacingTheirSources() {
 		GenericQuoteFeed first = feed("First", GenericQuoteFeedFormat.JSON);
 		GenericQuoteFeed second = feed("Second", GenericQuoteFeedFormat.CSV);

@@ -2,6 +2,7 @@ package de.zft2.gbanking.util;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Derives the national account number from an IBAN.
@@ -66,7 +67,7 @@ public class IbanStructure {
 			Map.entry("HU", "bbbssssxcccccccccccccccx"),
 			Map.entry("IE", "qqqqbbbbbbcccccccc"),
 			Map.entry("IL", "bbbsssccccccccccccc"),
-			Map.entry("IQ", "bbbssscccccccccccc"),
+			Map.entry("IQ", "bbbbssscccccccccccc"),
 			Map.entry("IS", "bbssttcccccciiiiiiiiii"),
 			Map.entry("IT", "xbbbbbssssscccccccccccc"),
 			Map.entry("JO", "bbbbsssscccccccccccccccccc"),
@@ -106,7 +107,7 @@ public class IbanStructure {
 			Map.entry("SI", "bbsssccccccccxx"),
 			Map.entry("SK", "bbbbppppppcccccccccc"),
 			Map.entry("SM", "xbbbbbssssscccccccccccc"),
-			Map.entry("SO", "bbbssscccccccccccc"),
+			Map.entry("SO", "bbbsssccccccccccccc"),
 			Map.entry("ST", "bbbbssssccccccccccccc"),
 			Map.entry("SV", BBAN_BANK4_ACCOUNT20),
 			Map.entry("TL", "bbbccccccccccccccxx"),
@@ -119,6 +120,66 @@ public class IbanStructure {
 			Map.entry("YE", "bbbbsssscccccccccccccccccc"));
 
 	private static final Map<String, AccountNumberRange> ACCOUNT_NUMBER_RANGES = buildAccountNumberRanges();
+
+	/* SWIFT IBAN Registry BBAN character classes; lengths come from the layouts above. */
+	private static final Map<String, String> BBAN_FORMATS = Map.ofEntries(
+			Map.entry("AD", "[0-9]{8}[A-Z0-9]{12}"),
+			Map.entry("AL", "[0-9]{8}[A-Z0-9]{16}"),
+			Map.entry("AZ", "[A-Z]{4}[A-Z0-9]{20}"),
+			Map.entry("BG", "[A-Z]{4}[0-9]{6}[A-Z0-9]{8}"),
+			Map.entry("BH", "[A-Z]{4}[A-Z0-9]{14}"),
+			Map.entry("BR", "[0-9]{23}[A-Z][A-Z0-9]"),
+			Map.entry("BY", "[A-Z0-9]{4}[0-9]{4}[A-Z0-9]{16}"),
+			Map.entry("CH", "[0-9]{5}[A-Z0-9]{12}"),
+			Map.entry("CY", "[0-9]{8}[A-Z0-9]{16}"),
+			Map.entry("DO", "[A-Z0-9]{4}[0-9]{20}"),
+			Map.entry("FK", "[A-Z]{2}[0-9]{12}"),
+			Map.entry("FR", "[0-9]{10}[A-Z0-9]{11}[0-9]{2}"),
+			Map.entry("GB", "[A-Z]{4}[0-9]{14}"),
+			Map.entry("GE", "[A-Z]{2}[0-9]{16}"),
+			Map.entry("GI", "[A-Z]{4}[A-Z0-9]{15}"),
+			Map.entry("GR", "[0-9]{7}[A-Z0-9]{16}"),
+			Map.entry("GT", "[A-Z0-9]{24}"),
+			Map.entry("HN", "[A-Z]{4}[0-9]{20}"),
+			Map.entry("IE", "[A-Z]{4}[0-9]{14}"),
+			Map.entry("IQ", "[A-Z]{4}[0-9]{15}"),
+			Map.entry("IT", "[A-Z][0-9]{10}[A-Z0-9]{12}"),
+			Map.entry("JO", "[A-Z]{4}[0-9]{4}[A-Z0-9]{18}"),
+			Map.entry("KW", "[A-Z]{4}[A-Z0-9]{22}"),
+			Map.entry("KZ", "[0-9]{3}[A-Z0-9]{13}"),
+			Map.entry("LB", "[0-9]{4}[A-Z0-9]{20}"),
+			Map.entry("LC", "[A-Z]{4}[A-Z0-9]{24}"),
+			Map.entry("LI", "[0-9]{5}[A-Z0-9]{12}"),
+			Map.entry("LU", "[0-9]{3}[A-Z0-9]{13}"),
+			Map.entry("LV", "[A-Z]{4}[A-Z0-9]{13}"),
+			Map.entry("MC", "[0-9]{10}[A-Z0-9]{11}[0-9]{2}"),
+			Map.entry("MD", "[A-Z0-9]{20}"),
+			Map.entry("MK", "[0-9]{3}[A-Z0-9]{10}[0-9]{2}"),
+			Map.entry("MT", "[A-Z]{4}[0-9]{5}[A-Z0-9]{18}"),
+			Map.entry("MU", "[A-Z]{4}[0-9]{19}[A-Z]{3}"),
+			Map.entry("NI", "[A-Z]{4}[0-9]{20}"),
+			Map.entry("NL", "[A-Z]{4}[0-9]{10}"),
+			Map.entry("OM", "[0-9]{3}[A-Z0-9]{16}"),
+			Map.entry("PK", "[A-Z]{4}[A-Z0-9]{16}"),
+			Map.entry("PS", "[A-Z]{4}[A-Z0-9]{21}"),
+			Map.entry("QA", "[A-Z]{4}[A-Z0-9]{21}"),
+			Map.entry("RO", "[A-Z]{4}[A-Z0-9]{16}"),
+			Map.entry("SA", "[0-9]{2}[A-Z0-9]{18}"),
+			Map.entry("SC", "[A-Z]{4}[0-9]{20}[A-Z]{3}"),
+			Map.entry("SM", "[A-Z][0-9]{10}[A-Z0-9]{12}"),
+			Map.entry("SV", "[A-Z]{4}[0-9]{20}"),
+			Map.entry("TR", "[0-9]{6}[A-Z0-9]{16}"),
+			Map.entry("UA", "[0-9]{6}[A-Z0-9]{19}"),
+			Map.entry("VG", "[A-Z]{4}[0-9]{16}"),
+			Map.entry("YE", "[A-Z]{4}[0-9]{4}[A-Z0-9]{18}"));
+
+	static boolean hasValidFormat(String electronicIban) {
+		String country = electronicIban.substring(0, 2);
+		String layout = BBAN_LAYOUTS.get(country);
+		String bban = electronicIban.substring(BBAN_START);
+		return layout != null && bban.length() == layout.length()
+				&& Pattern.matches(BBAN_FORMATS.getOrDefault(country, "[0-9]+"), bban);
+	}
 
 	private IbanStructure() {
 		/* This utility class should not be instantiated */

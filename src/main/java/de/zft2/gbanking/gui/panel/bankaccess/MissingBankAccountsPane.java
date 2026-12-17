@@ -13,9 +13,11 @@ import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.gui.GuiLayoutState;
 import de.zft2.gbanking.gui.util.DateFormatUtils;
+import de.zft2.gbanking.gui.util.FormValidation;
 import de.zft2.gbanking.gui.util.TableColumnFactory;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.bankaccess.BankAccountClosureService;
+import de.zft2.gbanking.util.InputRules;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
@@ -82,6 +84,7 @@ public final class MissingBankAccountsPane extends VBox implements BaseMessages 
 		private ClosureDateCell() {
 			dateField.setPromptText("dd.MM.yyyy");
 			dateField.setMaxWidth(Double.MAX_VALUE);
+			new FormValidation().add(dateField, "UI_LABEL_ACCOUNT_CLOSED_AT", InputRules.DATE);
 		}
 
 		@Override
