@@ -470,6 +470,57 @@ class EnablebankingAccountTransactionServiceTest implements BaseMessages {
 		assertEquals("Ein Enablebanking-Umsatz enthält keinen Betrag.", missingAmount.getMessage());
 	}
 
+	@Test
+	void shouldPersistAndReloadNameOnlyCreditorWithoutChangingPurpose() {
+		BankAccount account = createAccount(createAccess(), ACCOUNT_UID);
+		Map<String, Object> debit = transaction("BOOK", "DBIT", "8.00", "purchase");
+		debit.put("creditor", Map.of("name", "Shop"));
+		debit.put("remittance_information", List.of("Purchase details", "An Recipient Bank"));
+		var mapped = service.mapTransactions(account, List.of(debit), null);
+
+		AccountTransactionRetrievalResult result = new AccountTransactionService()
+				.persistExternalAccountSnapshot(account, Optional.empty(), mapped.booked(), Optional.empty(), "ENABLEBANKING");
+
+		assertTrue(result.successful());
+		assertEquals(1, result.newBookingCount());
+		Booking reloaded = dbController.getAllByParentFull(Booking.class, account.getId()).get(0);
+		assertNotNull(reloaded.getRecipient());
+		assertEquals("Shop", reloaded.getRecipient().getName());
+		assertNull(reloaded.getRecipient().getIban());
+		assertNull(reloaded.getRecipient().getAccountNumber());
+		assertEquals("Purchase details\nAn Recipient Bank", reloaded.getPurpose());
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "BBAN, , 123456", "OTHR, , ", ", , ", "BBAN, 654321, 654321" })
+	void shouldMapOnlyNestedBbanAsAccountNumberFallback(String scheme, String flatNumber, String expectedNumber) {
+		BankAccount account = createAccount(createAccess(), ACCOUNT_UID);
+		Map<String, Object> credit = transaction("BOOK", "CRDT", "10.00", "deposit");
+		Map<String, Object> other = new HashMap<>();
+		other.put("scheme_name", scheme);
+		other.put("identification", "123456");
+		Map<String, Object> debtorAccount = new HashMap<>();
+		debtorAccount.put("other", other);
+		debtorAccount.put("bban", flatNumber);
+		credit.put("debtor_account", debtorAccount);
+		credit.put("remittance_information", List.of("Deposit details", "Von Depositor"));
+		var mapped = service.mapTransactions(account, List.of(credit), null);
+
+		new AccountTransactionService().persistExternalAccountSnapshot(
+				account, Optional.empty(), mapped.booked(), Optional.empty(), "ENABLEBANKING");
+
+		Booking reloaded = dbController.getAllByParentFull(Booking.class, account.getId()).get(0);
+		assertEquals("Deposit details\nVon Depositor", reloaded.getPurpose());
+		if (expectedNumber == null) {
+			assertNull(reloaded.getRecipient());
+		} else {
+			assertNotNull(reloaded.getRecipient());
+			assertEquals(expectedNumber, reloaded.getRecipient().getAccountNumber());
+			assertNull(reloaded.getRecipient().getName());
+			assertNull(reloaded.getRecipient().getIban());
+		}
+	}
+
 	private <T> T withMockedUi(Supplier<T> action) {
 		try (MockedStatic<DialogWindowSupport> windows = mockStatic(DialogWindowSupport.class);
 				MockedConstruction<HbciCallbackMessageDialog> dialogs = mockConstruction(HbciCallbackMessageDialog.class,

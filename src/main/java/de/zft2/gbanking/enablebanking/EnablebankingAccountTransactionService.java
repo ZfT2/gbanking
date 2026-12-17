@@ -496,6 +496,10 @@ public class EnablebankingAccountTransactionService extends AbstractDbService {
 		String name = firstText(party, "name", "display_name");
 		String iban = firstText(account, "iban");
 		String number = firstText(account, "bban", "identification");
+		Map<String, Object> other = object(account.get("other"));
+		if (number == null && "BBAN".equals(firstText(other, "scheme_name"))) {
+			number = firstText(other, "identification");
+		}
 		String bic = firstText(agent, "bic_fi", "bic");
 		if (name == null && iban == null && number == null) {
 			return null;
