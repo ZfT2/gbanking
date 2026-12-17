@@ -52,6 +52,7 @@ class DBControllerFacadeApiContractTest {
 			"int updateRecipientDefault(int,boolean)",
 			"java.lang.Object executeInTransaction(java.util.function.Supplier)",
 			"java.lang.Object getSingleResultField(de.zft2.gbanking.db.dao.Dao,de.zft2.gbanking.db.StatementsConfig.StatementType,java.lang.Class)",
+			"java.time.LocalDateTime getLastCommittedAt()",
 			"java.util.List getAll(java.lang.Class)",
 			"java.util.List getAll(java.lang.Class,java.lang.String)",
 			"java.util.List getAllBankAccountIdentifiers()",
