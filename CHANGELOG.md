@@ -4,6 +4,39 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-18
+
+### Added
+- Allow cancelling the current FinTS operation
+- Show approximate data timestamp in footer
+- Add reusable frontend input validation
+- Add reader-aware fallback TAN procedure
+- Move user data and add console-free launchers
+
+### Fixed
+- Handle direct cancellation of FinTS responses
+- Allow ancestor directory aliases during data migration
+- Initialize footer data timestamp from last successful retrieval
+- Use public hbci4java context API for MT940 imports
+- Match Enablebanking purpose cores against imported bookings
+- Map Enablebanking recipient IBANs to the correct field
+- Limit Enablebanking retrieval to existing booking history
+- Keep TAN bootstrap selection consistent during setup
+- Preserve structured Enablebanking payment partner data
+- Negotiate TAN method during initial bank setup
+- Handle SMS TAN during bank access setup
+
+### Tests
+- Isolate FinTS transport callbacks from previous tests
+- Update DBController API snapshot for commit timestamp
+
+### Build
+- Retry release builds after runner allocation failures
+
+### Maintenance
+- external libraries minor updates
+- release: prepare next development version 0.12.3-SNAPSHOT
+
 ## [0.12.2] - 2026-12-12
 
 ### Added
