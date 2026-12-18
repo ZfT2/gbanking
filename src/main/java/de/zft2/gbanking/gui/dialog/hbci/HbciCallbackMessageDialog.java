@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.function.BooleanSupplier;
 
 import org.kapott.hbci.manager.FlickerRenderer;
 
@@ -22,6 +23,8 @@ import javafx.scene.Parent;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar.ButtonData;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
@@ -61,6 +64,11 @@ public class HbciCallbackMessageDialog implements BaseMessages {
 	private TextArea detailsArea;
 	private Button detailsButton;
 	private Button closeButton;
+	private Button cancelButton;
+	private BooleanSupplier cancellationHandler = () -> false;
+	private BooleanSupplier cancellationWarningRequired = () -> false;
+	private CountDownLatch interactionLatch;
+	private boolean cancellationRequested;
 	private VBox detailsBox;
 	private VBox interactionBox;
 	private VBox recipientCheckBox;
@@ -86,6 +94,18 @@ public class HbciCallbackMessageDialog implements BaseMessages {
 		this.parentWindow = parentWindow;
 	}
 
+	public void setCancellationHandler(BooleanSupplier handler, BooleanSupplier warningRequired) {
+		cancellationHandler = handler;
+		cancellationWarningRequired = warningRequired;
+	}
+
+	public void disableCancellation() {
+		FxThreadSupport.run(() -> {
+			getOrCreateDialog();
+			cancelButton.setDisable(true);
+		});
+	}
+
 	public void showDialog() {
 		FxThreadSupport.run(() -> {
 			Stage stage = getOrCreateDialog();
@@ -101,7 +121,9 @@ public class HbciCallbackMessageDialog implements BaseMessages {
 		FxThreadSupport.run(() -> {
 			Stage stage = getOrCreateDialog();
 			appendText(messageArea, message);
-			statusLabel.setText(getLastLine(message));
+			if (!cancellationRequested) {
+				statusLabel.setText(getLastLine(message));
+			}
 			showIfHidden(stage);
 		});
 	}
@@ -121,6 +143,9 @@ public class HbciCallbackMessageDialog implements BaseMessages {
 		double boundedProgress = Math.max(0d, Math.min(1d, progress));
 		FxThreadSupport.run(() -> {
 			getOrCreateDialog();
+			if (cancellationRequested) {
+				return;
+			}
 			progressBar.setProgress(boundedProgress);
 			progressLabel.setText(String.format(Locale.ROOT, "%.0f %%", boundedProgress * 100.0d));
 		});
@@ -132,7 +157,9 @@ public class HbciCallbackMessageDialog implements BaseMessages {
 		}
 		FxThreadSupport.run(() -> {
 			getOrCreateDialog();
-			currentActionLabel.setText(currentAction.trim());
+			if (!cancellationRequested) {
+				currentActionLabel.setText(currentAction.trim());
+			}
 		});
 	}
 
@@ -142,10 +169,19 @@ public class HbciCallbackMessageDialog implements BaseMessages {
 			finished = true;
 			durationLabel.stop();
 			hideInteraction();
-			progressBar.setProgress(1d);
-			progressLabel.setText("100 %");
-			statusLabel.setText(getText(success ? "UI_DIALOG_HBCI_FEEDBACK_STATUS_FINISHED"
-					: "UI_DIALOG_HBCI_FEEDBACK_STATUS_FINISHED_WITH_ERRORS"));
+			cancelButton.setDisable(true);
+			if (cancellationRequested && !success) {
+				statusLabel.setText(getText("UI_DIALOG_HBCI_CANCELLED"));
+				currentActionLabel.setText(getText("UI_DIALOG_HBCI_CANCELLED"));
+			} else {
+				progressBar.setProgress(1d);
+				progressLabel.setText("100 %");
+				statusLabel.setText(getText(success ? "UI_DIALOG_HBCI_FEEDBACK_STATUS_FINISHED"
+						: "UI_DIALOG_HBCI_FEEDBACK_STATUS_FINISHED_WITH_ERRORS"));
+				if (cancellationRequested) {
+					currentActionLabel.setText(statusLabel.getText());
+				}
+			}
 			closeButton.setDisable(false);
 			closeButton.requestFocus();
 			showIfHidden(stage);
@@ -178,7 +214,12 @@ public class HbciCallbackMessageDialog implements BaseMessages {
 		CountDownLatch latch = new CountDownLatch(1);
 
 		FxThreadSupport.run(() -> {
+			if (cancellationRequested || finished) {
+				latch.countDown();
+				return;
+			}
 			Stage stage = getOrCreateDialog();
+			interactionLatch = latch;
 			interactionActive = true;
 			showRecipientCheck(request, confirmLabel, cancelLabel, result, latch);
 			showInFront(stage);
@@ -284,10 +325,14 @@ public class HbciCallbackMessageDialog implements BaseMessages {
 
 		HBox buttonBar = DialogWindowSupport.createButtonBar(detailsButton, closeButton);
 		durationLabel = new OperationDurationLabel();
+		cancelButton = new Button(getText(UI_BUTTON_CANCEL));
+		cancelButton.setOnAction(event -> requestCancellation());
+		HBox durationBox = new HBox(10, durationLabel, cancelButton);
+		durationBox.setAlignment(Pos.CENTER_LEFT);
 		BorderPane footer = new BorderPane();
-		footer.setLeft(durationLabel);
+		footer.setLeft(durationBox);
 		footer.setRight(buttonBar);
-		BorderPane.setAlignment(durationLabel, Pos.CENTER_LEFT);
+		BorderPane.setAlignment(durationBox, Pos.CENTER_LEFT);
 		BorderPane.setAlignment(buttonBar, Pos.CENTER_RIGHT);
 		Parent root = DialogWindowSupport.createDialogRoot(headerLabel, statusLabel, currentActionLabel, progressTitleLabel, progressBox, messageArea,
 				recipientCheckBox, detailsBox, interactionBox, footer);
@@ -295,6 +340,30 @@ public class HbciCallbackMessageDialog implements BaseMessages {
 
 		dialog.setScene(DialogWindowSupport.createScene(root, 760, 420));
 		return dialog;
+	}
+
+	private void requestCancellation() {
+		if (finished || cancellationRequested || cancelButton.isDisabled()) {
+			return;
+		}
+		if (cancellationWarningRequired.getAsBoolean()
+				&& !DialogWindowSupport.showConfirmation(dialog, getText("UI_DIALOG_HBCI_CANCEL_ORDER_WARNING"),
+						new ButtonType(getText(UI_BUTTON_CANCEL), ButtonData.OK_DONE),
+						new ButtonType(getText("UI_BUTTON_CONTINUE"), ButtonData.CANCEL_CLOSE))) {
+			return;
+		}
+		if (finished || !cancellationHandler.getAsBoolean()) {
+			return;
+		}
+		cancellationRequested = true;
+		cancelButton.setDisable(true);
+		hideInteraction();
+		restoreRecipientCheckHiddenControls();
+		statusLabel.setText(getText("UI_DIALOG_HBCI_CANCELLING"));
+		currentActionLabel.setText(getText("UI_DIALOG_HBCI_CANCELLING"));
+		if (interactionLatch != null) {
+			interactionLatch.countDown();
+		}
 	}
 
 	private void toggleDetails() {
@@ -332,7 +401,12 @@ public class HbciCallbackMessageDialog implements BaseMessages {
 		CountDownLatch latch = new CountDownLatch(1);
 
 		FxThreadSupport.run(() -> {
+			if (cancellationRequested || finished) {
+				latch.countDown();
+				return;
+			}
 			Stage stage = getOrCreateDialog();
+			interactionLatch = latch;
 			interactionActive = true;
 			interactionLabel.setText(request.prompt() == null ? "" : request.prompt());
 			showInteractionDetails(request.details());

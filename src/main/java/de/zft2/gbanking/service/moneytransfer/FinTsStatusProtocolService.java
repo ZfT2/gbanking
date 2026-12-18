@@ -43,6 +43,7 @@ class FinTsStatusProtocolService extends AbstractDbService {
 			HBCIJob<GVRStatus> job = createStatusJob(handler, normalizedJobId);
 			callback.registerJobDescription(job, getText("UI_DIALOG_HBCI_JOB_TRANSFER_STATUS"));
 			HBCIExecStatus executionStatus = handler.execute();
+			callback.throwIfCancellationRequested();
 			LocalDateTime finish = LocalDateTime.now(ZoneId.systemDefault());
 			GVRStatus result = job.getJobResult();
 			GVRStatus.Entry entry = findEntry(result, normalizedJobId);
@@ -52,6 +53,7 @@ class FinTsStatusProtocolService extends AbstractDbService {
 					createProtocolText(executionStatus, result, entry), resolvedStatus);
 			return new MoneyTransferStatusResolution(requestSuccessful, resolvedStatus);
 		} catch (RuntimeException exception) {
+			callback.throwIfCancellationRequested();
 			persistFailureProtocol(moneyTransfer, normalizedJobId, start, exception);
 			log.warn("FinTS status protocol request failed. transferId={}", moneyTransfer.getId(), exception);
 			return MoneyTransferStatusResolution.NOT_RESOLVED;

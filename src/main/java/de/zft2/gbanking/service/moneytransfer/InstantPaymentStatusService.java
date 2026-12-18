@@ -70,7 +70,7 @@ class InstantPaymentStatusService extends AbstractDbService {
 		int waitSeconds = minimumWaitSeconds(handler);
 		boolean requestSuccessful = false;
 		for (int request = 0; request < MAX_REQUESTS; request++) {
-			if (!waitBeforeRequest(waitSeconds)) {
+			if (!waitBeforeRequest(waitSeconds, callback)) {
 				return new MoneyTransferStatusResolution(requestSuccessful, null);
 			}
 			StatusResponse response = executeStatusRequest(handler, callback, moneyTransfer, senderAccount, bankOrderId);
@@ -170,9 +170,9 @@ class InstantPaymentStatusService extends AbstractDbService {
 		}
 	}
 
-	private boolean waitBeforeRequest(int waitSeconds) {
+	private boolean waitBeforeRequest(int waitSeconds, GBankingHBCICallback callback) {
 		try {
-			Thread.sleep(waitSeconds * 1_000L);
+			callback.awaitStatusDelay(waitSeconds);
 			return true;
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
@@ -188,12 +188,14 @@ class InstantPaymentStatusService extends AbstractDbService {
 			HBCIJob<HBCIJobResult> job = createStatusJob(handler, senderAccount, bankOrderId);
 			callback.registerJobDescription(job, getText("UI_DIALOG_HBCI_JOB_REALTIME_TRANSFER_STATUS"));
 			HBCIExecStatus executionStatus = handler.execute();
+			callback.throwIfCancellationRequested();
 			LocalDateTime finish = LocalDateTime.now(ZoneId.systemDefault());
 			HBCIJobResult result = job.getJobResult();
 			StatusResponse response = toStatusResponse(result, bankOrderId, HbciExecutionAssessment.hasBusinessResponse(executionStatus, result));
 			persistProtocol(moneyTransfer, start, finish, executionStatus, result, response);
 			return response;
 		} catch (RuntimeException exception) {
+			callback.throwIfCancellationRequested();
 			persistFailureProtocol(moneyTransfer, start, exception);
 			log.warn("SEPA instant payment status request failed. transferId={}", moneyTransfer.getId(), exception);
 			return null;

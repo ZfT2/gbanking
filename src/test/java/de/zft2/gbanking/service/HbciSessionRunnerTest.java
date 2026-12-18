@@ -2,15 +2,18 @@ package de.zft2.gbanking.service;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -21,10 +24,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.kapott.hbci.exceptions.HBCI_Exception;
 import org.kapott.hbci.manager.HBCIHandler;
 import org.kapott.hbci.passport.HBCIPassport;
 
 import de.zft2.gbanking.BaseMessagesDb;
+import de.zft2.gbanking.concurrent.CancellationSupport;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
@@ -135,6 +142,42 @@ class HbciSessionRunnerTest {
 		HbciSessionRunner.clearSecret(null);
 
 		assertArrayEquals(new char[] { '\0', '\0', '\0', '\0', '\0' }, secret);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void cancellationShouldCleanUpAndKeepLocalAndWholeTaskCancellationDistinct(boolean cancelWholeTask) throws Exception {
+		BankAccessService support = ServiceRegistry.getService(BankAccessService.class);
+		BankAccess access = TestDataFactory.createSampleBankAccess("10020030");
+		GBankingHBCICallback callback = mock(GBankingHBCICallback.class);
+		HBCIPassport passport = mock(HBCIPassport.class);
+		HBCIHandler handler = mock(HBCIHandler.class);
+		AtomicBoolean local = new AtomicBoolean();
+		AtomicBoolean wholeTask = new AtomicBoolean();
+		when(callback.isCancellationRequested()).thenAnswer(invocation -> local.get());
+		doAnswer(invocation -> passport).when(support).initBankConnection(eq(access), any(GBankingHBCICallback.class));
+		doAnswer(invocation -> handler).when(support).createHBCIHandler(any(), eq(passport));
+		HbciSessionRunner runner = new HbciSessionRunner(ignored -> callback);
+		char[] secret = "123".toCharArray();
+		Runnable operation = () -> CancellationSupport.runWithCancellation(() -> wholeTask.get(), () ->
+			assertFalse(runner.runGuarded("test", 1, access, secret, session -> {
+				local.set(true);
+				wholeTask.set(cancelWholeTask);
+				throw new HBCI_Exception("Connection cancelled");
+			}, exception -> true, () -> false)));
+		if (cancelWholeTask) {
+			assertThrows(CancellationException.class, () -> operation.run());
+		} else {
+			operation.run();
+			verify(callback).handleCancellation();
+		}
+		verify(handler).close();
+		verify(passport).close();
+		verify(callback).finishStatusDialog();
+		assertArrayEquals(new char[3], secret);
+		assertFalse(Thread.currentThread().isInterrupted());
+		local.set(false);
+		assertTrue(runner.<Boolean>run(access, null, session -> true));
 	}
 
 	private boolean runTrackedOperation(HbciSessionRunner runner, BankAccess bankAccess, AtomicInteger activeOperations, AtomicBoolean overlapped,

@@ -38,6 +38,7 @@ import de.zft2.gbanking.db.dao.enu.SepaOrderStatus;
 import de.zft2.gbanking.db.dao.enu.StandingorderMode;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
+import de.zft2.gbanking.hbci.HbciOperationCancelledException;
 import de.zft2.gbanking.hbci.HbciStatusMessageExtractor;
 import de.zft2.gbanking.logging.SensitiveDataMasker;
 import de.zft2.gbanking.service.AbstractDbService;
@@ -203,10 +204,13 @@ public class MoneyTransferExecutionService extends AbstractDbService {
 		communicationState.status = session.handler().execute();
 		communicationState.finish = LocalDateTime.now(ZoneId.systemDefault());
 		communicationState.jobResult = job.getJobResult();
+		if (!HbciExecutionAssessment.hasBusinessResponse(communicationState.status, communicationState.jobResult)) {
+			session.callback().throwIfCancellationRequested();
+		}
 
 		BankResponseData bankResponse = extractBankResponse(operation, communicationState.jobResult);
 		ExecutionOutcome outcome = assessExecution(operation, communicationState.status, communicationState.jobResult, bankResponse,
-				session.callback().isSubmissionAbortedByUser());
+				session.callback().isSubmissionAbortedByUser(), session.callback().isCancellationRequested());
 		boolean recipientNameCorrected = applyRecipientNameFromVoP(moneyTransfer, session.callback());
 		updateMoneyTransferAfterExecution(moneyTransfer, operation, session.callback(), communicationState.status,
 				communicationState.jobResult, outcome, bankResponse);
@@ -216,6 +220,12 @@ public class MoneyTransferExecutionService extends AbstractDbService {
 				moneyTransfer.getMoneytransferStatus(), evaluate(outcome, technicalProtocol, session.callback().isVopRequired(),
 						session.callback().getVopStatus(), recipientNameCorrected), bankResponse);
 
+		if (outcome == ExecutionOutcome.SUCCESS && session.callback().isCancellationRequested()) {
+			session.callback().acceptBankResult();
+			session.callback().handleRecoveredOperation(getText("UI_DIALOG_HBCI_TRANSFER_STATUS_RECOVERED"));
+			return true;
+		}
+		session.callback().throwIfCancellationRequested();
 		if (outcome == ExecutionOutcome.UNCERTAIN) {
 			MoneyTransferStatusResolution resolution = reconcileTransferStatus(session.handler(), session.callback(), moneyTransfer,
 					hbciSenderAccount, bankResponse.hbciJobId());
@@ -639,8 +649,9 @@ public class MoneyTransferExecutionService extends AbstractDbService {
 	}
 
 	private ExecutionOutcome assessExecution(BankOrderOperation operation, HBCIExecStatus status, HBCIJobResult jobResult,
-			BankResponseData bankResponse, boolean abortedByUser) {
-		boolean accepted = (jobResult == null || jobResult.isOK()) && status != null && status.isOK();
+			BankResponseData bankResponse, boolean abortedByUser, boolean communicationCancelled) {
+		boolean accepted = (jobResult == null || jobResult.isOK()) && status != null && status.isOK()
+				|| communicationCancelled && HbciExecutionAssessment.hasBusinessResponse(status, jobResult);
 		if (operation != BankOrderOperation.CREATE) {
 			return accepted ? ExecutionOutcome.SUCCESS : ExecutionOutcome.FAILURE;
 		}
@@ -680,7 +691,9 @@ public class MoneyTransferExecutionService extends AbstractDbService {
 		if (communicationState.finish == null) {
 			communicationState.finish = LocalDateTime.now(ZoneId.systemDefault());
 		}
-		ExecutionOutcome outcome = operation == BankOrderOperation.CREATE ? ExecutionOutcome.UNCERTAIN : ExecutionOutcome.FAILURE;
+		ExecutionOutcome outcome = operation == BankOrderOperation.CREATE
+				|| exception instanceof HbciOperationCancelledException
+				? ExecutionOutcome.UNCERTAIN : ExecutionOutcome.FAILURE;
 		if (outcome == ExecutionOutcome.UNCERTAIN) {
 			applyExecutionDate(moneyTransfer, operation);
 			moneyTransfer.setMoneytransferStatus(MoneyTransferStatus.UNCERTAIN);

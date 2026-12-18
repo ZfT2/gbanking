@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.hbci4java.HBCI4JavaClient;
 import org.kapott.hbci.manager.HBCIUtils;
 import org.kapott.hbci.manager.LogFilter;
 
@@ -81,7 +82,7 @@ public final class LoggingSettings {
 
 	public static void applyHbciLogLevel(LogLevelSetting level) {
 		LogLevelSetting resolvedLevel = level != null ? level : DEFAULT_HBCI_LOG_LEVEL;
-		if (HBCIUtils.getParams() != null) {
+		if (HBCI4JavaClient.getCurrent(false) != null) {
 			HBCIUtils.setParam(HbciProperties.LOG_LEVEL_PARAM, Integer.toString(resolvedLevel.toHbciLogLevel()));
 		}
 		applyLoggerLevel(HBCI4JAVA_LOGGER_NAME, resolvedLevel, DEFAULT_HBCI_LOG_LEVEL, "HBCI4Java");
@@ -99,7 +100,7 @@ public final class LoggingSettings {
 
 	static void applySensitiveDataMasking(boolean enabled) {
 		sensitiveDataMaskingEnabled = enabled;
-		if (HBCIUtils.getParams() != null) {
+		if (HBCI4JavaClient.getCurrent(false) != null) {
 			HBCIUtils.setParam(HbciProperties.LOG_FILTER_PARAM, Integer.toString(getHbciLogFilterLevel()));
 		}
 		log.info("Applied sensitive data masking: {}", enabled);

@@ -110,12 +110,14 @@ public class MoneyTransferInventoryService extends AbstractDbService {
 		HBCIJob<R> job = createInventoryJob(session.handler(), jobName, senderAccount);
 		hbciCallback.registerJobDescription(job, getText(descriptionKey, hbciCallback.getAccountDescription(bankAccount)));
 		HBCIExecStatus status = session.handler().execute();
+		hbciCallback.throwIfCancellationRequested();
 		R jobResult = job.getJobResult();
 		if (!isSuccessful(status, jobResult)) {
 			handleFailure(hbciCallback, status, jobResult);
 			return false;
 		}
 		InventoryMappingResult mappingResult = mapper.apply(jobResult);
+		hbciCallback.finishCancellablePhase();
 		boolean success = saveCompleteInventory(bankAccount, orderType, mappingResult);
 		if (success) {
 			log.info("Retrieved {} inventory entries of type {} for account id {}", mappingResult.transfers().size(), orderType, bankAccount.getId());

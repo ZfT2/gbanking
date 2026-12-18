@@ -199,6 +199,7 @@ public class StockPortfolioFinTsService extends AbstractDbService {
 				getText("UI_DIALOG_HBCI_JOB_STOCK_PORTFOLIO", accountDisplayName(account)));
 
 		HBCIExecStatus status = session.handler().execute();
+		session.callback().throwIfCancellationRequested();
 		session.passport().saveChanges();
 		if (!status.isOK()) {
 			return session.reportFailure(status)
@@ -214,6 +215,7 @@ public class StockPortfolioFinTsService extends AbstractDbService {
 		if (entry == null) {
 			return StockPortfolioFinTsRetrievalResult.failure("Im FinTS-Ergebnis wurde kein passender Depotbestand gefunden.");
 		}
+		session.callback().finishCancellablePhase();
 		return persistPortfolioStatement(portfolioId, account, entry);
 	}
 

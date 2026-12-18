@@ -3,6 +3,7 @@ package de.zft2.gbanking.service.bankaccess;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,8 +40,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.kapott.hbci.GV.HBCIJob;
 import org.kapott.hbci.GV_Result.GVRAccInfo;
 import org.kapott.hbci.GV_Result.GVRAccInfo.AccInfo;
+import org.kapott.hbci.callback.HBCICallback;
+import org.kapott.hbci.comm.Comm;
 import org.kapott.hbci.manager.HBCIHandler;
+import org.kapott.hbci.manager.HBCIUtils;
+import org.kapott.hbci.manager.HBCIUtilsInternal;
 import org.kapott.hbci.passport.HBCIPassport;
+import org.kapott.hbci.passport.HBCIPassportPinTanDB;
 import org.kapott.hbci.status.HBCIExecStatus;
 import org.kapott.hbci.structures.Konto;
 import org.mockito.MockedConstruction;
@@ -61,6 +68,8 @@ import de.zft2.gbanking.db.dao.Upd;
 import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
+import de.zft2.gbanking.hbci.CancellablePinTanComm;
+import de.zft2.gbanking.hbci.HbciCancellation;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.mapper.HbciMapper;
 import de.zft2.gbanking.paypal.PaypalAccountService;
@@ -88,6 +97,32 @@ class BankAccessServiceIntegrationTest {
 		InstituteLookupCache.clear();
 		ServiceRegistry.removeService(BankAccessService.class);
 		ServiceRegistry.removeService(PaypalAccountService.class);
+	}
+
+	@Test
+	void initBankConnectionShouldKeepGuiCallbackAndBindCancellableTransport() {
+		HBCIUtils.doneThread();
+		BankAccess access = TestDataFactory.createSampleBankAccess("10020030");
+		access.getFints().setFilterType(HbciEncodingFilterType.BASE64);
+		GBankingHBCICallback callback = mock(GBankingHBCICallback.class);
+		HbciCancellation cancellation = new HbciCancellation();
+		when(callback.getCancellation()).thenReturn(cancellation);
+		HBCIPassportPinTanDB passport = null;
+		try {
+			passport = (HBCIPassportPinTanDB) new BankAccessService().initBankConnection(access, callback);
+			HBCIUtilsInternal.getCallback().status(passport, HBCICallback.STATUS_MSG_SEND, (Object[]) null);
+			verify(callback).status(passport, HBCICallback.STATUS_MSG_SEND, (Object[]) null);
+			Comm communication = passport.getComm();
+			assertInstanceOf(CancellablePinTanComm.class, communication);
+			CompletableFuture<Void> pending = cancellation.startRequest(() -> new CompletableFuture<>());
+			communication.close();
+			assertTrue(pending.isCancelled());
+		} finally {
+			if (passport != null) {
+				passport.close();
+			}
+			HBCIUtils.doneThread();
+		}
 	}
 
 	@Test

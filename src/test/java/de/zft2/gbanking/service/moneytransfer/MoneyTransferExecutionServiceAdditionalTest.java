@@ -34,6 +34,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,6 +81,7 @@ import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
+import de.zft2.gbanking.hbci.HbciOperationCancelledException;
 import de.zft2.gbanking.messages.Messages;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
 import de.zft2.gbanking.service.BankingCapabilityService;
@@ -491,8 +493,9 @@ class MoneyTransferExecutionServiceAdditionalTest {
 				new Class<?>[] { BankOrderOperation.class, HBCIJobResult.class }, BankOrderOperation.CREATE, result);
 
 		Object outcome = invokePrivate(service, "assessExecution",
-				new Class<?>[] { BankOrderOperation.class, HBCIExecStatus.class, HBCIJobResult.class, bankResponse.getClass(), boolean.class },
-				BankOrderOperation.CREATE, executionStatus, result, bankResponse, false);
+				new Class<?>[] { BankOrderOperation.class, HBCIExecStatus.class, HBCIJobResult.class, bankResponse.getClass(), boolean.class,
+						boolean.class },
+				BankOrderOperation.CREATE, executionStatus, result, bankResponse, false, false);
 		applyExecutionOutcome(service, moneyTransfer, BankOrderOperation.CREATE, mock(GBankingHBCICallback.class),
 				executionStatus, result, outcome.toString());
 
@@ -992,6 +995,58 @@ class MoneyTransferExecutionServiceAdditionalTest {
 		}
 	}
 
+	@ParameterizedTest
+	@CsvSource({"NEW, TRANSFER", "CHANGED, SCHEDULED_TRANSFER", "DELETE_PENDING, SCHEDULED_TRANSFER"})
+	void localCancellationAfterSubmissionShouldBlockResubmission(MoneyTransferStatus initialStatus, OrderType type) {
+		char[] pin = "123".toCharArray();
+		HbciTransferFixture fixture = prepareHbciTransfer(pin);
+		MoneyTransfer transfer = fixture.moneyTransfer();
+		transfer.setOrderType(type);
+		transfer.setMoneytransferStatus(initialStatus);
+		transfer.setBankOrderId("existing-order");
+		transfer.setExecutionDate(LocalDate.now().plusDays(1));
+		dbController.insertOrUpdate(transfer);
+		BankingCapabilityService capability = ServiceRegistry.getService(BankingCapabilityService.class);
+		doReturn(true).when(capability).supportsTransferOrderType(any(), any());
+		doReturn(true).when(capability).supportsBankOrderOperation(any(), any(), any());
+		doReturn(fixture.job()).when(ServiceRegistry.getService(BankAccessService.class)).newHbciJob(eq(fixture.handle()), anyString());
+		AtomicBoolean cancelled = new AtomicBoolean();
+		try (MockedConstruction<GBankingHBCICallback> callbacks = mockConstruction(GBankingHBCICallback.class,
+				(callback, context) -> when(callback.isCancellationRequested()).thenAnswer(invocation -> cancelled.get()))) {
+			when(fixture.handle().execute()).thenAnswer(invocation -> {
+				cancelled.set(true);
+				throw new HbciOperationCancelledException();
+			});
+			MoneyTransferExecutionService service = new MoneyTransferExecutionService();
+			assertThrows(HbciOperationCancelledException.class, () -> service.executeTransfer(transfer, fixture.bankAccount(), pin));
+			assertExecutionResult(fixture, MoneyTransferStatus.UNCERTAIN);
+			assertFalse(service.executeTransfer(transfer, fixture.bankAccount(), null));
+			verify(fixture.handle()).execute();
+			verify(callbacks.constructed().get(0)).handleCancellation();
+			assertArrayEquals(new char[3], pin);
+		}
+	}
+
+	@Test
+	void lateCancellationShouldPreserveSuccessfulBankResponseWithoutFurtherStatusRequests() {
+		char[] pin = "123".toCharArray();
+		HbciTransferFixture fixture = prepareHbciTransfer(pin);
+		stubSuccessfulExecution(fixture);
+		AtomicBoolean cancelled = new AtomicBoolean();
+		HBCIExecStatus status = createExecutionStatus(successfulMessageStatus(), successfulMessageStatus(), new HBCIMsgStatus());
+		try (MockedConstruction<GBankingHBCICallback> callbacks = mockConstruction(GBankingHBCICallback.class,
+				(callback, context) -> when(callback.isCancellationRequested()).thenAnswer(invocation -> cancelled.get()))) {
+			when(fixture.handle().execute()).thenAnswer(invocation -> {
+				cancelled.set(true);
+				return status;
+			});
+			assertTrue(new MoneyTransferExecutionService().executeTransfer(fixture.moneyTransfer(), fixture.bankAccount(), pin));
+			assertExecutionResult(fixture, MoneyTransferStatus.SENT);
+			verify(callbacks.constructed().get(0)).acceptBankResult();
+			verify(fixture.handle()).execute();
+		}
+	}
+
 	private HbciTransferFixture prepareHbciTransfer(char[] pin) {
 		BankingCapabilityService bankingCapabilityService = mock(BankingCapabilityService.class);
 		ServiceRegistry.setService(BankingCapabilityService.class, bankingCapabilityService);
@@ -1056,8 +1111,9 @@ class MoneyTransferExecutionServiceAdditionalTest {
 		Object bankResponse = invokePrivate(service, "extractBankResponse", new Class<?>[] { BankOrderOperation.class, HBCIJobResult.class },
 				operation, jobResult);
 		return invokePrivate(service, "assessExecution",
-				new Class<?>[] { BankOrderOperation.class, HBCIExecStatus.class, HBCIJobResult.class, bankResponse.getClass(), boolean.class },
-				operation, status, jobResult, bankResponse, abortedByUser).toString();
+				new Class<?>[] { BankOrderOperation.class, HBCIExecStatus.class, HBCIJobResult.class, bankResponse.getClass(), boolean.class,
+						boolean.class },
+				operation, status, jobResult, bankResponse, abortedByUser, false).toString();
 	}
 
 	private static MoneyTransfer createMoneyTransfer(OrderType orderType) {

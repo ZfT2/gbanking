@@ -1,11 +1,13 @@
 package de.zft2.gbanking.service;
 
 import java.util.Arrays;
+import java.util.concurrent.CancellationException;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.hbci4java.HBCI4JavaClient;
 import org.kapott.hbci.exceptions.HBCI_Exception;
 import org.kapott.hbci.manager.HBCIHandler;
 import org.kapott.hbci.manager.HBCIUtils;
@@ -13,10 +15,12 @@ import org.kapott.hbci.passport.HBCIPassport;
 import org.kapott.hbci.status.HBCIExecStatus;
 
 import de.zft2.gbanking.BaseMessagesDb;
+import de.zft2.gbanking.concurrent.CancellationSupport;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
 import de.zft2.gbanking.hbci.HbciStatusMessageExtractor;
+import de.zft2.gbanking.hbci.HbciOperationCancelledException;
 import de.zft2.gbanking.service.bankaccess.BankAccessService;
 import de.zft2.gbanking.service.bankaccess.BankMessageService;
 
@@ -70,6 +74,9 @@ public final class HbciSessionRunner {
 		}
 		try {
 			return run(bankAccess, secret, operation);
+		} catch (HbciOperationCancelledException exception) {
+			log.info("HBCI {} {} cancelled by user.", activity, entityId);
+			return failureResult.get();
 		} catch (InterruptedException exception) {
 			log.error("Error handling HBCI {} {}", activity, entityId, exception);
 			Thread.currentThread().interrupt();
@@ -103,14 +110,29 @@ public final class HbciSessionRunner {
 
 		try {
 			resetHbciThreadContextIfInitialized();
+			hbciCallback.throwIfCancellationRequested();
 			BankAccessService hbciSupport = ServiceRegistry.getService(BankAccessService.class);
 			passport = hbciSupport.initBankConnection(bankAccess, hbciCallback);
+			hbciCallback.throwIfCancellationRequested();
 			String version = bankAccess.getFints().getHbciVersion();
 			try (HBCIHandler handle = hbciSupport.createHBCIHandler(
 					version != null && !version.isBlank() ? version : BaseMessagesDb.getVersion().getId(), passport)) {
-				return operation.execute(new HbciSession(hbciCallback, passport, handle));
+				hbciCallback.throwIfCancellationRequested();
+				T result = operation.execute(new HbciSession(hbciCallback, passport, handle));
+				hbciCallback.throwIfCancellationRequested();
+				return result;
 			}
 		} catch (Exception e) {
+			try {
+				CancellationSupport.throwIfCancellationRequested();
+			} catch (CancellationException cancelled) {
+				hbciCallback.handleException(cancelled);
+				throw cancelled;
+			}
+			if (hbciCallback.isCancellationRequested() && !Thread.currentThread().isInterrupted()) {
+				hbciCallback.handleCancellation();
+				throw new HbciOperationCancelledException();
+			}
 			hbciCallback.handleException(e);
 			throw e;
 		} finally {
@@ -129,7 +151,7 @@ public final class HbciSessionRunner {
 	}
 
 	private void resetHbciThreadContextIfInitialized() {
-		if (HBCIUtils.getParams() != null) {
+		if (HBCI4JavaClient.getCurrent(false) != null) {
 			HBCIUtils.doneThread();
 		}
 	}

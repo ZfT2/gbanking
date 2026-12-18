@@ -12,6 +12,7 @@ import java.util.Properties;
 import java.util.stream.Collectors;
 
 import org.kapott.hbci.callback.HBCICallback;
+import org.kapott.hbci.comm.Comm;
 import org.kapott.hbci.dialog.DialogContext;
 import org.kapott.hbci.dialog.DialogEvent;
 import org.kapott.hbci.dialog.KnownDialogTemplate;
@@ -31,6 +32,7 @@ import de.zft2.gbanking.db.dao.Upd;
 import de.zft2.gbanking.db.dao.enu.HbciEncodingFilterType;
 import de.zft2.gbanking.db.dao.enu.TanProcedure;
 import de.zft2.gbanking.hbci.ChipTanUsbSupport;
+import de.zft2.gbanking.hbci.CancellablePinTanComm;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
 import de.zft2.gbanking.hbci.TanFallbackSettings;
 import de.zft2.gbanking.hbci.TanProcedureSupport;
@@ -48,6 +50,7 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 	private BankAccess sessionAccess;
 	private TanProcedure fallbackPreference;
 	private SupportedTanProcedure effectiveProcedure;
+	private transient GBankingHBCICallback guiCallback;
 	/**
 	 * 
 	 */
@@ -63,6 +66,15 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 
 		if (init instanceof String initString)
 			setBLZ(initString);
+	}
+
+	public void setGuiCallback(GBankingHBCICallback guiCallback) {
+		this.guiCallback = guiCallback;
+	}
+
+	@Override
+	public Comm getCommInstance() {
+		return guiCallback != null ? new CancellablePinTanComm(this, guiCallback.getCancellation()) : super.getCommInstance();
 	}
 
 	/**
@@ -173,8 +185,8 @@ public class HBCIPassportPinTanDB extends HBCIPassportPinTan implements BaseMess
 			selected = selectReaderlessProcedure(choices);
 		}
 		setCurrentTANMethod(selected.code());
-		if (!selected.equals(effectiveProcedure) && HBCIUtilsInternal.getCallback() instanceof GBankingHBCICallback callback) {
-			callback.reportTanFallback(selected.procedure());
+		if (!selected.equals(effectiveProcedure) && guiCallback != null) {
+			guiCallback.reportTanFallback(selected.procedure());
 		}
 		effectiveProcedure = selected;
 		return selected.code();

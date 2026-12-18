@@ -110,6 +110,7 @@ public class BankMessageService extends AbstractDbService {
 	BankMessageRetrievalResult retrieveInstitutionMessages(BankAccess bankAccess, HbciSessionRunner.HbciSession session) {
 		session.handler().createEmptyDialog();
 		HBCIExecStatus status = session.handler().execute();
+		session.callback().throwIfCancellationRequested();
 		List<BankMessage> savedMessages = saveInstitutionMessages(bankAccess, session.callback().drainInstitutionMessages());
 		if (!status.isOK()) {
 			log.error("HBCI institution message retrieval error, status: {}", status);
@@ -126,6 +127,7 @@ public class BankMessageService extends AbstractDbService {
 		session.callback().registerJobDescription(infoListJob, getText("UI_DIALOG_HBCI_JOB_BANK_MESSAGE_LIST"));
 
 		HBCIExecStatus status = session.handler().execute();
+		session.callback().throwIfCancellationRequested();
 		if (!status.isOK()) {
 			log.error("HBCI bank message overview error, status: {}", status);
 			return session.reportFailure(status) ? BankMessageOverviewResult.wrongPinFailure() : BankMessageOverviewResult.failure();
@@ -154,6 +156,7 @@ public class BankMessageService extends AbstractDbService {
 
 		List<HBCIJob<GVRInfoOrder>> detailsJobs = createBankMessageDetailsJobs(session, freeTextCodes);
 		HBCIExecStatus status = session.handler().execute();
+		session.callback().throwIfCancellationRequested();
 		if (!status.isOK()) {
 			log.error("HBCI bank message details error, status: {}", status);
 			return session.reportFailure(status) ? BankMessageDetailsResult.wrongPinFailure() : BankMessageDetailsResult.failure(Map.of());

@@ -63,7 +63,7 @@ public final class PostTransferAccountRefresh implements BaseMessages {
 			}
 			publish.run();
 			if (result.status() == AccountRetrievalStatus.CANCELLED) {
-				throw new CancellationException("Post-transfer transaction retrieval was cancelled");
+				CancellationSupport.throwIfCancellationRequested();
 			}
 		}
 	}

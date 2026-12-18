@@ -41,6 +41,7 @@ import de.zft2.gbanking.db.dao.MoneyTransfer;
 import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.db.dao.enu.OrderType;
 import de.zft2.gbanking.hbci.GBankingHBCICallback;
+import de.zft2.gbanking.hbci.HbciOperationCancelledException;
 import de.zft2.gbanking.gui.BackgroundActionCoordinator.QuiesceMode;
 import de.zft2.gbanking.gui.BackgroundActionCoordinator.QuiesceResult;
 import de.zft2.gbanking.gui.dialog.DialogWindowSupport;
@@ -779,7 +780,11 @@ public class GBankingGui extends Application implements BaseGui {
 				for (Entry<BankAccount, char[]> entry : pinMap.entrySet()) {
 					CancellationSupport.throwIfCancellationRequested();
 					log.info("Retrieving order inventory. accountId={}, type={}", entry.getKey().getId(), orderType);
-					moneyTransferService.retrieveMoneyTransferInventory(entry.getKey(), orderType, copyPin(entry.getValue()));
+					try {
+						moneyTransferService.retrieveMoneyTransferInventory(entry.getKey(), orderType, copyPin(entry.getValue()));
+					} catch (HbciOperationCancelledException exception) {
+						log.info("Order inventory retrieval cancelled for account id {}.", entry.getKey().getId());
+					}
 				}
 				return null;
 			} finally {

@@ -224,6 +224,7 @@ public class AccountTransactionService extends AbstractDbService {
 				getText("UI_DIALOG_HBCI_JOB_PENDING_TRANSACTIONS", accountName)));
 
 		HBCIExecStatus status = session.handler().execute();
+		session.callback().throwIfCancellationRequested();
 		session.passport().saveChanges();
 		boolean result = status.isOK();
 
@@ -242,6 +243,7 @@ public class AccountTransactionService extends AbstractDbService {
 		Optional<BigDecimal> accountBalance = snapshot.map(value -> Amounts.fromMinorUnits(value.amountMinor(), bankAccount.getBaseCurrency()));
 		List<UmsLine> bookedUms = readBookedUms(umsatzJob);
 		Optional<List<UmsLine>> prenotificationResult = readPrenotifications(umsatzJob, vormerkpostenJob);
+		session.callback().finishCancellablePhase();
 		return persistAccountData(bankAccount, accountBalance,
 				() -> mapHbciBookings(bankAccount, bookedUms, Source.ONLINE_NEW),
 				() -> mapHbciPrenotifications(bankAccount, prenotificationResult), "HBCI", snapshot);

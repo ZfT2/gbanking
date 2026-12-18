@@ -433,15 +433,14 @@ class OpenActionsExecutionUtilTest {
 		verify(transfers, times(3)).executeTransferWithResult(any(), any(), any());
 		assertArrayEquals(new char[2], failedPin.get());
 		boolean blocked = outcome.startsWith("wrongPin");
-		boolean cancelled = outcome.equals("cancelled");
-		verify(transactions, times(blocked || cancelled ? 0 : 1)).retrieveAccountTransactionsWithResult(eq(sameAccess), any());
-		verify(transactions, times(cancelled ? 0 : 1)).retrieveAccountTransactionsWithResult(eq(otherAccess), any());
-		verify(transfers, times(blocked || cancelled ? 0 : 1))
+		verify(transactions, times(blocked ? 0 : 1)).retrieveAccountTransactionsWithResult(eq(sameAccess), any());
+		verify(transactions).retrieveAccountTransactionsWithResult(eq(otherAccess), any());
+		verify(transfers, times(blocked ? 0 : 1))
 				.retrieveMoneyTransferInventory(eq(first), eq(OrderType.SCHEDULED_TRANSFER), any());
 		assertEquals(blocked ? Set.of(10) : Set.of(), summary.blockedBankAccessIds());
 		assertEquals(0, summary.failedActions());
 		assertEquals(blocked ? 1 : 0, summary.skippedActions());
-		assertEquals(cancelled ? 1 : 0, summary.cancelledActions());
+		assertEquals(0, summary.cancelledActions());
 		assertEquals(outcome.equals("postProcessing"), summary.transferRefreshResults().get(0).retrieval().autoRebookingResult().hasActivity());
 		assertEquals(outcome.equals("postProcessing") ? 2 : 0, summary.transferRefreshResults().get(0).retrieval().newBookingCount());
 	}

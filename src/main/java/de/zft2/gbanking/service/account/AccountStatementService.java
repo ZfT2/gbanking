@@ -171,6 +171,7 @@ public class AccountStatementService extends AbstractDbService {
 				session.callback(), session.callback().getAccountDescription(bankAccount));
 
 		HBCIExecStatus status = session.handler().execute();
+		session.callback().throwIfCancellationRequested();
 		boolean resultOk = status.isOK();
 		if (!resultOk) {
 			log.error("HBCI account statement error, status: {}", status);
@@ -227,6 +228,7 @@ public class AccountStatementService extends AbstractDbService {
 		HBCIJob<HBCIJobResult> overviewJob = createStatementOverviewJob(handler, konto, bankAccount);
 		session.callback().registerJobDescription(overviewJob, getText("UI_DIALOG_HBCI_JOB_STATEMENT_OVERVIEW"));
 		HBCIExecStatus status = handler.execute();
+		session.callback().throwIfCancellationRequested();
 		if (!status.isOK()) {
 			if (HbciStatusMessageExtractor.containsWrongPinFeedback(status)) {
 				session.callback().handleFailure(status.getErrorString());
@@ -355,6 +357,7 @@ public class AccountStatementService extends AbstractDbService {
 		session.callback().registerJobDescription(statementJob, getText(UI_JOB_STATEMENT, Integer.toString(requestPosition),
 				Integer.toString(requestCount), session.callback().getAccountDescription(bankAccount)));
 		HBCIExecStatus status = session.handler().execute();
+		session.callback().throwIfCancellationRequested();
 		if (!status.isOK()) {
 			if (HbciStatusMessageExtractor.containsWrongPinFeedback(status)) {
 				session.callback().handleFailure(status.getErrorString());
@@ -844,6 +847,7 @@ public class AccountStatementService extends AbstractDbService {
 		}
 
 		HBCIExecStatus receiptStatus = handler.execute();
+		callback.throwIfCancellationRequested();
 		if (!receiptStatus.isOK()) {
 			log.error("HBCI account statement receipt error, status: {}", receiptStatus);
 		}

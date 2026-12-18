@@ -34,6 +34,7 @@ import org.kapott.hbci.passport.HBCIPassportInternal;
 import org.kapott.hbci.passport.HBCIPassportPinTanDB;
 
 import de.zft2.gbanking.BaseMessages;
+import de.zft2.gbanking.concurrent.CancellationSupport;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.MoneyTransfer;
@@ -62,6 +63,7 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 
 	private final BankAccess bankAccess;
 	private final HbciCallbackMessageDialog statusDialog;
+	private final HbciCancellation cancellation = new HbciCancellation();
 	private final HbciStatusDescriptionProvider statusDescriptionProvider = new HbciStatusDescriptionProvider();
 	private final List<String> institutionMessages = new ArrayList<>();
 
@@ -76,12 +78,46 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 	private boolean vopRequired;
 	private boolean submissionAbortedByUser;
 	private VoPStatus vopStatus;
-	private MoneyTransfer currentMoneyTransfer;
+	private volatile MoneyTransfer currentMoneyTransfer;
 	private TanProcedure fallbackTanProcedure;
 
 	public GBankingHBCICallback(BankAccess bankAccess) {
 		this.bankAccess = bankAccess;
 		this.statusDialog = new HbciCallbackMessageDialog(DialogWindowSupport.findBestOwnerWindow().orElse(null));
+		statusDialog.setCancellationHandler(() -> cancellation.cancel(), () -> currentMoneyTransfer != null);
+	}
+
+	public HbciCancellation getCancellation() {
+		return cancellation;
+	}
+
+	public boolean isCancellationRequested() {
+		return cancellation.isRequested();
+	}
+
+	public void throwIfCancellationRequested() {
+		CancellationSupport.throwIfCancellationRequested();
+		cancellation.throwIfRequested();
+	}
+
+	public void finishCancellablePhase() {
+		cancellation.complete();
+		statusDialog.disableCancellation();
+	}
+
+	public void handleCancellation() {
+		successful = false;
+		lastErrorDescription = getText("UI_DIALOG_HBCI_CANCELLED");
+		statusDialog.appendMessages(lastErrorDescription);
+	}
+
+	public void acceptBankResult() {
+		cancellation.acceptBankResult();
+		statusDialog.disableCancellation();
+	}
+
+	public void awaitStatusDelay(int seconds) throws InterruptedException {
+		cancellation.awaitDelay(seconds);
 	}
 
 	@Override
@@ -92,6 +128,9 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 
 	@Override
 	public void callback(HBCIPassport passport, int reason, String msg, int datatype, StringBuffer retData) {
+		if (reason != CLOSE_CONNECTION) {
+			throwIfCancellationRequested();
+		}
 		log.info("HBCI callback reason={}, datatype={}", reason, datatype);
 		StringBuilder retDataBuilder = new StringBuilder(retData.toString());
 
@@ -144,11 +183,17 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 			// not needed here
 		}
 		}
+		if (reason != CLOSE_CONNECTION) {
+			throwIfCancellationRequested();
+		}
 		retData.replace(0, retData.length(), retDataBuilder.toString());
 	}
 
 	@Override
 	public void status(HBCIPassport passport, int statusTag, Object[] statusPayload) {
+		if (cancellation.isRequested()) {
+			return;
+		}
 		log.info("HBCI status: {}", statusTag);
 		statusDialog.updateCurrentAction(statusDescriptionProvider.describeStatus(statusTag, statusPayload));
 		appendFeedback(HbciStatusMessageExtractor.extractMessageLines(statusPayload), HbciStatusMessageExtractor.sanitizeForDetails(statusPayload));
@@ -172,6 +217,7 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 	}
 
 	public void finishStatusDialog() {
+		cancellation.finish();
 		if (!successful && lastErrorDescription != null) {
 			statusDialog.updateCurrentAction(lastErrorDescription);
 		}
@@ -214,6 +260,7 @@ public class GBankingHBCICallback extends AbstractHBCICallback implements BaseMe
 		appendFeedback(List.of(message), message);
 	}
 	public void registerJobDescription(HBCIJob<?> job, String description) {
+		throwIfCancellationRequested();
 		statusDescriptionProvider.registerJobDescription(job, description);
 	}
 

@@ -17,6 +17,7 @@ import de.zft2.gbanking.concurrent.CancellationSupport;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.enu.AccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.enu.OrderType;
+import de.zft2.gbanking.hbci.HbciOperationCancelledException;
 import de.zft2.gbanking.service.account.AccountStatementAcknowledgementResult;
 import de.zft2.gbanking.service.account.AccountStatementRetrievalResult;
 import de.zft2.gbanking.service.account.AccountStatementService;
@@ -290,6 +291,9 @@ public final class OpenActionsExecutionUtil {
 				ActionStatus status = actionResult.status() == ActionStatus.FAILED && Thread.currentThread().isInterrupted()
 						? ActionStatus.CANCELLED : actionResult.status();
 				complete(action, status);
+			} catch (HbciOperationCancelledException exception) {
+				log.info("Open action {} cancelled for account id {}.", action.actionType(), action.accountId());
+				complete(action, ActionStatus.CANCELLED);
 			} catch (CancellationException exception) {
 				throw exception;
 			} catch (RuntimeException exception) {

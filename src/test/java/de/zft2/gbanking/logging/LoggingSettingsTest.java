@@ -3,6 +3,7 @@ package de.zft2.gbanking.logging;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -15,6 +16,7 @@ import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.config.Configuration;
+import org.hbci4java.HBCI4JavaClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,9 +77,12 @@ class LoggingSettingsTest {
 
 	@Test
 	void applyHbciLogLevelShouldConfigureDedicatedLoggerBeforeHbciInit() {
+		HBCIUtils.doneThread();
 		LoggingSettings.applyHbciLogLevel(LogLevelSetting.TRACE);
+		LoggingSettings.applySensitiveDataMasking(true);
 
 		assertEquals(Level.TRACE, getConfiguredLevel(LoggingSettings.HBCI4JAVA_LOGGER_NAME));
+		assertNull(HBCI4JavaClient.getCurrent(false));
 	}
 
 	@Test

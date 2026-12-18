@@ -27,6 +27,7 @@ import org.kapott.hbci.manager.HBCIHandler;
 import org.kapott.hbci.manager.HBCIUtils;
 import org.kapott.hbci.passport.AbstractHBCIPassport;
 import org.kapott.hbci.passport.HBCIPassport;
+import org.kapott.hbci.passport.HBCIPassportPinTanDB;
 import org.kapott.hbci.status.HBCIDialogStatus;
 import org.kapott.hbci.status.HBCIExecStatus;
 import org.kapott.hbci.structures.Konto;
@@ -149,7 +150,8 @@ public class BankAccessService extends AbstractDbService {
 		if (!hasText(bankAccess.getFints().getHbciURL())) {
 			throw new GBankingException("No FinTS address available for bank code: " + bankAccess.getFints().getBlz());
 		}
-		HBCIPassport passport = AbstractHBCIPassport.getInstance("PinTanDB", bankAccess);
+		HBCIPassportPinTanDB passport = (HBCIPassportPinTanDB) AbstractHBCIPassport.getInstance("PinTanDB", bankAccess);
+		passport.setGuiCallback(hbciCallback);
 		log.info("Initialized HBCI bank connection for bank code {}", () -> SensitiveDataMasker.maskIdentifier(bankAccess.getFints().getBlz()));
 		return passport;
 	}
@@ -237,6 +239,7 @@ public class BankAccessService extends AbstractDbService {
 		}
 
 		HBCIExecStatus status = session.handler().execute();
+		session.callback().throwIfCancellationRequested();
 
 		if (!status.isOK()) {
 			log.log(Level.ERROR, () -> getText("ERROR_HBCI_STATE", status.getErrorString()));
@@ -276,6 +279,7 @@ public class BankAccessService extends AbstractDbService {
 
 	private boolean refreshBankAccessParameterData(BankAccess targetBankAccess, BankAccess refreshAccess, HbciSessionRunner.HbciSession session) {
 		HBCIDialogStatus status = session.handler().refreshXPD(HBCIHandler.REFRESH_BPD + HBCIHandler.REFRESH_UPD);
+		session.callback().throwIfCancellationRequested();
 		if (status != null && !status.isOK()) {
 			log.error("BPD/UPD refresh dialog failed: {}", status);
 			session.callback().handleFailure(status.getErrorString());
@@ -289,6 +293,7 @@ public class BankAccessService extends AbstractDbService {
 				session.handler(), retrieved.providerAccounts().toArray(Konto[]::new), bankAccountList);
 		if (!portfolioReferences.isEmpty()) {
 			HBCIExecStatus accountInfoStatus = session.handler().execute();
+			session.callback().throwIfCancellationRequested();
 			if (accountInfoStatus != null && accountInfoStatus.isOK()) {
 				applyPortfolioReferences(portfolioReferences);
 				classifyReferencedSettlementAccounts(bankAccountList, portfolioReferences);
@@ -299,6 +304,7 @@ public class BankAccessService extends AbstractDbService {
 		applyPassportData(refreshAccess, session.passport(), bankAccountList);
 		syncBankAccessIdByBlz(refreshAccess);
 
+		session.callback().finishCancellablePhase();
 		BankAccess savedBankAccess = dbController.insertOrUpdate(refreshAccess);
 		if (savedBankAccess != null) {
 			refreshAccess.setId(savedBankAccess.getId());
