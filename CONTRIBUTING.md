@@ -142,6 +142,18 @@ the final release from the same version line with a tag such as `v0.6.1`.
 Beta suffixes cannot be combined with the `+patch`, `+minor` or `+major` release
 increments.
 
+The separate **Monitor release builds** workflow starts once per new tag-based
+release, without a recurring schedule. It retries Windows, Linux and macOS package
+jobs only when GitHub explicitly reports that no hosted runner could be acquired,
+with no assigned runner or build steps. Each platform is limited to six executions
+in total, including manual retries. Successful platform builds are reused; actual
+build failures and unconfirmed cancellations are not retried.
+
+The observer stops within six hours without cancelling waiting or running release
+jobs, so long queues may prevent it from using all five retries. It uses the built-in
+`GITHUB_TOKEN` and must exist on the default branch before the release is requested.
+Its script tests can be run with `node --test .github/scripts/retry-release.test.cjs`.
+
 ---
 
 # Code Style

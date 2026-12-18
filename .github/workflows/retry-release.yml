@@ -1,0 +1,40 @@
+name: Monitor release builds
+
+on:
+    workflow_run:
+        workflows: [Release]
+        types: [requested]
+
+permissions:
+    contents: read
+    actions: write
+    checks: read
+
+concurrency:
+    group: release-retry-${{ github.event.workflow_run.id }}
+    cancel-in-progress: false
+
+jobs:
+    monitor:
+        name: Monitor runner allocation
+        if: >-
+            github.event.workflow_run.event == 'push' &&
+            github.event.workflow_run.head_repository.full_name == github.repository &&
+            startsWith(github.event.workflow_run.head_branch, 'v')
+        runs-on: ubuntu-latest
+        timeout-minutes: 360
+        steps:
+            - name: Checkout trusted observer
+              uses: actions/checkout@v6
+              with:
+                  ref: ${{ github.sha }}
+                  persist-credentials: false
+                  sparse-checkout: .github/scripts
+
+            - name: Monitor release builds
+              uses: actions/github-script@v8
+              with:
+                  retries: 0
+                  script: |
+                      const monitor = require('./.github/scripts/retry-release.cjs');
+                      await monitor({ github, context, core });
