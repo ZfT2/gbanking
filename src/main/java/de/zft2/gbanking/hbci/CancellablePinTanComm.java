@@ -11,6 +11,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
@@ -116,7 +117,7 @@ public final class CancellablePinTanComm extends Comm {
 			cancellation.closeRequest();
 			Thread.currentThread().interrupt();
 			throw new HBCI_Exception("FinTS communication interrupted", exception);
-		} catch (ExecutionException | IOException exception) {
+		} catch (CancellationException | ExecutionException | IOException exception) {
 			throw new HBCI_Exception(HBCIUtilsInternal.getLocMsg("EXCMSG_RECVERR"), exception);
 		}
 	}

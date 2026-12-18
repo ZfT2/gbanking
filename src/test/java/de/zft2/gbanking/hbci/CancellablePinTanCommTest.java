@@ -3,6 +3,7 @@ package de.zft2.gbanking.hbci;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,11 +18,14 @@ import static org.mockito.Mockito.when;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.util.Properties;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -133,6 +137,27 @@ class CancellablePinTanCommTest {
 		} finally {
 			server.stop(0);
 		}
+	}
+
+	@Test
+	void cancelledResponseShouldBeWrappedAsHbciException() {
+		HBCIPassportInternal passport = mock(HBCIPassportInternal.class);
+		Filter filter = mock(Filter.class);
+		when(passport.getCommFilter()).thenReturn(filter);
+		when(filter.encode("request")).thenReturn(new byte[0]);
+		MSG message = mock(MSG.class);
+		when(message.toString(0)).thenReturn("request");
+		HttpClient client = mock(HttpClient.class);
+		CompletableFuture<HttpResponse<byte[]>> response = new CompletableFuture<>();
+		when(client.<byte[]>sendAsync(any(), any())).thenReturn(response);
+		HbciCancellation cancellation = new HbciCancellation();
+		CancellablePinTanComm comm = new CancellablePinTanComm(passport, cancellation, client,
+				URI.create("http://127.0.0.1/fints"));
+		comm.ping(message);
+		assertTrue(cancellation.cancel());
+
+		HBCI_Exception exception = assertThrows(HBCI_Exception.class, () -> comm.pong(null));
+		assertInstanceOf(CancellationException.class, exception.getCause());
 	}
 
 	@Test
