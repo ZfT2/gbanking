@@ -3,10 +3,15 @@ package de.zft2.gbanking.hbci;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.net.InetSocketAddress;
@@ -22,12 +27,16 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.hbci4java.HBCI4JavaClient;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.kapott.hbci.callback.HBCICallback;
 import org.kapott.hbci.comm.Filter;
 import org.kapott.hbci.exceptions.HBCI_Exception;
 import org.kapott.hbci.manager.HBCIUtils;
+import org.kapott.hbci.manager.HBCIUtilsInternal;
 import org.kapott.hbci.passport.HBCIPassportInternal;
 import org.kapott.hbci.passport.AbstractPinTanPassport;
 import org.kapott.hbci.protocol.MSG;
@@ -39,6 +48,30 @@ import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 
 class CancellablePinTanCommTest {
+
+	private HBCICallback callback;
+
+	@BeforeEach
+	void prepareHbci() {
+		HBCIUtils.doneThread();
+		callback = mock(HBCICallback.class);
+		HBCIUtils.init(new Properties(), callback);
+		HBCIUtilsInternal.getCallback().status(null, HBCICallback.STATUS_MSG_SEND, (Object[]) null);
+		verify(callback).status(null, HBCICallback.STATUS_MSG_SEND, (Object[]) null);
+	}
+
+	@AfterEach
+	void cleanUpHbci() {
+		HBCIUtils.doneThread();
+	}
+
+	@Test
+	void setupShouldReplaceClientLeftByPreviousTest() {
+		HBCIUtils.doneThread();
+		HBCI4JavaClient previous = HBCIUtils.init(new Properties(), mock(HBCICallback.class));
+		prepareHbci();
+		assertNotSame(previous, HBCI4JavaClient.getCurrent(false));
+	}
 
 	@Test
 	void tlsShouldRemainCheckedUnlessPassportExplicitlyDisablesIt(@TempDir Path directory) throws Exception {
@@ -63,7 +96,6 @@ class CancellablePinTanCommTest {
 		SSLContext serverTls = SSLContext.getInstance("TLS");
 		serverTls.init(keyManager.getKeyManagers(), null, null);
 		SSLContext defaultTls = SSLContext.getDefault();
-		HBCIUtils.init(new Properties(), mock(HBCICallback.class));
 		HttpsServer server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		server.setHttpsConfigurator(new HttpsConfigurator(serverTls));
 		AtomicReference<String> requestUri = new AtomicReference<>();
@@ -100,14 +132,11 @@ class CancellablePinTanCommTest {
 			assertSame(defaultTls, SSLContext.getDefault());
 		} finally {
 			server.stop(0);
-			HBCIUtils.doneThread();
 		}
 	}
 
 	@Test
 	void cancellationShouldReleaseBlockedResponseAndAllowNextExchangeOnSameWorker() throws Exception {
-		HBCIUtils.init(new Properties(), mock(HBCICallback.class));
-		HBCIUtils.initThread(new Properties(), mock(HBCICallback.class));
 		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		var serverWorkers = Executors.newFixedThreadPool(2);
 		var worker = Executors.newSingleThreadExecutor();
@@ -149,6 +178,8 @@ class CancellablePinTanCommTest {
 			String address = "http://127.0.0.1:" + server.getAddress().getPort();
 			CancellablePinTanComm blocked = new CancellablePinTanComm(passport, cancellation,
 					HttpClient.newHttpClient(), URI.create(address + "/wait"));
+			verify(callback).callback(eq(passport), eq(HBCICallback.NEED_CONNECTION), anyString(),
+					eq(HBCICallback.TYPE_NONE), any(StringBuffer.class));
 			blocked.ping(message);
 			var waiting = worker.submit(() -> {
 				assertThrows(HBCI_Exception.class, () -> blocked.pong(null));
@@ -175,7 +206,6 @@ class CancellablePinTanCommTest {
 			server.stop(0);
 			serverWorkers.shutdownNow();
 			worker.shutdownNow();
-			HBCIUtils.doneThread();
 		}
 	}
 }

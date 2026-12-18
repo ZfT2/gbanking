@@ -33,6 +33,7 @@ import org.kapott.hbci.manager.HBCIHandler;
 import org.kapott.hbci.manager.HBCIUtils;
 import org.kapott.hbci.passport.AbstractHBCIPassport;
 import org.kapott.hbci.passport.HBCIPassport;
+import org.kapott.hbci.passport.HBCIPassportPinTanDB;
 import org.kapott.hbci.status.HBCIExecStatus;
 import org.kapott.hbci.structures.Konto;
 import org.mockito.ArgumentCaptor;
@@ -334,7 +335,7 @@ class GBankingBeanServiceMethodsAdditionalTest {
 		BankAccessService bean = new BankAccessService();
 		BankAccess bankAccess = TestDataFactory.createSampleBankAccess("50060070");
 		GBankingHBCICallback callback = mock(GBankingHBCICallback.class);
-		HBCIPassport passport = mock(HBCIPassport.class);
+		HBCIPassportPinTanDB passport = mock(HBCIPassportPinTanDB.class);
 		bankAccess.getFints().setHbciURL("https://fints.example.test");
 		bankAccess.getFints().setPort(8443);
 		Setting productKey = new Setting();
