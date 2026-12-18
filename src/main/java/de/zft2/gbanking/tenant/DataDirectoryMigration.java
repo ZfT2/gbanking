@@ -69,11 +69,10 @@ public final class DataDirectoryMigration {
 
 	private static Path checkedDirectory(Path path) throws IOException {
 		Path absolute = path.toAbsolutePath().normalize();
-		rejectLinks(absolute);
 		if (!Files.isDirectory(absolute, LinkOption.NOFOLLOW_LINKS)) {
 			throw new IOException("Linked or invalid directory: " + path);
 		}
-		return absolute.toRealPath();
+		return canonicalLocation(absolute);
 	}
 
 	private static void rejectLinks(Path path) throws IOException {
@@ -134,14 +133,18 @@ public final class DataDirectoryMigration {
 	}
 
 	private static Path canonicalLocation(Path path) throws IOException {
+		Path parent = path.getParent();
 		if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
-			rejectLinks(path);
-			return path.toRealPath();
+			// Resolve ancestor aliases, but retain the selected entry for link validation.
+			Path location = parent == null ? path : parent.toRealPath().resolve(path.getFileName());
+			rejectLinks(location);
+			return location.toRealPath();
 		}
-		if (path.getParent() == null) {
+		if (parent == null) {
 			throw new IOException("Unreachable filesystem root: " + path);
 		}
-		return canonicalLocation(path.getParent()).resolve(path.getFileName());
+		return (Files.exists(parent, LinkOption.NOFOLLOW_LINKS) ? parent.toRealPath() : canonicalLocation(parent))
+				.resolve(path.getFileName());
 	}
 
 	private static TenantLock acquire(Path directory) throws IOException {
@@ -156,9 +159,10 @@ public final class DataDirectoryMigration {
 	private void checkWorkDirectory(Path source) throws IOException {
 		Path tenants = source.resolve(TenantPaths.TENANT_DIRECTORY_NAME);
 		if (!Files.notExists(tenants, LinkOption.NOFOLLOW_LINKS)) {
+			Path canonicalWork = canonicalLocation(workDirectory);
 			try (var children = Files.list(tenants)) {
 				for (Path tenant : children.toList()) {
-					Path workspace = workDirectory.resolve(TenantPaths.TENANT_DIRECTORY_NAME).resolve(tenant.getFileName());
+					Path workspace = canonicalWork.resolve(TenantPaths.TENANT_DIRECTORY_NAME).resolve(tenant.getFileName());
 					if (!Files.notExists(workspace, LinkOption.NOFOLLOW_LINKS)) {
 						rejectLinks(workspace);
 						for (Path path : tree(workspace)) {

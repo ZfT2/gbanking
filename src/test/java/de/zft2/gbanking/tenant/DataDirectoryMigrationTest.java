@@ -34,7 +34,6 @@ class DataDirectoryMigrationTest {
 
 	@BeforeEach
 	void prepare() throws IOException {
-		root = root.toRealPath();
 		source = Files.createDirectory(root.resolve("source"));
 		target = Files.createDirectory(root.resolve("target"));
 		work = Files.createDirectory(root.resolve("work"));
@@ -56,7 +55,7 @@ class DataDirectoryMigrationTest {
 		write(work, "tenant\\unrelated\\db\\gbanking.db", "unrelated working database");
 		AtomicReference<Double> progress = new AtomicReference<>();
 		assertTrue(migration.execute(source, target, destination -> {
-			assertEquals(target, destination);
+			assertEquals(target.toRealPath(), destination);
 			assertEquals(original, contents(source));
 			assertEquals(original, contents(target));
 			assertTrue(TenantLock.tryAcquire(source).isEmpty());
@@ -78,6 +77,56 @@ class DataDirectoryMigrationTest {
 		}, value -> {});
 		assertEquals(original, contents(source));
 		assertEquals(original, contents(target));
+	}
+
+	@Test
+	void shouldMigrateThroughAncestorAlias() throws IOException {
+		Path alias = link(root.resolve("alias"), root.toRealPath());
+		var aliased = new DataDirectoryMigration(alias.resolve("config"), alias.resolve("work"));
+		aliased.copyPreservingSource(alias.resolve("source"), alias.resolve("target"),
+				destination -> assertEquals(target.toRealPath(), destination), value -> {});
+		assertEquals(original, contents(source));
+		assertEquals(original, contents(target));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void shouldRejectSelectedDirectoryLink(boolean linkedSource) throws IOException {
+		Path alias = link(root.resolve("selected"), (linkedSource ? source : target).toRealPath());
+		assertThrows(IOException.class, () -> migration.validateSelection(
+				linkedSource ? alias : source, linkedSource ? target : alias));
+		assertEquals(original, contents(source));
+		assertTrue(contents(target).isEmpty());
+	}
+
+	@Test
+	void shouldRejectInternalLinksAndWorkHazardsThroughAncestorAlias() throws IOException {
+		Path alias = link(root.resolve("alias"), root.toRealPath());
+		var aliased = new DataDirectoryMigration(alias.resolve("config"), alias.resolve("work"));
+		Path internal = link(source.resolve("linked-data"), target.toRealPath());
+		assertThrows(IOException.class, () -> aliased.copyPreservingSource(alias.resolve("source"),
+				alias.resolve("target"), destination -> failActivation(), value -> {}));
+		Files.delete(internal);
+		Path workspace = Files.createDirectories(work.resolve("tenant/one"));
+		Path linkedWork = link(workspace.resolve("linked-work"), target.toRealPath());
+		assertThrows(IOException.class, () -> aliased.inspectPreservingSource(
+				alias.resolve("source"), destination -> failActivation()));
+		Files.delete(linkedWork);
+		write(work, "tenant\\one\\db\\gbanking.db", "unresolved");
+		IOException failure = assertThrows(IOException.class, () -> aliased.inspectPreservingSource(
+				alias.resolve("source"), destination -> failActivation()));
+		assertTrue(failure.getMessage().contains("Unresolved database files"));
+		assertTrue(contents(target).isEmpty());
+	}
+
+	@Test
+	void shouldRejectOverlappingLocalDirectoriesThroughAncestorAlias() throws IOException {
+		Path alias = link(root.resolve("alias"), root.toRealPath());
+		var aliased = new DataDirectoryMigration(alias.resolve("target/config"), alias.resolve("work"));
+		IOException failure = assertThrows(IOException.class, () -> aliased.validateSelection(source, target));
+		assertTrue(failure.getMessage().contains("must not overlap"));
+		assertThrows(IOException.class, () -> migration.validateSelection(alias.resolve("source"), source));
+		assertThrows(IOException.class, () -> migration.validateSelection(source, alias.resolve("work")));
 	}
 
 	@ParameterizedTest
@@ -194,6 +243,23 @@ class DataDirectoryMigrationTest {
 
 	private void executeWithoutActivation() throws IOException {
 		migration.execute(source, target, destination -> failActivation(), value -> {});
+	}
+
+	private Path link(Path path, Path destination) throws IOException {
+		if (File.separatorChar != '\\') {
+			return Files.createSymbolicLink(path, destination);
+		}
+		try {
+			// Directory junctions exercise Windows reparse points without a symlink privilege.
+			Process process = new ProcessBuilder("cmd.exe", "/c", "mklink", "/J", path.toString(), destination.toString())
+					.redirectErrorStream(true).start();
+			String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.Charset.defaultCharset());
+			assertEquals(0, process.waitFor(), output);
+			return path;
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IOException("Interrupted while creating a directory junction", e);
+		}
 	}
 
 	private void failActivation() {
