@@ -290,6 +290,23 @@ public class HbciMapper {
 		return false;
 	}
 
+	public static boolean isCombinedCurrentAccountAndPortfolio(Konto konto) {
+		if (konto == null || !supportsPortfolioStatements(konto)) {
+			return false;
+		}
+		String description = konto.type != null ? konto.type.toLowerCase(Locale.ROOT) : "";
+		boolean currentAccount = (accountTypeForFinTsCode(konto.acctype) == AccountType.CURRENT_ACCOUNT
+				&& accountTypeForDescription(konto.type) != AccountType.DEPOT)
+				|| description.contains("kontokorrent") || description.contains("giro");
+		for (Object businessCase : konto.allowedGVs) {
+			String value = String.valueOf(businessCase);
+			if (currentAccount && ("HKKAZ".equalsIgnoreCase(value) || "HKCAZ".equalsIgnoreCase(value))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public static String accountReferenceKey(Konto account) {
 		return account != null ? accountReferenceKey(account.blz, account.number, account.subnumber) : null;
 	}

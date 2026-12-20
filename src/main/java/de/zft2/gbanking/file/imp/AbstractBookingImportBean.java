@@ -21,6 +21,7 @@ import de.zft2.gbanking.concurrent.ProgressReporter;
 import de.zft2.gbanking.concurrent.ProgressReporters;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
+import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.file.imp.dto.ImportBankAccount;
 import de.zft2.gbanking.file.imp.dto.ImportBooking;
@@ -137,7 +138,7 @@ abstract class AbstractBookingImportBean implements BaseMessagesDb {
 	}
 
 	protected void registerAccount(BankAccount account) {
-		if (account == null) {
+		if (account == null || account.getAccountType() == AccountType.DEPOT) {
 			return;
 		}
 		putAccount(accountsByIban, account.getIban(), account);

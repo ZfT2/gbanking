@@ -28,6 +28,7 @@ import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.BookingAdditionalDetails;
 import de.zft2.gbanking.db.dao.enu.BookingType;
+import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.db.dao.enu.Source;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
@@ -38,6 +39,33 @@ class FileImportMT940BeanTest {
 	static final TestDatabaseExtension database = new TestDatabaseExtension();
 
 	private final DBController dbController = database.controller();
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void sharedIdentifiersShouldRouteCashBookingsToCashAccount(boolean portfolioFirst) throws Exception {
+		BankAccount depot = TestDataFactory.createSampleAccount(null);
+		depot.setAccountType(AccountType.DEPOT);
+		depot.setIban("DE11111111111111111111");
+		depot.setNumber("11111111");
+		if (portfolioFirst) {
+			dbController.insertOrUpdate(depot);
+		}
+		BankAccount cash = createAccount("Cash", depot.getIban(), depot.getNumber());
+		dbController.insertOrUpdate(depot);
+		Path file = writeMt940("""
+				:20:GBANKING
+				:25:DE11111111111111111111
+				:28C:1/1
+				:60F:C260410EUR0,00
+				:61:2604100410C123,45NTRFNONREF//SHARED
+				:86:166?00Gutschrift?20Cash payment
+				:62F:C260410EUR123,45
+				-
+				""");
+		new FileImportMT940Bean(null).importFileToDatabase(file.toString());
+		assertEquals(1, dbController.getAllByParent(Booking.class, cash.getId()).size());
+		assertEquals(0, dbController.getAllByParent(Booking.class, depot.getId()).size());
+	}
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })

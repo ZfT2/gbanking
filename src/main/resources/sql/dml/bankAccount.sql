@@ -101,6 +101,7 @@ WITH normalizedAccounts AS (
       ELSE LTRIM(TRIM(number), '0')
     END AS number
   FROM bankAccount
+  WHERE accountType <> 16
 )
 SELECT id, iban AS identifier
 FROM normalizedAccounts

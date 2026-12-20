@@ -28,6 +28,24 @@ import de.zft2.gbanking.exception.GBankingException;
 class HbciMapperTest {
 
 	@ParameterizedTest
+	@CsvSource({
+			"3, Kontokorrent/Depot, HKWPD, HKKAZ, true",
+			"3, Kontokorrent/Depot, hkwpd, hkcaz, true",
+			"30, Wertpapierdepot, HKWPD, HKKAZ, false",
+			"3, Wertpapierdepot, HKWPD, HKKAZ, false",
+			"90, Sonstiges Konto, HKWPD, HKCAZ, false",
+			"3, Kontokorrent/Depot, HKSAL, HKKAZ, false",
+			"3, Kontokorrent/Depot, HKWPD, HKSAL, false"
+	})
+	void combinedAccountsShouldRequireCashMetadataAndBothRetrievalCapabilities(String code, String description,
+			String firstCase, String secondCase, boolean expected) {
+		Konto konto = createKonto(code);
+		konto.type = description;
+		konto.allowedGVs = List.of(firstCase, secondCase);
+		assertEquals(expected, HbciMapper.isCombinedCurrentAccountAndPortfolio(konto));
+	}
+
+	@ParameterizedTest
 	@CsvSource(value = { "<null>, 0", "Girokonto, 0", "0001, 1" }, nullValues = "<null>")
 	void mapKontoToBankAccount_shouldMapHbciAccountType(String accountType, int expectedAccountType) {
 		Konto konto = createKonto(accountType);

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.time.Month;
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -55,6 +57,7 @@ import de.zft2.gbanking.BaseMessagesDb;
 import de.zft2.gbanking.cache.InstituteLookupCache;
 import de.zft2.gbanking.db.dao.BankAccess;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.Bpd;
 import de.zft2.gbanking.db.dao.BusinessCase;
 import de.zft2.gbanking.db.dao.ImportHistory;
@@ -75,6 +78,7 @@ import de.zft2.gbanking.mapper.HbciMapper;
 import de.zft2.gbanking.paypal.PaypalAccountService;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.ServiceStubbingUtil;
+import de.zft2.gbanking.service.stock.StockPortfolioFinTsService;
 import de.zft2.gbanking.testdata.TestDataFactory;
 import de.zft2.gbanking.testdata.HbciParameterTestDataFactory;
 
@@ -85,6 +89,99 @@ class BankAccessServiceIntegrationTest {
 	static final TestDatabaseExtension database = new TestDatabaseExtension();
 
 	private final DBController dbController = database.controller();
+
+	@ParameterizedTest
+	@CsvSource({ "NEW, false", "DEPOT, false", "CURRENT_ACCOUNT, false", "DEPOT, true", "CURRENT_ACCOUNT, true" })
+	void combinedAccountShouldKeepBothRolesAndExistingDataAcrossRefreshes(String existingRole, boolean refresh) {
+		Konto combined = createKonto("DE44100200300000000001", "10020030", "1");
+		combined.type = "Kontokorrent/Depot";
+		combined.acctype = "3";
+		combined.allowedGVs = List.of("HKWPD", "HKKAZ", "HKCAZ");
+		combined.bic = null;
+		Konto neighbour = createKonto("DE44200300400000000002", "20030040", "2");
+		neighbour.bic = "OTHRDEFFXXX";
+		Konto separateCash = createKonto(combined.iban, combined.blz, combined.number);
+		separateCash.bic = null;
+		separateCash.type = refresh ? "Sonstiges Konto" : "Verrechnungskonto";
+		separateCash.acctype = "90";
+		AccessSetup setup = prepareAccess(!"NEW".equals(existingRole), refresh
+				? new Konto[] { separateCash, combined, neighbour } : new Konto[] { combined, neighbour, separateCash });
+		BankAccount existing = null;
+		BankAccount parent = dbController.insertOrUpdate(TestDataFactory.createSampleAccount(null));
+		StockPortfolioFinTsService portfolios = new StockPortfolioFinTsService();
+		if (!"NEW".equals(existingRole)) {
+			existing = HbciMapper.mapKontoToBankAccount("Test Bank", combined);
+			existing.setBankAccessId(setup.access().getId());
+			existing.setAccountType(AccountType.valueOf(existingRole));
+			existing.setAccountName("My account");
+			existing.setAccountState(AccountState.INACTIVE);
+			existing.setBalance(new BigDecimal("42.00"));
+			existing.setParentAccountId(parent.getId());
+			existing.setClosedAt(LocalDate.now().plusYears(1));
+			existing = dbController.insertOrUpdate(existing);
+			dbController.insertOrUpdate(TestDataFactory.createSampleBooking(existing.getId()));
+			if (existing.getAccountType() == AccountType.DEPOT) {
+				portfolios.ensurePortfolio(existing.getId(), parent.getId());
+			}
+		}
+		storeInstitute("10020030", "LOCLDEFFXXX");
+		saveRetrievedAccounts(setup, refresh);
+		List<BankAccount> firstAccounts = dbController.getAllByParent(BankAccount.class, setup.access().getId());
+		Map<AccountType, Integer> roleIds = new LinkedHashMap<>();
+		firstAccounts.stream().filter(account -> combined.iban.equals(account.getIban()))
+				.forEach(account -> {
+					assertNotEquals(AccountType.UNKNOWN_ACCOUNT, account.getAccountType());
+					assertEquals(account.getAccountType().name().equals(existingRole) ? null : "LOCLDEFFXXX", account.getBic());
+					roleIds.put(account.getAccountType() == AccountType.DEPOT
+							? AccountType.DEPOT : AccountType.CURRENT_ACCOUNT, account.getId());
+				});
+		assertEquals(2, roleIds.size());
+		assertFalse(roleIds.get(AccountType.DEPOT).equals(roleIds.get(AccountType.CURRENT_ACCOUNT)));
+		assertEquals("OTHRDEFFXXX", neighbour.bic);
+		assertEquals(3, firstAccounts.size());
+		assertTrue(dbController.getBankAccountWithBusinessCases(roleIds.get(AccountType.CURRENT_ACCOUNT))
+				.getAllowedBusinessCases().stream().map(businessCase -> businessCase.getCaseValue()).toList()
+				.containsAll(List.of("HKKAZ", "HKCCS")));
+		try (MockedConstruction<GBankingHBCICallback> ignored = mockConstruction(GBankingHBCICallback.class)) {
+			for (int attempt = 0; attempt < 2; attempt++) {
+				assertTrue(setup.service().refreshBankAccessParameterData(setup.access(), "1234".toCharArray()));
+			}
+		}
+		List<BankAccount> stored = dbController.getAllByParent(BankAccount.class, setup.access().getId());
+		assertEquals(3, stored.size());
+		for (BankAccount account : stored) {
+			if (combined.iban.equals(account.getIban())) {
+				assertEquals(roleIds.get(account.getAccountType() == AccountType.DEPOT
+						? AccountType.DEPOT : AccountType.CURRENT_ACCOUNT), account.getId());
+			}
+		}
+		if (existing != null) {
+			BankAccount preserved = dbController.getById(BankAccount.class, existing.getId());
+			assertEquals(existing.getAccountType(), preserved.getAccountType());
+			assertEquals(existing.getAccountName(), preserved.getAccountName());
+			assertEquals(existing.getBalance(), preserved.getBalance());
+			assertEquals(existing.getParentAccountId(), preserved.getParentAccountId());
+			assertEquals(existing.getClosedAt(), preserved.getClosedAt());
+			assertEquals(existing.getAccountState(), preserved.getAccountState());
+			assertEquals(1, dbController.getAllByParent(Booking.class, existing.getId()).size());
+			if (existing.getAccountType() == AccountType.DEPOT) {
+				assertEquals(parent.getId(), portfolios.findPortfolioForAccount(existing.getId()).settlementAccountId());
+			}
+		}
+	}
+
+	@Test
+	void reportedPortfolioShouldNotHideMissingCashAccountWithSameIdentifiers() {
+		BankAccess access = dbController.insertOrUpdate(TestDataFactory.createSampleBankAccess("10020030"));
+		BankAccount cash = storeReviewAccount(access, "10020030", "FIRSTBIC", "1");
+		BankAccount depot = dbController.getById(BankAccount.class, cash.getId());
+		depot.setId(0);
+		depot.setAccountType(AccountType.DEPOT);
+		dbController.insertOrUpdate(depot);
+		access.setReturnedAccounts(List.of(depot));
+		assertEquals(List.of(cash.getId()), new BankAccountClosureService().findMissingAccounts(access)
+				.stream().map(account -> account.getId()).toList());
+	}
 
 	@BeforeEach
 	void prepareCacheAndServices() {
@@ -356,8 +453,9 @@ class BankAccessServiceIntegrationTest {
 		assertEquals(AccountState.INACTIVE, storedAccounts.get(0).getAccountState());
 	}
 
-	@Test
-	void addNewBankAccess_shouldAttachReportedReferenceAccountToPortfolio() {
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void addNewBankAccess_shouldAttachReportedReferenceAccountToPortfolio(boolean combined) {
 		BankAccessService bankAccessService = ServiceStubbingUtil.spyService(BankAccessService.class);
 		BankAccess bankAccess = TestDataFactory.createSampleBankAccess("60070080");
 		bankAccess.setPin("12345".toCharArray());
@@ -368,16 +466,22 @@ class BankAccessServiceIntegrationTest {
 		HBCIJob<GVRAccInfo> accountInfoJob = mock(HBCIJob.class);
 		GVRAccInfo accountInfoResult = mock(GVRAccInfo.class);
 		Konto portfolioAccount = createKonto(null, "60070080", "30001");
-		portfolioAccount.type = "Wertpapierdepot";
-		portfolioAccount.acctype = "30";
-		portfolioAccount.allowedGVs = List.of("HKWPD", "HKKIF");
+		portfolioAccount.type = combined ? "Kontokorrent/Depot" : "Wertpapierdepot";
+		portfolioAccount.acctype = combined ? "3" : "30";
+		portfolioAccount.allowedGVs = combined ? List.of("HKWPD", "HKKAZ") : List.of("HKWPD", "HKKIF", "HKKAZ");
+		Konto duplicatePortfolio = createKonto(null, "60070080", "30001");
+		duplicatePortfolio.type = "Wertpapierdepot";
+		duplicatePortfolio.acctype = "30";
+		duplicatePortfolio.allowedGVs = List.of("HKWPD", "HKKIF");
 		Konto settlementAccount = createKonto("DE4460070080000040001", "60070080", "40001");
 		settlementAccount.type = "Sonstiges Konto";
 		settlementAccount.acctype = "90";
 		AccInfo accountInfo = new AccInfo();
 		accountInfo.refAccount = settlementAccount;
 
-		when(passport.getAccounts()).thenReturn(new Konto[] { portfolioAccount, settlementAccount });
+		when(passport.getAccounts()).thenReturn(combined
+				? new Konto[] { portfolioAccount, settlementAccount, duplicatePortfolio }
+				: new Konto[] { portfolioAccount, settlementAccount });
 		when(passport.getBLZ()).thenReturn("60070080");
 		when(passport.getInstName()).thenReturn("Portfolio Bank");
 		when(status.isOK()).thenReturn(true);
@@ -393,9 +497,12 @@ class BankAccessServiceIntegrationTest {
 			assertTrue(bankAccessService.addNewBankAccess(bankAccess));
 		}
 
-		BankAccount mappedPortfolio = bankAccess.getAccounts().get(0);
+		BankAccount mappedPortfolio = bankAccess.getAccounts().stream()
+				.filter(account -> account.getAccountType() == AccountType.DEPOT).findFirst().orElseThrow();
+		assertEquals(combined ? 3 : 2, bankAccess.getAccounts().size());
+		assertEquals(!combined, portfolioAccount.allowedGVs.contains("HKKIF"));
 		assertEquals(AccountType.DEPOT, mappedPortfolio.getAccountType());
-		assertEquals(AccountType.DEPOT_ACCOUNT, bankAccess.getAccounts().get(1).getAccountType());
+		assertEquals(AccountType.DEPOT_ACCOUNT, bankAccess.getAccounts().get(combined ? 2 : 1).getAccountType());
 		assertEquals(HbciMapper.accountReferenceKey(settlementAccount), mappedPortfolio.getProviderReferenceAccountKey());
 		verify(accountInfoJob).setParam("my", portfolioAccount);
 		verify(accountInfoJob).addToQueue();

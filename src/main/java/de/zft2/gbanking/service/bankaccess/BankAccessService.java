@@ -61,6 +61,7 @@ import de.zft2.gbanking.service.AbstractDbService;
 import de.zft2.gbanking.service.HbciSessionRunner;
 import de.zft2.gbanking.service.ServiceRegistry;
 import de.zft2.gbanking.service.settings.SettingsStore;
+import de.zft2.gbanking.util.BankAccountIdentity;
 
 public class BankAccessService extends AbstractDbService {
 
@@ -376,6 +377,7 @@ public class BankAccessService extends AbstractDbService {
 
 	private RetrievedAccounts mapPassportAccounts(HBCIPassport passport, BankAccess existingAccess) {
 		List<BankAccount> bankAccountList = new ArrayList<>();
+		List<Konto> providerAccounts = new ArrayList<>();
 		Konto[] konten = passport.getAccounts();
 		if (konten == null || konten.length == 0) {
 			log.error("Keine Konten ermittelbar");
@@ -393,14 +395,48 @@ public class BankAccessService extends AbstractDbService {
 			for (Object gv : konto.allowedGVs) {
 				log.debug("GV: {}", gv);
 			}
-			bankAccountList.add(HbciMapper.mapKontoToBankAccount(passport.getInstName(), konto));
+			BankAccount account = HbciMapper.mapKontoToBankAccount(passport.getInstName(), konto);
+			if (HbciMapper.isCombinedCurrentAccountAndPortfolio(konto)) {
+				account.setAccountName(AccountType.DEPOT + " - " + konto.number);
+				account.setProviderReferenceAccountKey(HbciMapper.accountReferenceKey(konto));
+				BankAccount cashAccount = HbciMapper.mapKontoToBankAccount(passport.getInstName(), konto);
+				cashAccount.setAccountType(AccountType.CURRENT_ACCOUNT);
+				cashAccount.setAccountName(AccountType.CURRENT_ACCOUNT + " - " + konto.number);
+				addRetrievedAccount(providerAccounts, bankAccountList, konto, cashAccount);
+			}
+			addRetrievedAccount(providerAccounts, bankAccountList, konto, account);
 		}
 		List<BankAccount> existingAccounts = existingAccess != null
 				? dbController.getAllByParent(BankAccount.class, existingAccess.getId()) : List.of();
 		attachExistingAccountIds(existingAccounts, bankAccountList);
-		RetrievedAccounts retrieved = new RetrievedAccounts(konten, bankAccountList);
+		RetrievedAccounts retrieved = new RetrievedAccounts(providerAccounts, bankAccountList);
 		completeMissingBics(retrieved, existingAccounts);
 		return retrieved;
+	}
+
+	private static void addRetrievedAccount(List<Konto> providers, List<BankAccount> accounts,
+			Konto provider, BankAccount account) {
+		BankAccount duplicate = accounts.stream()
+				.filter(existing -> (existing.getAccountType() == AccountType.DEPOT)
+						== (account.getAccountType() == AccountType.DEPOT))
+				.filter(existing -> representsSameProviderAccount(existing, account)).findFirst().orElse(null);
+		if (duplicate == null) {
+			providers.add(provider);
+			accounts.add(account);
+		} else {
+			if (duplicate.getAccountType() == AccountType.UNKNOWN_ACCOUNT) {
+				duplicate.setAccountType(account.getAccountType());
+			}
+			account.getAllowedBusinessCases().stream()
+					.filter(businessCase -> !duplicate.getAllowedBusinessCases().contains(businessCase))
+					.forEach(businessCase -> duplicate.getAllowedBusinessCases().add(businessCase));
+			if (!hasText(duplicate.getBic()) && hasText(account.getBic())) {
+				duplicate.setBic(account.getBic());
+			}
+			if (account.getProviderReferenceAccountKey() != null) {
+				duplicate.setProviderReferenceAccountKey(account.getProviderReferenceAccountKey());
+			}
+		}
 	}
 
 	private void attachExistingAccountIds(List<BankAccount> existingAccounts, List<BankAccount> mappedAccounts) {
@@ -410,30 +446,29 @@ public class BankAccessService extends AbstractDbService {
 					.filter(existingAccount -> !assignedIds.contains(existingAccount.getId()))
 					.filter(existingAccount -> representsSameProviderAccount(mappedAccount, existingAccount))
 					.toList();
-			if (matches.size() == 1) {
-				int existingId = matches.get(0).getId();
+			if (matches.size() > 1 || matches.size() == 1 && mappedAccounts.stream()
+					.filter(candidate -> representsSameProviderAccount(candidate, matches.get(0))).count() > 1) {
+				throw new GBankingException("Ambiguous existing account roles for FinTS account.");
+			}
+			if (!matches.isEmpty()) {
+				BankAccount existing = matches.get(0);
+				int existingId = existing.getId();
 				mappedAccount.setId(existingId);
-				mappedAccount.setClosedAt(matches.get(0).getClosedAt());
-				mappedAccount.setAccountState(matches.get(0).getAccountState());
+				mappedAccount.setAccountName(existing.getAccountName());
+				mappedAccount.setBalance(existing.getBalance());
+				mappedAccount.setParentAccountId(existing.getParentAccountId());
+				mappedAccount.setClosedAt(existing.getClosedAt());
+				mappedAccount.setAccountState(existing.getAccountState());
+				if (existing.getAccountType() != null && existing.getAccountType() != AccountType.UNKNOWN_ACCOUNT) {
+					mappedAccount.setAccountType(existing.getAccountType());
+				}
 				assignedIds.add(existingId);
 			}
 		}
 	}
 
 	public static boolean representsSameProviderAccount(BankAccount first, BankAccount second) {
-		return sameIdentifier(first.getProviderAccountId(), second.getProviderAccountId())
-				|| sameIdentifier(first.getIban(), second.getIban())
-				|| sameReferenceKey(first, second);
-	}
-
-	private static boolean sameReferenceKey(BankAccount first, BankAccount second) {
-		String firstKey = HbciMapper.accountReferenceKey(first);
-		String secondKey = HbciMapper.accountReferenceKey(second);
-		return firstKey != null && firstKey.equals(secondKey);
-	}
-
-	private static boolean sameIdentifier(String first, String second) {
-		return first != null && second != null && !first.isBlank() && first.trim().equalsIgnoreCase(second.trim());
+		return BankAccountIdentity.matches(first, second);
 	}
 
 	private List<PortfolioReferenceRequest> queuePortfolioReferenceRequests(HBCIHandler handler,
@@ -447,7 +482,8 @@ public class BankAccessService extends AbstractDbService {
 			Konto providerAccount = providerAccounts[index];
 			BankAccount mappedAccount = mappedAccounts.get(index);
 			if (mappedAccount.getAccountType() != AccountType.DEPOT
-					|| !supportsBusinessCase(providerAccount, ACCOUNT_INFO_BUSINESS_CASE)) {
+					|| mappedAccount.getAllowedBusinessCases().stream()
+							.noneMatch(businessCase -> ACCOUNT_INFO_BUSINESS_CASE.equalsIgnoreCase(businessCase.getCaseValue()))) {
 				continue;
 			}
 			try {
@@ -460,17 +496,6 @@ public class BankAccessService extends AbstractDbService {
 			}
 		}
 		return requests;
-	}
-
-	private static boolean supportsBusinessCase(Konto account, String businessCase) {
-		if (account != null && account.allowedGVs != null) {
-			for (Object supportedCase : account.allowedGVs) {
-				if (businessCase.equalsIgnoreCase(String.valueOf(supportedCase))) {
-					return true;
-				}
-			}
-		}
-		return false;
 	}
 
 	private static void applyPortfolioReferences(List<PortfolioReferenceRequest> requests) {

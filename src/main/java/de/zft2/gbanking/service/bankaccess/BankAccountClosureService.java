@@ -14,6 +14,7 @@ import de.zft2.gbanking.db.dao.enu.BankAccessType;
 import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.mapper.HbciMapper;
 import de.zft2.gbanking.service.AbstractDbService;
+import de.zft2.gbanking.util.BankAccountIdentity;
 
 public class BankAccountClosureService extends AbstractDbService {
 
@@ -68,7 +69,8 @@ public class BankAccountClosureService extends AbstractDbService {
 
 	private static boolean sameAccount(BankAccount stored, BankAccount remote) {
 		return stored.getId() == remote.getId() && stored.getId() > 0
-				|| sameBank(stored, remote) && (BankAccessService.representsSameProviderAccount(stored, remote)
+				|| sameBank(stored, remote) && BankAccountIdentity.compatibleRoles(stored, remote)
+						&& (BankAccessService.representsSameProviderAccount(stored, remote)
 						|| sameAccountNumber(stored, remote));
 	}
 

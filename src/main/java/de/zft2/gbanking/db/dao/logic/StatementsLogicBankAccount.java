@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import de.zft2.gbanking.db.DaoSqlStatements;
@@ -12,15 +13,32 @@ import de.zft2.gbanking.db.StatementsConfig.StatementType;
 import de.zft2.gbanking.db.dao.BankAccount;
 import de.zft2.gbanking.db.dao.BusinessCase;
 import de.zft2.gbanking.exception.GBankingException;
+import de.zft2.gbanking.util.BankAccountIdentity;
 
 public class StatementsLogicBankAccount extends StatementsLogicDefault<BankAccount> implements StatementsLogic<BankAccount> {
 
 	@Override
-	public SqlParameter getSqlParameter(BankAccount bC) {
-		if (bC.getId() > 0 || bC.getIban() == null || bC.getNumber() == null) {
-			return new SqlParameter(null, null, false, false);
+	public StatementType getStatementTypeForInsertOrUpdate(BankAccount account) {
+		if (account.getId() > 0) {
+			return StatementType.UPDATE;
 		}
-		return new SqlParameter(bC.getIban(), bC.getNumber());
+		if (account.getIban() == null || account.getNumber() == null) {
+			return StatementType.INSERT;
+		}
+		int accessId = Objects.requireNonNullElse(account.getBankAccessId(), 0);
+		List<BankAccount> candidates = accessId > 0
+				? getAllByParent(BankAccount.class, accessId) : getAll(BankAccount.class);
+		List<BankAccount> matches = candidates.stream()
+				.filter(existing -> Objects.requireNonNullElse(existing.getBankAccessId(), 0) == accessId)
+				.filter(existing -> BankAccountIdentity.matches(existing, account)).toList();
+		if (matches.size() > 1) {
+			throw new GBankingException("Ambiguous existing bank account identifiers and role.");
+		}
+		if (matches.isEmpty()) {
+			return StatementType.INSERT;
+		}
+		account.setId(matches.get(0).getId());
+		return StatementType.UPDATE;
 	}
 
 	@Override

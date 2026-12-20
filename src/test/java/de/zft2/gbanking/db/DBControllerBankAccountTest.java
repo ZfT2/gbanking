@@ -35,6 +35,7 @@ import de.zft2.gbanking.db.dao.BankAccountLimit;
 import de.zft2.gbanking.db.dao.BankAccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.enu.AccountIdentifierType;
+import de.zft2.gbanking.db.dao.enu.AccountType;
 import de.zft2.gbanking.db.dao.enu.AccountRetrievalStatus;
 import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.db.dao.enu.Source;
@@ -42,6 +43,40 @@ import de.zft2.gbanking.exception.GBankingException;
 import de.zft2.gbanking.testdata.TestDataFactory;
 
 class DBControllerBankAccountTest extends DBControllerIntegrationBaseTest {
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void sharedIdentifiersShouldKeepCashAndPortfolioSeparate(boolean portfolioFirst) {
+		BankAccount cash = TestDataFactory.createSampleAccount(null);
+		cash.setAccountType(AccountType.CURRENT_ACCOUNT);
+		BankAccount depot = TestDataFactory.createSampleAccount(null);
+		depot.setAccountType(AccountType.DEPOT);
+		depot.setIban(cash.getIban());
+		depot.setBlz(cash.getBlz());
+		depot.setNumber(cash.getNumber());
+		db.insertOrUpdate(portfolioFirst ? depot : cash);
+		db.insertOrUpdate(portfolioFirst ? cash : depot);
+		assertNotEquals(cash.getId(), depot.getId());
+		int cashId = cash.getId();
+		int depotId = depot.getId();
+		cash.setId(0);
+		cash.setSubnumber(null);
+		depot.setId(0);
+		db.insertOrUpdate(cash);
+		db.insertOrUpdate(depot);
+		assertEquals(cashId, cash.getId());
+		assertEquals(depotId, depot.getId());
+		assertEquals(2, db.getAll(BankAccount.class).size());
+		Map<String, Integer> ids = db.getCrossAccountsIdsByIbanOrNumber();
+		assertEquals(cashId, ids.get(cash.getIban()));
+		assertEquals(cashId, ids.get(cash.getBlz() + "/" + cash.getNumber()));
+		assertEquals(cashId, ids.get(cash.getNumber()));
+		BankAccount ambiguous = db.getById(BankAccount.class, cashId);
+		ambiguous.setId(0);
+		ambiguous.setAccountType(AccountType.UNKNOWN_ACCOUNT);
+		assertThrows(GBankingException.class, () -> db.insertOrUpdate(ambiguous));
+		assertEquals(2, db.getAll(BankAccount.class).size());
+	}
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
