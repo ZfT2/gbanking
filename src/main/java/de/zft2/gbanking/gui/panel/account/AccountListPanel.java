@@ -3,16 +3,20 @@ package de.zft2.gbanking.gui.panel.account;
 import static de.zft2.gbanking.util.TextValues.trimToNull;
 
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import de.zft2.gbanking.db.DBController;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.enu.AccountType;
+import de.zft2.gbanking.db.dao.enu.Currency;
 import de.zft2.gbanking.gui.GuiContext;
 import de.zft2.gbanking.gui.GuiLayoutState;
 import de.zft2.gbanking.gui.enu.AccountGrouping;
@@ -21,9 +25,12 @@ import de.zft2.gbanking.gui.enu.PageContext;
 import de.zft2.gbanking.gui.model.AccountTableModel;
 import de.zft2.gbanking.gui.panel.AbstractFilterableTablePanel;
 import de.zft2.gbanking.gui.util.BookingFileActionSupport;
+import de.zft2.gbanking.gui.util.FxTableUtils;
 import de.zft2.gbanking.gui.util.TableColumnFactory;
+import javafx.beans.InvalidationListener;
 import javafx.beans.binding.Bindings;
 import javafx.collections.ListChangeListener;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
@@ -35,11 +42,15 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.Tooltip;
+import javafx.scene.control.skin.TableColumnHeader;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
 
 public class AccountListPanel extends AbstractFilterableTablePanel<BankAccount> {
 
@@ -56,6 +67,9 @@ public class AccountListPanel extends AbstractFilterableTablePanel<BankAccount> 
 	private final String panelTitleKey;
 	private final ComboBox<AccountGrouping> grouping = new ComboBox<>();
 	private final Label accountCount = new Label();
+	private final Map<Integer, BigDecimal> calculatedBalances = new HashMap<>();
+	private final VBox balanceTotals = new VBox(2);
+	private TableColumn<BankAccount, BigDecimal> balanceColumn;
 	private boolean textFilterActive;
 
 	public AccountListPanel(AccountSelectionTarget selectionTarget) {
@@ -77,6 +91,7 @@ public class AccountListPanel extends AbstractFilterableTablePanel<BankAccount> 
 		this.modelAccount = modelAccount;
 		this.accountListScope = accountListScope;
 		this.panelTitleKey = panelTitleKey;
+		loadCalculatedBalances(masterData);
 		createInnerAccountListPanel();
 	}
 
@@ -84,11 +99,109 @@ public class AccountListPanel extends AbstractFilterableTablePanel<BankAccount> 
 		applyWidthProfile();
 		configureColumns();
 		configureTableLayout("accounts." + selectionTarget.getPageContext().name());
+		if (balanceColumn != null) {
+			configureBalanceFooter();
+		}
 		configureContextMenu();
 		configureGrouping();
 		tableView.setEditable(true);
 		updatePanelTitle();
 		configureSelection();
+	}
+
+	private void loadCalculatedBalances(List<BankAccount> accounts) {
+		if (selectionTarget.getPageContext() != PageContext.ALL_ACCOUNTS) {
+			return;
+		}
+		List<Integer> accountIds = accounts.stream().filter(account -> account.getBalance() == null)
+				.map(account -> account.getId()).toList();
+		Map<Integer, BigDecimal> balances = new HashMap<>();
+		if (!accountIds.isEmpty()) {
+			for (Booking booking : DBController.getInstance(".").getBookingsByAccountIds(accountIds)) {
+				if (!booking.isPrenotification() && booking.getAmount() != null) {
+					balances.merge(booking.getAccountId(), booking.getAmount(), (sum, amount) -> sum.add(amount));
+				}
+			}
+		}
+		calculatedBalances.clear();
+		calculatedBalances.putAll(balances);
+	}
+
+	private BigDecimal effectiveBalance(BankAccount account) {
+		return account.getBalance() != null || selectionTarget.getPageContext() != PageContext.ALL_ACCOUNTS
+				? account.getBalance() : calculatedBalances.getOrDefault(account.getId(), BigDecimal.ZERO);
+	}
+
+	private void configureBalanceFooter() {
+		balanceTotals.setId("account-balance-totals");
+		balanceTotals.setPadding(new Insets(0, 8, 0, 0));
+		filterText.setMinWidth(0);
+		HBox search = new HBox(10, new Label(getText("UI_LABEL_SEARCH")), filterText);
+		search.setAlignment(Pos.CENTER_LEFT);
+		Pane footer = new Pane(search, balanceTotals) {
+			private TableColumnHeader balanceHeader;
+			private final InvalidationListener headerChanged = observable -> requestLayout();
+
+			@Override
+			protected double computePrefHeight(double width) {
+				return Math.max(search.prefHeight(-1), balanceTotals.prefHeight(-1));
+			}
+
+			@Override
+			protected void layoutChildren() {
+				TableColumnHeader header = tableView.lookupAll(".column-header").stream()
+						.filter(node -> node instanceof TableColumnHeader columnHeader && columnHeader.getTableColumn() == balanceColumn)
+						.map(node -> (TableColumnHeader) node).findFirst().orElse(null);
+				if (balanceHeader != header) {
+					if (balanceHeader != null) {
+						balanceHeader.localToSceneTransformProperty().removeListener(headerChanged);
+						balanceHeader.boundsInLocalProperty().removeListener(headerChanged);
+					}
+					balanceHeader = header;
+					if (balanceHeader != null) {
+						balanceHeader.localToSceneTransformProperty().addListener(headerChanged);
+						balanceHeader.boundsInLocalProperty().addListener(headerChanged);
+					}
+				}
+				double right = header == null ? getWidth()
+						: sceneToLocal(header.localToScene(header.getBoundsInLocal())).getMaxX();
+				right = Math.max(0, Math.min(getWidth(), right));
+				double width = Math.min(right, balanceTotals.prefWidth(-1));
+				balanceTotals.resizeRelocate(right - width, 0, width, getHeight());
+				search.resizeRelocate(0, 0, Math.max(0, right - width - 10), getHeight());
+			}
+		};
+		footer.setMinWidth(0);
+		footer.setPrefWidth(0);
+		Rectangle clip = new Rectangle();
+		clip.widthProperty().bind(footer.widthProperty());
+		clip.heightProperty().bind(footer.heightProperty());
+		footer.setClip(clip);
+		setBottom(footer);
+		setMargin(footer, new Insets(6, 0, 0, 0));
+		filteredData.addListener((ListChangeListener<BankAccount>) change -> updateBalanceTotals());
+		updateBalanceTotals();
+	}
+
+	private void updateBalanceTotals() {
+		Map<Currency, BigDecimal> totals = new EnumMap<>(Currency.class);
+		for (BankAccount account : filteredData) {
+			totals.merge(account.getBaseCurrency(), effectiveBalance(account), (sum, amount) -> sum.add(amount));
+		}
+		balanceTotals.getChildren().clear();
+		totals.forEach((currency, amount) -> {
+			DecimalFormat format = FxTableUtils.createGermanDecimalFormat();
+			format.setMinimumFractionDigits(currency.getMinorUnitDigits());
+			format.setMaximumFractionDigits(currency.getMinorUnitDigits());
+			Label label = new Label(format.format(amount) + " " + currency.name());
+			label.setMinWidth(0);
+			label.setMaxWidth(Double.MAX_VALUE);
+			label.setAlignment(Pos.CENTER_RIGHT);
+			label.setTooltip(new Tooltip(getText("UI_LABEL_ACCOUNT_TOTAL_BALANCE") + ": " + label.getText()));
+			label.setAccessibleText(label.getTooltip().getText());
+			label.setStyle("-fx-text-fill: " + FxTableUtils.amountCssColor(amount) + ";");
+			balanceTotals.getChildren().add(label);
+		});
 	}
 
 	private void configureGrouping() {
@@ -223,11 +336,12 @@ public class AccountListPanel extends AbstractFilterableTablePanel<BankAccount> 
 		TableColumn<BankAccount, String> bankCol = TableColumnFactory.createTextColumn(getText("UI_TABLE_BANK"), account -> account.getBankName(), 140, 170);
 		TableColumn<BankAccount, String> typeCol = TableColumnFactory.createFixedTextColumn(getText("UI_TABLE_ACCOUNT_TYPE"),
 				account -> account.getAccountType() != null ? account.getAccountType().toString() : "", 90);
-		TableColumn<BankAccount, BigDecimal> balanceCol = TableColumnFactory.createAmountColumn(getText("UI_TABLE_BALANCE"),
-				account -> account.getBalance());
+		balanceColumn = TableColumnFactory.createAmountColumn(getText("UI_TABLE_BALANCE"),
+				account -> effectiveBalance(account), 140);
+		balanceColumn.setId("account-balance");
 		AccountUpdatedAtColumn updatedCol = createUpdatedAtColumn();
 
-		return List.of(selectedCol, nameCol, ibanCol, bankCol, typeCol, balanceCol, updatedCol);
+		return List.of(selectedCol, nameCol, ibanCol, bankCol, typeCol, balanceColumn, updatedCol);
 	}
 
 	private AccountUpdatedAtColumn createUpdatedAtColumn() {
@@ -253,11 +367,12 @@ public class AccountListPanel extends AbstractFilterableTablePanel<BankAccount> 
 
 	@Override
 	protected boolean matchesFilter(BankAccount account, String filter) {
+		BigDecimal balance = effectiveBalance(account);
 		return matchesAny(filter, account.getAccountName(), account.getIban(), account.getBankName(), account.getBic(), account.getBlz(),
 				account.getNumber(), account.getSubnumber(), account.getCurrency(), account.getOwnerName(), account.getOwnerName2(),
 				account.getAccountType() != null ? account.getAccountType().toString() : null,
 				account.getAccountState() != null ? account.getAccountState().toString() : null,
-				account.getBalance() != null ? account.getBalance().toString() : null);
+				balance != null ? balance.toString() : null);
 	}
 
 	private void handleSelection(BankAccount selectedAccount) {
@@ -331,7 +446,11 @@ public class AccountListPanel extends AbstractFilterableTablePanel<BankAccount> 
 				.filter(account -> account.getSessionRetrievalAt() != null
 						&& account.getSessionRetrievalAt().toLocalDate().equals(today))
 				.forEach(account -> retrievalTimes.put(account.getId(), account.getSessionRetrievalAt()));
-		replaceItemsFrom(() -> loadAccounts(accountListScope));
+		replaceItemsFrom(() -> {
+			List<BankAccount> accounts = loadAccounts(accountListScope);
+			loadCalculatedBalances(accounts);
+			return accounts;
+		});
 		masterData.forEach(account -> account.setSessionRetrievalAt(retrievalTimes.get(account.getId())));
 		updatePanelTitle();
 		restoreSelectedAccount(selectedAccountId);

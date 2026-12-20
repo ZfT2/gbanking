@@ -2,6 +2,7 @@ package de.zft2.gbanking.gui.panel.account;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 
@@ -19,20 +21,29 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import de.zft2.gbanking.BaseMessages;
 import de.zft2.gbanking.db.TestDatabaseExtension;
 import de.zft2.gbanking.db.dao.BankAccount;
+import de.zft2.gbanking.db.dao.Booking;
 import de.zft2.gbanking.db.dao.enu.AccountType;
+import de.zft2.gbanking.db.dao.enu.Source;
+import de.zft2.gbanking.gui.GuiContext;
 import de.zft2.gbanking.gui.GuiLayoutState;
 import de.zft2.gbanking.gui.JavaFxTestSupport;
 import de.zft2.gbanking.gui.enu.AccountGrouping;
 import de.zft2.gbanking.gui.enu.PageContext;
 import de.zft2.gbanking.gui.model.AccountTableModel;
+import de.zft2.gbanking.testdata.TestDataFactory;
+import javafx.geometry.Orientation;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollBar;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
+import javafx.scene.control.skin.TableColumnHeader;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.VBox;
 
 class AccountListPanelTest {
 
@@ -44,11 +55,132 @@ class AccountListPanelTest {
 	private static final String FIRST_BLZ = "10000000";
 
 	@RegisterExtension
-	static final TestDatabaseExtension database = TestDatabaseExtension.withoutClearing();
+	static final TestDatabaseExtension database = new TestDatabaseExtension();
 
 	@AfterEach
 	void resetViewSetting() {
-		JavaFxTestSupport.runFx(() -> GuiLayoutState.initialize(new HashMap<>()));
+		JavaFxTestSupport.runFx(() -> {
+			GuiLayoutState.initialize(new HashMap<>());
+			GuiContext.clearSelectedAccount();
+		});
+	}
+
+	@Test
+	void shouldUseBookedBalanceOnlyAsFallbackAndRefreshWithoutStoringIt() {
+		BankAccount fallback = savedAccount("Calculated", null, "EUR");
+		BankAccount zero = savedAccount("Bank zero", "0", "EUR");
+		BankAccount bank = savedAccount("Bank balance", "75", "EUR");
+		BankAccount empty = savedAccount("Empty", null, "EUR");
+		savedBooking(fallback, "100", Source.IMPORT_INITIAL, null);
+		Booking split = savedBooking(fallback, "-125.50", Source.AUTO_ADJUSTING, null);
+		savedBooking(fallback, "-50", Source.MANUELL, split.getId());
+		savedBooking(fallback, "-75.50", Source.MANUELL, split.getId());
+		savedBooking(fallback, "500", Source.ONLINE_PRENO, null);
+		savedBooking(zero, "999", Source.MANUELL, null);
+		savedBooking(bank, "999", Source.MANUELL, null);
+		JavaFxTestSupport.runFx(() -> {
+			TestPanel panel = new TestPanel(List.of(fallback, zero, bank, empty));
+			assertEquals(new BigDecimal("-25.50"), panel.balance().getCellData(fallback));
+			assertEquals(0, ((BigDecimal) panel.balance().getCellData(zero)).signum());
+			assertEquals(new BigDecimal("75"), panel.balance().getCellData(bank));
+			assertEquals(BigDecimal.ZERO, panel.balance().getCellData(empty));
+			assertEquals(List.of("49,50 EUR"), panel.totals());
+			panel.table().getSortOrder().setAll(List.of(panel.balance()));
+			assertEquals(fallback, panel.table().getItems().get(0));
+			panel.filter("-25.5");
+			assertEquals(List.of(fallback), panel.table().getItems());
+			savedBooking(fallback, "10", Source.MANUELL, null);
+			panel.filter("");
+			panel.reload();
+			assertEquals(List.of("59,50 EUR"), panel.totals());
+			assertNull(database.controller().getById(BankAccount.class, fallback.getId()).getBalance());
+			TestPanel compact = new TestPanel(() -> PageContext.ACCOUNTS_TRANSACTIONS, List.of(fallback));
+			compact.filter("-15.5");
+			assertTrue(compact.table().getItems().isEmpty());
+			assertNull(compact.lookup("#account-balance-totals"));
+		});
+	}
+
+	@Test
+	void shouldTotalOnlyFilteredAccountsSeparatelyByCurrency() {
+		BankAccount first = savedAccount("Euro first", "150.25", "EUR");
+		BankAccount second = savedAccount("Euro second", "-25.25", "EUR");
+		BankAccount dollar = savedAccount("Dollar", "40.50", "USD");
+		BankAccount yen = savedAccount("Yen", "300", "JPY");
+		JavaFxTestSupport.runFx(() -> {
+			TestPanel panel = new TestPanel(List.of(first, second, dollar, yen));
+			assertEquals(List.of("125,00 EUR", "40,50 USD", "300 JPY"), panel.totals());
+			panel.setCheckedAccounts(List.of(dollar), false);
+			GuiLayoutState.accountGroupingProperty().set(AccountGrouping.BANK);
+			assertEquals(List.of("125,00 EUR", "40,50 USD", "300 JPY"), panel.totals());
+			panel.filter("second");
+			assertEquals(List.of("-25,25 EUR"), panel.totals());
+			panel.filter("missing");
+			assertTrue(panel.totals().isEmpty());
+			panel.filter("Dollar");
+			assertEquals(List.of("40,50 USD"), panel.totals());
+		});
+	}
+
+	@Test
+	void shouldKeepTotalsAlignedWhenColumnsAndViewportChange() {
+		JavaFxTestSupport.runFx(() -> {
+			TestPanel panel = new TestPanel(List.of(savedAccount("Account", "1234.56", "EUR")));
+			assertTotalAlignment(panel);
+			Node search = panel.lookup(".text-field");
+			Node totals = panel.lookup("#account-balance-totals");
+			assertTrue(search.getBoundsInLocal().getWidth() > 420);
+			assertEquals(10, totals.localToScene(totals.getBoundsInLocal()).getMinX()
+					- search.localToScene(search.getBoundsInLocal()).getMaxX(), 1);
+			panel.balance().setPrefWidth(200);
+			assertTotalAlignment(panel);
+			TableColumn<BankAccount, ?> balance = panel.balance();
+			panel.table().getColumns().remove(balance);
+			panel.table().getColumns().add(2, balance);
+			assertTotalAlignment(panel);
+			panel.table().getColumns().remove(balance);
+			panel.table().getColumns().add(panel.table().getColumns().size() - 1, balance);
+			panel.table().setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
+			panel.resize(450, 400);
+			assertTotalAlignment(panel);
+			ScrollBar scroll = panel.table().lookupAll(".scroll-bar").stream().filter(node -> node instanceof ScrollBar bar
+					&& bar.getOrientation() == Orientation.HORIZONTAL).map(node -> (ScrollBar) node)
+					.findFirst().orElseThrow();
+			assertTrue(scroll.isVisible());
+			scroll.setValue(scroll.getMax());
+			assertTotalAlignment(panel);
+			assertTrue(search.localToScene(search.getBoundsInLocal()).getMaxX()
+					<= totals.localToScene(totals.getBoundsInLocal()).getMinX());
+		});
+	}
+
+	private static void assertTotalAlignment(TestPanel panel) {
+		panel.applyCss();
+		panel.layout();
+		TableColumnHeader header = panel.table().lookupAll(".column-header").stream()
+				.filter(node -> node instanceof TableColumnHeader columnHeader && columnHeader.getTableColumn() == panel.balance())
+				.map(node -> (TableColumnHeader) node).findFirst().orElseThrow();
+		Node totals = panel.lookup("#account-balance-totals");
+		double right = Math.max(0, Math.min(panel.getWidth(), header.localToScene(header.getBoundsInLocal()).getMaxX()));
+		assertEquals(right, totals.localToScene(totals.getBoundsInLocal()).getMaxX(), 1);
+		assertTrue(panel.minWidth(-1) < 450);
+	}
+
+	private static BankAccount savedAccount(String name, String balance, String currency) {
+		BankAccount account = TestDataFactory.createSampleAccount(null);
+		account.setAccountName(name);
+		account.setSource(Source.MANUELL);
+		account.setBalance(balance == null ? null : new BigDecimal(balance));
+		account.setCurrency(currency);
+		return database.controller().insertOrUpdate(account);
+	}
+
+	private static Booking savedBooking(BankAccount account, String amount, Source source, Integer parentId) {
+		Booking booking = TestDataFactory.createSampleBooking(account.getId());
+		booking.setAmount(new BigDecimal(amount));
+		booking.setSource(source);
+		booking.setParentBookingId(parentId);
+		return database.controller().insertOrUpdate(booking);
 	}
 
 	@Test
@@ -194,12 +326,19 @@ class AccountListPanelTest {
 		}
 
 		TestPanel(AccountSelectionTarget target) {
-			super(target, AccountListScope.ALL, "UI_PANEL_ACCOUNT",
-					new AccountTableModel(List.of(namedAccount(3, GAMMA, "ING", AccountType.CURRENT_ACCOUNT, "20000000", null),
+			this(target, List.of(namedAccount(3, GAMMA, "ING", AccountType.CURRENT_ACCOUNT, "20000000", null),
 							namedAccount(2, BETA, " dKb ", AccountType.OVERNIGHT_MONEY, FIRST_BLZ, null),
 							namedAccount(1, ALPHA, "DKB", AccountType.CURRENT_ACCOUNT, FIRST_BLZ, null),
-							namedAccount(4, DELTA, null, null, null, null))));
-			Scene scene = new Scene(this, 335, 400);
+							namedAccount(4, DELTA, null, null, null, null)));
+		}
+
+		TestPanel(List<BankAccount> accounts) {
+			this(() -> PageContext.ALL_ACCOUNTS, accounts);
+		}
+
+		TestPanel(AccountSelectionTarget target, List<BankAccount> accounts) {
+			super(target, AccountListScope.ALL, "UI_PANEL_ACCOUNT", new AccountTableModel(accounts));
+			Scene scene = new Scene(this, target.getPageContext() == PageContext.ALL_ACCOUNTS ? 1200 : 335, 400);
 			scene.getStylesheets().add(getClass().getResource("/css/gbanking-table.css").toExternalForm());
 			applyCss();
 			layout();
@@ -216,6 +355,14 @@ class AccountListPanelTest {
 
 		TableView<BankAccount> table() {
 			return tableView;
+		}
+
+		TableColumn<BankAccount, ?> balance() {
+			return tableView.getColumns().stream().filter(column -> "account-balance".equals(column.getId())).findFirst().orElseThrow();
+		}
+
+		List<String> totals() {
+			return ((VBox) lookup("#account-balance-totals")).getChildren().stream().map(node -> ((Label) node).getText()).toList();
 		}
 	}
 
