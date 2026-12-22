@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.12.4] - 2026-12-22
+
+### Added
+- Show calculated account balances and filtered currency totals
+
+### Fixed
+- Support combined FinTS current accounts and portfolios
+
 ## [0.12.2] - 2026-12-12
 
 ### Added
